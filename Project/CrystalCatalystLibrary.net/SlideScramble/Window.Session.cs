@@ -128,13 +128,20 @@ public partial class Window
 
     private void MediaAction(int index)
     {
-        if (index != 2 && index != 8) State.TakeBackSolved(wnd.uptimeSeconds());
+        if (GetSessionControlRejection(index, sessions.Mode) is { } rejection)
+        {
+            ShowNotification(rejection, NotificationKind.Warning);
+            return;
+        }
 
-        if (drag != null || Animations.Count != 0 || State.Mode == GameMode.Scrambling)
+        if (activeOperationAnimation != null || drag != null || Animations.Count != 0 ||
+            State.Mode == GameMode.Scrambling)
         {
             ShowNotification("Finish the current move first", NotificationKind.Warning);
             return;
         }
+
+        if (index != 2 && index != 8) State.TakeBackSolved(wnd.uptimeSeconds());
 
         try
         {
@@ -148,7 +155,7 @@ public partial class Window
                         savedSession = sessions.StopRecording();
                         SetSessionStatus("Recording stopped");
                     }
-                    else if (sessions.Mode == RecordingControllerMode.Idle)
+                    else
                     {
                         sessions.StartRecording();
                         SetSessionStatus("");
@@ -190,11 +197,8 @@ public partial class Window
                     lastPlaybackTick = wnd.uptimeSeconds();
                     break;
                 case 7:
-                    if (sessions.Mode == RecordingControllerMode.Playback)
-                    {
-                        sessions.StopPlayback();
-                        SetSessionStatus("");
-                    }
+                    sessions.StopPlayback();
+                    SetSessionStatus("");
                     moveHighlight = null;
                     break;
                 case 8:
@@ -209,6 +213,15 @@ public partial class Window
             ShowNotification(ex.Message, NotificationKind.Error);
         }
     }
+
+    internal static string? GetSessionControlRejection(int index, RecordingControllerMode mode) =>
+        (index, mode) switch
+        {
+            (0, RecordingControllerMode.Playback) => "Stop playback or use Continue before recording",
+            (7, RecordingControllerMode.Recording) => "Use Stop Rec to finish recording",
+            (7, RecordingControllerMode.Idle) => "No playback to stop",
+            _ => null
+        };
 
     private void ConfirmContinueRecording(SessionRecordingController expectedController, int expectedPosition)
     {

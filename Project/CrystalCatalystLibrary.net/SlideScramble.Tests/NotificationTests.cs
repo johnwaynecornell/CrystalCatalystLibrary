@@ -87,6 +87,18 @@ public class NotificationTests
         Assert.Empty(Window.FitStatusText(message, font, 1));
     }
 
+    [Theory]
+    [InlineData(0, RecordingControllerMode.Playback, "Stop playback or use Continue before recording")]
+    [InlineData(7, RecordingControllerMode.Recording, "Use Stop Rec to finish recording")]
+    [InlineData(7, RecordingControllerMode.Idle, "No playback to stop")]
+    [InlineData(0, RecordingControllerMode.Recording, null)]
+    [InlineData(0, RecordingControllerMode.Idle, null)]
+    [InlineData(7, RecordingControllerMode.Playback, null)]
+    public void RecordAndStopExplainUnavailableActions(int index, RecordingControllerMode mode, string? message)
+    {
+        Assert.Equal(message, Window.GetSessionControlRejection(index, mode));
+    }
+
     [Fact]
     public void ChirpIsShortAndSoftWithSilentEndpoints()
     {
@@ -94,7 +106,7 @@ public class NotificationTests
         Assert.InRange((double)pcm.Length / SoundSynthesizer.DefaultSampleRate, 0.074, 0.076);
         Assert.Equal(0, pcm[0]);
         Assert.Equal(0, pcm[^1]);
-        Assert.InRange(pcm.Max(sample => Math.Abs((int)sample)), 100, 2700);
+        Assert.InRange(pcm.Max(sample => Math.Abs((int)sample)), 3000, 3300);
     }
 
     [Fact]

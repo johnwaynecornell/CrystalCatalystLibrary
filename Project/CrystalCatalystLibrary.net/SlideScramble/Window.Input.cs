@@ -239,7 +239,6 @@ public partial class Window
 
     private void OnMouseDown(CrystalWindow windowHandle, int button, int x, int y)
     {
-        if (activeOperationAnimation != null) return;
         if (boardDraft != null)
         {
             if (button == (int)CrystalMouseButton.Left) EditBoardClick(x, y);
@@ -266,6 +265,7 @@ public partial class Window
                 MediaAction(i);
                 return;
             }
+            if (activeOperationAnimation != null) return;
             if (media.FilenameBounds.Contains(x, y))
             {
                 if (!filenameEditor.IsFocused) filenameBeforeEdit = filenameEditor.Text;
@@ -277,6 +277,7 @@ public partial class Window
             }
             return;
         }
+        if (activeOperationAnimation != null) return;
         lensDoubleClick.BeginPress(x, y, Environment.TickCount64,
             insideBoard && CanHandleLensInput && drag == null && CanPlaceLensOnBoard);
         if (lensInteraction.Phase != PortableLensInteractionPhase.Inactive)

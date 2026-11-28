@@ -9,7 +9,7 @@
 | Portable Lens placement instructions, selected anchor, acceptance and cancellation | Session text | Footer placement instructions while positioning, with spatial lens overlay; brief acceptance and cancellation | Guidance, silent |
 | Rules preset and input preference changes; compatibility and activity blocks | Session text and contextual popup previews | Footer for changes and blocks; popup retains previews and help | Information or warning, silent |
 | Session operation and primitive positions, mode, recording start/stop and continued prefix | Session panel | Session panel, persistent while relevant | Session context, silent |
-| Session save and reversal; busy, invalid filename, missing session and stale Continue errors | Session text | Footer; Continue confirmation remains a dialog | Confirmation chirp for save/reversal; failures silent |
+| Session save and reversal; busy, unavailable Record/Stop actions, invalid filename, missing session and stale Continue errors | Session text | Footer; Continue confirmation remains a dialog | Confirmation chirp for save/reversal; failures silent |
 | Selection list, loading preview, challenge goal and selection failures | Selector popup | Same, while choosing an entry | Guidance or error, silent |
 | Selection open failure or refusal; successful board or moves load | Session text | Footer | Confirmation chirp on successful load; failures silent |
 | Board Editor tile selection and editing instructions | Board and editor status | Same, throughout editing | Guidance, silent |

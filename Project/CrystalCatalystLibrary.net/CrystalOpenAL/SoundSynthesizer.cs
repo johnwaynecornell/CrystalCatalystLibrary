@@ -18,7 +18,7 @@ public static class SoundSynthesizer
             double time = progress * duration;
             double envelope = Math.Sin(Math.PI * progress);
             double phase = 2 * Math.PI * time * (660 + 60 * progress);
-            samples[i] = (short)(short.MaxValue * 0.08 * envelope * envelope * Math.Sin(phase));
+            samples[i] = (short)(short.MaxValue * 0.10 * envelope * envelope * Math.Sin(phase));
         }
         return samples;
     }
