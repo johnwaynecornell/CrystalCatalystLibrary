@@ -6,6 +6,8 @@ Unlike the traditional missing-tile sliding puzzle, SlideScramble has no empty s
 
 Instead, the player may grab an entire row or column and slide it in either direction. Tiles wrap around the opposite edge of the board, allowing every move to transform the puzzle while preserving the complete grid.
 
+Browse the [SlideScramble Documentation Index](SlideScramble.md.md) for guides, technical notes, and puzzle analyses.
+
 <p align="center">
   <img src="SlideScramble.png"
        alt="SlideScramble running on a 4x4 grid"
@@ -22,7 +24,7 @@ The goal is simple:
 
 > Return every tile to its original position.
 
-The mechanism is equally simple:
+In **Classic** mode, the mechanism is equally simple:
 
 - drag a row left or right;
 - drag a column up or down;
@@ -62,24 +64,49 @@ SlideScramble can therefore be thought of not only as one puzzle, but as a small
 
 Press **Space** to open the centered command menu. Use **Up** and **Down** to
 highlight a command, then **Enter** to run it. You can also click an entry or
-press its listed shortcut while the menu is open. Running a command closes the
-menu first. Press **Space** again or **Esc** to close it without running a command.
+use its listed shortcut directly during play. Running a command closes the menu
+first. Press **Space** again or **Esc** to close it without running a command.
 
 | Command | Shortcut | What it does |
 | --- | --- | --- |
 | **Edit Board** | | Opens the board editor. It is the first entry, so **Space**, then **Enter**, opens it. |
-| **Scramble** | **S** | Mixes the board with legal row and column moves. |
-| **Generate Challenge** | | Starts from solved, then scrambles and keeps a replayable solution. |
+| **Rules and Input Preferences** | | Choose a rules preset, customize scramble and solve permissions, or change initial and live input preferences. |
+| **Operation Animation** | | Choose Instant, Primitive, Logical, or Automatic animation and toggle lens animation during scramble and playback. |
+| **Position Portable Lens** | | Click a 2 × 2 lens anchor on the board, then press **Enter** to accept it. |
+| **Scramble** | **S** | Mixes the board using the current scramble rules. |
+| **Generate Challenge** | | Opens the 1–10 challenge-size control and starts from a solved board. |
 | **Reset Board** | **X** | Returns the current grid to its solved arrangement. |
 | **Grid Setup** | **G** | Opens the column and row controls. Set each dimension independently from 2 to 9. |
-| **3 × 3**, **4 × 4**, **6 × 6**, **8 × 8 Grid** | **1**, **2**, **3**, **4** | Switches to the corresponding square grid. |
+| **3 × 3 Grid** | **1** | Switches to a 3 × 3 square grid. |
+| **4 × 4 Grid** | **2** | Switches to a 4 × 4 square grid. |
+| **6 × 6 Grid** | **3** | Switches to a 6 × 6 square grid. |
+| **8 × 8 Grid** | **4** | Switches to an 8 × 8 square grid. |
 | **Session Controls** | **R** | Shows or hides the recording and playback panel. |
 | **Challenges** | **C** | Opens the challenge picker and board preview. |
+| **Copy Board** | **B** | Copies the current board as JSON containing each tile’s one-based home coordinate. |
+| **Copy Lens** | **L** | Copies the positioned lens anchor and its four current tile coordinates as JSON. |
 | **Time Reversal** | **Ctrl+Shift+R** | Opens the reversed recording for inspection, starting from the original recording's final board. |
 | **Close Menu** | **Space** or **Esc** | Returns to the board. |
 
-During play, drag a row or column and release to commit a move.
-**Esc** cancels an active drag or closes Grid Setup or Session Controls.
+The default **Classic** preset uses row and column slides. Other presets enable
+Portable Lens operations such as **Shuffle**, **ColumnSwap**, and **RowSwap**;
+presets include ShuffleLogic, SwapLogic, TwoWide, TwoTall, Hybrid, ZeroSlide,
+and FreeStyle. Scramble permissions, solve permissions, initial input preferences,
+and live input preferences are distinct settings. Lens operations require a board
+at least 3 × 3; the Rules menu marks them unavailable on smaller boards. See
+[Operation and rule architecture](OperationRules.md) for preset behavior and move
+costs.
+
+After positioning the lens, drag between neighboring symbols to request Shuffle;
+hold **Ctrl** while dragging horizontally or vertically to request a swap. The
+available operation depends on the active rules and live input preferences. See
+the [Portable Lens Guide](PortableLens.md) for the controls and verified formulas.
+The animation menu controls how these operations appear; see
+[Operation animation](OperationAnimation.md) for the animation styles and playback
+behavior. **Copy Lens** requires a lens to be positioned first.
+
+During classic play, drag a row or column and release to commit a move. **Esc**
+cancels an active drag or closes Grid Setup or Session Controls.
 
 ## Board editor
 
@@ -91,7 +118,7 @@ before editing.
 
 | Editor action | Effect |
 | --- | --- |
-| **Commit & Play** | Uses the draft as the starting board for a fresh run. The timer, move count, goal, and in-memory recording and playback state reset. |
+| **Commit & Play** | Uses the draft as the starting board for a fresh run. The timer, move cost, goal, and in-memory recording and playback state reset. |
 | **Cancel** or **Esc** | Discards the draft and resumes the previous run. The timer excludes the time spent editing. |
 | **Save Challenge** | Saves the current draft as a named starting board with zero recorded moves. You can keep editing, commit, or cancel afterward. The saved challenge remains available in the picker. |
 
@@ -133,13 +160,18 @@ tiles of a 4×4 board:
 }
 ```
 
-Each board is a rectangular permutation of its home coordinates; version 2 coordinates
-are one-based. An empty `moves` array is valid: the initial arrangement alone describes
-the challenge and there are no recorded moves to replay. Nonempty moves use the session
-format below. Names must be nonblank and are case-sensitive. Invalid entries are skipped;
-a missing, unreadable, malformed, or non-object catalog produces an empty catalog. The recording parser accepts version 1 and
-2 and dimensions up to 256, but the current session-loading UI limits each dimension to
-2–9; use 2–9 for challenges intended for the game.
+Each board is a rectangular permutation of its home coordinates. This version-2 example
+uses one-based coordinates and an empty `moves` array, which is valid: the initial
+arrangement alone describes the challenge and there are no recorded moves to replay.
+Catalogs can also contain current version-5 recordings. Versions 1–2 use the legacy
+`moves` representation; versions 3–5 use an `operations` history and a rules snapshot.
+All supported versions load, and saving a loaded recording writes version 5. See
+[Session Recording](SessionRecording.md) for the versioned format details.
+
+Names must be nonblank and are case-sensitive. Invalid entries are skipped; a missing,
+unreadable, malformed, or non-object catalog produces an empty catalog. The recording
+parser accepts dimensions up to 256, but the current session-loading UI limits each
+dimension to 2–9; use 2–9 for challenges intended for the game.
 
 Press **C** to open the challenge picker. Selecting a challenge previews it without
 changing the board. **Load** starts play from its initial arrangement, while **Moves**
@@ -149,54 +181,59 @@ to activate the focused action.
 Only one selector can be open at a time. Stop recording and finish any board motion or
 grid setup before opening it; existing playback pauses while the selector is open.
 
-The preview and game HUD show **Goal** as the first move count at which the recorded
+The preview and game HUD show **Goal cost** as the first move cost at which the recorded
 sequence reaches the solved board. `0` means the starting board is already solved.
 If the recording does not establish a solution, the preview shows `?` and the HUD omits
 the goal; this does not mean the puzzle is unsolvable.
 The goal is a benchmark, not necessarily an optimal solution, and stays fixed during
-manual moves. Reset, grid changes, scrambling, and committing an edited board clear it. Playback separately shows
-recorded moves remaining, even when the sequence does not solve the board.
+manual moves. Reset, grid changes, scrambling, and committing an edited board clear it.
+Playback separately shows its primitive position out of the total recorded moves, even
+when the sequence does not solve the board.
 
 ## Session recording and playback
 
-Press **R** to show or hide the translucent session panel in the largest available gutter.
-It may overlap the board when space is limited. Click the filename field to edit it;
-Enter accepts and Escape restores the previous name. While it has focus, game shortcuts
-are suppressed. Click **Rec** to capture the current arrangement, play normally, then
-click **Stop Rec**. The recording is immediately available for inspection at its final
-move. **Save** writes it to a file. **Load** opens the session selector. Its **Load**
-starts a playable board and **Moves** opens recorded steps. **|<**, **<**,
-and **>** reset, step backward, and step forward. **Play/Pause** advances automatically;
-steps animate and highlight the original drag-start cell until the transition finishes.
-During manual play, the drag-start cell is highlighted through the release or cancel snap.
-**Stop** leaves inspection and
+Press **R** to show or hide the translucent Session panel. When it fits, the layout
+places it beside or below the board and reserves its space; if the window is too small,
+the panel is deferred rather than drawn over the board. It returns automatically when
+space permits. See [Board and Session layout](SlideScrambleLayout.md). Click the filename
+field to edit it; Enter accepts and Escape restores the previous name. While it has focus,
+game shortcuts are suppressed. Click **Rec** to capture the current arrangement, play,
+then click **Stop Rec**. The recording is available for inspection at its final position.
+**Save** writes it to a file. **Load** opens the session selector. Its **Load** starts a
+playable board and **Moves** opens the recording for inspection. **|<**, **<**, and **>**
+reset, step backward, and step forward by recorded operation. **Play/Pause** advances
+automatically; operations animate according to the animation preference. The playback
+position is reported in primitive moves. During manual row or column play, the drag-start
+cell remains highlighted through release or cancel. **Stop** leaves inspection and
 preserves the session for resuming.
 
 **Continue a recording from the current index:** Open a saved session or challenge
 through **Moves**, then step to the position where you want to change the solution.
-In the Session Controls panel, click **Continue**. A centered confirmation popup
-shows the number of moves to retain and how many later moves would be discarded.
-Click **Confirm** (or press Enter) to keep exactly the moves already played,
-crop the remaining suffix from the *working* recording, and immediately start
-recording additional moves from the board now on screen. **Cancel** (or Esc)
-returns to inspection without changing the recording.
-Use the ordinary board drag controls, then click **Stop Rec** and **Save**.
-The newly recorded session retains its original starting board and the selected
-prefix; the new moves are appended after that prefix. The visible move count
-begins at the selected playback index. The original file is not modified until
-you explicitly save, and Save under the same name overwrites that file. Use
-a different filename to preserve both versions. The session-panel button remains **Continue**; confirmation happens only in the popup.
+Continue is available only at a complete operation boundary. In the Session Controls
+panel, click **Continue**. A centered confirmation popup shows how many primitive moves
+to retain and discard. Click **Confirm** (or press Enter) to keep the completed-operation
+prefix, crop the remaining suffix from the *working* recording, and immediately start
+recording from the board now on screen. **Cancel** (or Esc) returns to inspection without
+changing the recording. Use the board controls, then click **Stop Rec** and **Save**.
+The new recording retains its original starting board and rule snapshot; new operations
+are appended after the selected prefix. Its move-cost tally begins with the cost of that
+prefix. The original file is not modified until you explicitly save, and Save under the
+same name overwrites that file. Use a different filename to preserve both versions.
 
-**Move numbering:** The recording HUD reports completed moves. When it shows
-`Move 5`, the next committed rotation becomes move 6. During inspection,
-position 5 is the state *after* five saved moves. Continuing at position 5
-preserves moves 1–5 and replaces moves 6 onward.
+The Session panel reports completed operations and the primitive playback position.
+The game HUD's **Move cost** is a separate score: a directly solve-allowed logical
+operation costs one, while an operation solved through Slide fallback costs its number
+of primitive moves. **Goal cost** is the first solved position in that scoring system;
+the position counter still advances by the stored primitive moves.
 
 Recording,
 loading, and playback wait until the current drag, snap, or scramble finishes. Reset,
 scramble, and grid changes are unavailable while recording or inspecting.
 
-A loaded session can be reversed in play mode by using **Time Reversal** **Ctrl+Shift+R** This offers an easy way to create challenge. Starting from board identity, Record, slide, Stop record, Reverse. And identity becomes the final move. Save if desired.
+Use **Time Reversal** (**Ctrl+Shift+R**) to reverse a loaded session in play mode.
+For example, record a sequence from the solved board, stop recording, then reverse it:
+the reversed recording starts at the sequence's final board and returns to solved.
+Save it if you want to keep the reversed challenge.
 
 **To save a board for loading later**, click **Rec**, then **Stop Rec** without
 moving any tiles. Enter a filename and click **Save**. The empty recording keeps
@@ -209,13 +246,11 @@ replaces that file. The session panel shows status and errors.
 Loading validates the file before replacing the current board. Playback does not add
 game moves or record itself.
 
-New recordings use version 2, with one-based coordinates matching the tile labels:
-columns run left to right and rows top to bottom. Each initial cell is the tile's home
-`[x,y]` coordinate. A move's `dragStart` is also `[x,y]`, and `index` is the one-based
-row or column selected there. `delta` is unchanged: positive values follow the grid's
-logical rotation convention (tiles move left for rows and up for columns).
-Version 1 recordings use zero-based coordinates and indices and remain readable; saving
-one again writes version 2. Older versions of the application cannot read version 2.
+New recordings use version 5 and store an ordered operation history, a rules snapshot,
+and the exact primitive row/column moves used by each operation. JSON board coordinates
+are one-based; version 1 used historical zero-based coordinates. Versions 1–4 remain
+readable, and saving any imported recording writes version 5. See
+[Session Recording](SessionRecording.md) for field-level compatibility and replay details.
 
 ```json
 {"format":"SlideScramble","version":2,"width":2,"height":2,
@@ -223,8 +258,12 @@ one again writes version 2. Older versions of the application cannot read versio
  "moves":[{"axis":"Row","index":2,"dragStart":[1,2],"delta":1}]}
 ```
 
+This is a legacy version-2 example, retained to illustrate the import format; current
+recordings use version 5.
+
 `Grid` owns the rotations; `SessionRecording` validates and serializes the starting
-arrangement and moves; `SessionRecordingController` manages recording and inspection.
+arrangement, rule snapshot, operations, and their move expansions;
+`SessionRecordingController` manages recording and inspection.
 `ICrystal`, `CrystalInteraction`, and `CrystalTextEditor` provide renderer-independent
 input and editing models. The reusable `CrystalCommandMenu` implements
 `ICrystalSkia` and uses `CrystalPopupHost` for modal input and focus.
@@ -237,23 +276,25 @@ are tried in platform-specific order, with the Skia default as fallback.
 
 ## Scrambling
 
-Starting a game performs a sequence of legal row and column transformations.
-
-Because the scrambled state is produced through the same operations available to the player, the resulting puzzle remains reachable through normal play.
-
-The move counter begins when the scramble is complete.
+Classic **Scramble** performs legal row and column transformations. With a non-Classic
+ruleset, it uses the selected scramble permissions and preserves the current board only
+when a solution has been verified under the active solve rules; otherwise generation
+starts from the solved board. The resulting challenge is reachable using the selected
+solve permissions. The player score starts at zero when scrambling is complete.
 
 ### Generate Challenge
 
-Open **Generate Challenge** from the Space menu and choose **1–10** with the
-slider or **Left** and **Right**. **1** uses the same number of slides as one
-ordinary scramble, and **3** uses three times that number. Click **Generate** or
-press **Enter** to start from the solved grid at the current dimensions.
+Open **Generate Challenge** from the Space menu and choose a **1–10×** multiplier
+with the slider or **Left** and **Right**. The displayed operation count is the
+multiplier times `2 × (columns + rows)`. Click **Generate** or press **Enter** to
+start from the solved grid at the current dimensions. The scramble uses the active
+scramble permissions; the app retains a replayable inverse only when it verifies a
+solution under the active solve rules.
 
-When the shuffle ends, play from the generated layout with zero player moves.
-The goal is the first solved position in the reversed scramble recording. Open
-**Session Controls** to replay that solution or **Save** it under a filename of
-your choice. Generation creates no file on its own.
+When scrambling ends, play from the generated layout with zero player move cost. The
+goal is the first solved position in the verified inverse recording. Open **Session
+Controls** to replay that solution or **Save** it under a filename of your choice.
+Generation creates no file on its own.
 
 ## Audio
 
@@ -307,7 +348,7 @@ This makes the grid mechanics independently understandable and testable while al
 
 Wraparound movement removes the special empty-cell state of a conventional sliding puzzle.
 
-Every row and every column is always available.
+In **Classic** mode, every row and every column is always available.
 
 This creates a different kind of reasoning problem.
 
@@ -319,11 +360,11 @@ the player asks:
 
 > Which cyclic transformation improves the relationships among several tiles at once?
 
-The resulting puzzle is spatial, but it also has an algebraic flavor: every move is a reversible permutation of one row or column.
+The resulting puzzle is spatial, but it also has an algebraic flavor: every move is a reversible permutation of the board.
 
 ## Reversibility
 
-Every legal SlideScramble move has an immediate inverse.
+Every legal SlideScramble move has an immediate inverse, including Portable Lens operations.
 
 Moving a row one position to the right can be undone by moving it one position to the left. The same is true for columns and for larger shifts.
 
@@ -366,8 +407,12 @@ Current work has focused on:
 - polished row and column dragging;
 - wraparound animation;
 - configurable grid dimensions;
-- presets and an in-window command menu;
+- rules presets and separately configurable scramble, solve, and input permissions;
+- logical Portable Lens operations and configurable operation animation;
+- a complete in-window command menu, including JSON clipboard export;
+- operation-aware recording, playback, reversal, and continuation;
 - draft board editing and local challenge saves;
+- rule-aware challenge generation and the bundled challenge catalog;
 - responsive fitting of different board geometries;
 - restrained game audio;
 - CrystalOpenAL integration;

@@ -19,6 +19,10 @@ This index organizes the project's documentation, game analyses, and emerging id
 
 - [Session Recording](SessionRecording.md) — The versioned recording format, operation history, playback, and reversal.
 
+## Layout and Architecture
+
+- [SlideScramble Board and Session Layout](SlideScrambleLayout.md) — Responsive sizing and placement of the board and Session panel.
+
 ## Puzzle Experiments and Analysis
 
 - [ShuffleLogic — Game 1](ShuffleLogic_Game1.md) — A recorded exploration of ShuffleLogic gameplay.

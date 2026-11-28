@@ -21,6 +21,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{2C7B2714-4397-4E70-9E0A-99117D8DE4CD}"
 	ProjectSection(SolutionItems) = preProject
 		Project.md = Project.md
+		..\..\README.md = ..\..\README.md
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenGLCrystalTest_Ribbon", "OpenGLCrystalTest_Ribbon\OpenGLCrystalTest_Ribbon.csproj", "{39F8C3B9-333C-48C4-866B-823E4D0B0537}"

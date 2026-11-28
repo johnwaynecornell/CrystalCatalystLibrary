@@ -201,6 +201,20 @@ SVG asset
 
 The demo displays an SVG rotor in the window, uses SVG-rendered pixel data as the window icon, and applies a custom cursor rendered from SVG.
 
+## Demo: SlideScramble
+
+`SlideScramble` is a wraparound puzzle built around a simple twist: instead of
+sliding individual tiles into an empty space, move whole rows and columns around
+the board. Optional rulesets add Portable Lens operations, while configurable
+board sizes, challenge generation, and session recording make it a flexible
+playground for experimenting with reversible moves.
+
+The game also brings several CrystalCatalyst pieces together in a complete
+managed application, including window and input handling, CrystalSkia rendering,
+and CrystalOpenAL audio. See the [SlideScramble player guide](Project/CrystalCatalystLibrary.net/SlideScramble/SlideScramble.README.md)
+for how to play, or browse the [SlideScramble documentation index](Project/CrystalCatalystLibrary.net/SlideScramble/SlideScramble.md.md)
+for gameplay guides and technical notes.
+
 ## Dependency guidance
 
 Managed projects should reference the appropriate .NET assemblies/packages instead of relying on ad hoc DLL copying when possible.
