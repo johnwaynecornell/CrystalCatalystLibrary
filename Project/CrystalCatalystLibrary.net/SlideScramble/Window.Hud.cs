@@ -567,17 +567,13 @@ public partial class Window
                     hudMutedPaint);
             }
 
-            // Bottom Footer Shortcuts
-            string footerText = Environment.TickCount64 < boardMessageUntil
-                ? boardMessage
-                : layout.MediaDeferred ? "Enlarge window for Session controls" : "[Space] Commands";
-            footerFont.MeasureText(footerText, out SKRect footerBounds, hudMutedPaint);
-            canvas.Save();
-            float footerScale = Math.Min(1, Math.Max(1, width - 16) / Math.Max(1, footerBounds.Width));
-            canvas.Translate(width / 2f, height - 12);
-            canvas.Scale(footerScale);
-            canvas.DrawText(footerText, -footerBounds.Width / 2f, 0, footerFont, hudMutedPaint);
-            canvas.Restore();
+            string? notification = footerNotification.VisibleText(Environment.TickCount64);
+            string footerText = notification ?? (lensInteraction.Phase == PortableLensInteractionPhase.Positioning
+                ? $"Lens anchor {lensInteraction.AnchorX + 1},{lensInteraction.AnchorY + 1} · Click to move · Enter accepts · Esc cancels"
+                : layout.MediaDeferred ? "Enlarge window for Session controls" : "[Space] Commands");
+            footerText = FitStatusText(footerText, footerFont, width - 16);
+            canvas.DrawText(footerText, (width - footerFont.MeasureText(footerText)) / 2, height - 12,
+                footerFont, notification == null ? hudMutedPaint : hudTextPaint);
 
             if (challengeGenerator != null) DrawChallengeGenerator(canvas, width, height);
             if (continueRecordingDialog != null) DrawContinueRecordingDialog(canvas, width, height);

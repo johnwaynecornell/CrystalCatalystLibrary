@@ -64,7 +64,7 @@ public partial class Window
             {
                 if (IsLensOperationUnavailable(id) && !SlidePermissions.Includes(activeRules.UIEnabled, id))
                 {
-                    sessionMessage = "Portable Lens operations require a 3 × 3 board";
+                    ShowNotification("Portable Lens operations require a 3 × 3 board", NotificationKind.Warning);
                     ShowInitialInputMenu();
                     return;
                 }
@@ -86,7 +86,7 @@ public partial class Window
             {
                 if (IsLensOperationUnavailable(id) && !SlidePermissions.Includes(sessions.RuntimeUIEnabled, id))
                 {
-                    sessionMessage = "Portable Lens operations require a 3 × 3 board";
+                    ShowNotification("Portable Lens operations require a 3 × 3 board", NotificationKind.Warning);
                     ShowLiveInputMenu();
                     return;
                 }
@@ -96,9 +96,9 @@ public partial class Window
                 {
                     lensInteraction.CancelGesture();
                     lensDoubleClick.Reset();
-                    sessionMessage = $"{id} input {(enabled ? "enabled" : "disabled")}";
+                    ShowNotification($"{id} input {(enabled ? "enabled" : "disabled")}");
                 }
-                else sessionMessage = $"Could not change {id} input";
+                else ShowNotification($"Could not change {id} input", NotificationKind.Warning);
 
                 ShowLiveInputMenu();
             }))).ToList();
@@ -111,8 +111,8 @@ public partial class Window
         if (!rules.IsBoardCompatible(MyGrid.Width, MyGrid.Height))
         {
             showMedia = true;
-            sessionMessage = rules.GetBoardCompatibilityMessage(MyGrid.Width, MyGrid.Height) ??
-                             "The selected rules are not compatible with this board";
+            ShowNotification(rules.GetBoardCompatibilityMessage(MyGrid.Width, MyGrid.Height) ??
+                             "The selected rules are not compatible with this board", NotificationKind.Warning);
             return false;
         }
 
@@ -120,7 +120,7 @@ public partial class Window
             drag != null || Animations.Count != 0 || boardDraft != null || activeSlider != ActiveSlider.None)
         {
             showMedia = true;
-            sessionMessage = "Stop recording or playback and finish the current activity before changing rules";
+            ShowNotification("Stop recording or playback and finish the current activity before changing rules", NotificationKind.Warning);
             return false;
         }
 
@@ -138,12 +138,12 @@ public partial class Window
         else lensInteraction.CancelGesture();
         lensDoubleClick.Reset();
         moveHighlight = null;
-        sessionMessage = mathematicalRulesChanged
+        string message = mathematicalRulesChanged
             ? $"{rules.Name} rules selected; board unchanged and run reset"
             : $"{rules.Name} rules selected; board unchanged";
         string? compatibilityMessage = activeRules.GetBoardCompatibilityMessage(MyGrid.Width, MyGrid.Height);
-        if (compatibilityMessage != null) sessionMessage += $" · {compatibilityMessage}";
-        wnd.QueueRedraw();
+        ShowNotification(compatibilityMessage == null ? message : $"{message} · {compatibilityMessage}",
+            compatibilityMessage == null ? NotificationKind.Information : NotificationKind.Warning);
         return true;
     }
 

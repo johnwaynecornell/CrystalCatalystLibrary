@@ -44,14 +44,19 @@ internal static class ClipboardJson
             """;
     }
 
-    public static string Copy(string subject, string? json, Func<string, string?> writeText)
+    public static string Copy(string subject, string? json, Func<string, string?> writeText) =>
+        Copy(subject, json, writeText, out _);
+
+    public static string Copy(string subject, string? json, Func<string, string?> writeText, out bool copied)
     {
+        copied = false;
         if (json == null) return "Position the Portable Lens before copying it.";
 
         try
         {
             if (writeText(json) is { } error)
                 return $"Could not copy {subject.ToLowerInvariant()}: {error}";
+            copied = true;
             return $"{subject} copied to clipboard.";
         }
         catch (Exception ex)

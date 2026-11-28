@@ -12,10 +12,17 @@ public partial class Window
     private string? clipboardError;
 
     private void CopyBoard() =>
-        ShowBoardMessage(ClipboardJson.Copy("Board", ClipboardJson.Board(MyGrid.Tiles), WriteClipboardText));
+        CopyToClipboard("Board", ClipboardJson.Board(MyGrid.Tiles));
 
     private void CopyLens() =>
-        ShowBoardMessage(ClipboardJson.Copy("Lens", ClipboardJson.Lens(MyGrid.Tiles, lensInteraction), WriteClipboardText));
+        CopyToClipboard("Lens", ClipboardJson.Lens(MyGrid.Tiles, lensInteraction));
+
+    private void CopyToClipboard(string subject, string? json)
+    {
+        string message = ClipboardJson.Copy(subject, json, WriteClipboardText, out bool copied);
+        ShowNotification(message, copied ? NotificationKind.Confirmation :
+            json == null ? NotificationKind.Warning : NotificationKind.Error);
+    }
 
     private string? WriteClipboardText(string text)
     {
@@ -69,7 +76,7 @@ public partial class Window
         catch (Exception ex)
         {
             clipboardError = ex.Message;
-            ShowBoardMessage($"Could not provide clipboard text: {ex.Message}");
+            ShowNotification($"Could not provide clipboard text: {ex.Message}", NotificationKind.Error);
         }
     }
 }

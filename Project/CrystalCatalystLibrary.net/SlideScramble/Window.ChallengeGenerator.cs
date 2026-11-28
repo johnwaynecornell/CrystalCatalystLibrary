@@ -21,7 +21,7 @@ public partial class Window
         if (!CanChangeBoard)
         {
             showMedia = true;
-            sessionMessage = "Stop recording or playback and finish the current move first";
+            ShowNotification("Stop recording or playback and finish the current move first", NotificationKind.Warning);
             return;
         }
 
@@ -55,7 +55,7 @@ public partial class Window
             savedSession = null;
             goal = null;
             moveHighlight = null;
-            sessionMessage = "";
+            SetSessionStatus("");
             generationStart = new int[MyGrid.Height, MyGrid.Width];
             for (int y = 0; y < MyGrid.Height; y++)
                 for (int x = 0; x < MyGrid.Width; x++)
@@ -73,7 +73,7 @@ public partial class Window
     {
         if (!CanChangeBoard)
         {
-            sessionMessage = "Finish the current activity before generating a challenge";
+            ShowNotification("Finish the current activity before generating a challenge", NotificationKind.Warning);
             return;
         }
 
@@ -109,14 +109,14 @@ public partial class Window
             animationTileOffset = 0;
             lensInteraction.Cancel();
             State.StartScrambling();
-            sessionMessage = preserveBoard && !keepBoard
-                ? "Starting from identity because the previous board had no verified solution under these rules"
-                : "Generating a verified challenge…";
+            if (preserveBoard && !keepBoard)
+                ShowNotification("Starting from identity: no verified solution for the previous board under these rules",
+                    NotificationKind.Warning);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException)
         {
             showMedia = true;
-            sessionMessage = ex.Message;
+            ShowNotification(ex.Message, NotificationKind.Error);
         }
     }
 
@@ -158,8 +158,8 @@ public partial class Window
             int[,] currentCells = OperationBoardSnapshot.FromGrid(MyGrid).Cells;
             if (!ChallengeBoardsEqual(currentCells, generatedSolution.InitialCells))
             {
-                sessionMessage =
-                    "The animated scramble did not match its verified challenge; no solution was attached";
+                ShowNotification("The animated scramble did not match its verified challenge; no solution was attached",
+                    NotificationKind.Error);
                 return;
             }
 
@@ -168,7 +168,8 @@ public partial class Window
             sessions.StopPlayback();
             savedSession = generatedSolution;
             goal = generatedSolution.GetVerifiedGoalMoveCost();
-            sessionMessage = "Challenge ready. Save or replay the solution here.";
+            SetSessionStatus("Save or replay the challenge solution here.");
+            ShowNotification("Challenge ready");
             return;
         }
 
@@ -183,7 +184,8 @@ public partial class Window
         sessions.StopPlayback();
         savedSession = solution;
         goal = solution.GetVerifiedGoal();
-        sessionMessage = "Challenge ready. Save or replay the solution here.";
+        SetSessionStatus("Save or replay the challenge solution here.");
+        ShowNotification("Challenge ready");
     }
 
     private static bool ChallengeBoardsEqual(int[,] left, int[,] right)

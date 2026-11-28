@@ -71,7 +71,7 @@ first. Press **Space** again or **Esc** to close it without running a command.
 | --- | --- | --- |
 | **Edit Board** | | Opens the board editor. It is the first entry, so **Space**, then **Enter**, opens it. |
 | **Rules and Input Preferences** | | Choose a rules preset, customize scramble and solve permissions, or change initial and live input preferences. |
-| **Operation Animation** | | Choose Instant, Primitive, Logical, or Automatic animation and toggle lens animation during scramble and playback. |
+| **Settings** | | Choose operation animation, toggle lens animation during scramble and playback, and control audio and notification chirps. |
 | **Position Portable Lens** | | Click a 2 × 2 lens anchor on the board, then press **Enter** to accept it. |
 | **Scramble** | **S** | Mixes the board using the current scramble rules. |
 | **Generate Challenge** | | Opens the 1–10 challenge-size control and starts from a solved board. |

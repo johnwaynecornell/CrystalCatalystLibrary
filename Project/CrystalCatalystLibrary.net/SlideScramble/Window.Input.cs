@@ -125,7 +125,7 @@ public partial class Window
                 {
                     drag.slideBlocked = true;
                     moveHighlight = null;
-                    ShowBoardMessage(rejection);
+                    ShowNotification(rejection, NotificationKind.Warning);
                     return;
                 }
 
@@ -156,13 +156,6 @@ public partial class Window
         }
     }
 
-
-    private void ShowBoardMessage(string message)
-    {
-        boardMessage = message;
-        boardMessageUntil = Environment.TickCount64 + 2500;
-        wnd.QueueRedraw();
-    }
 
     private void OnMouseUp(CrystalWindow windowHandle, int button, int x, int y)
     {
@@ -294,8 +287,7 @@ public partial class Window
                 {
                     int anchorX = (int)((x - tileView.xx) * MyGrid.Width / tileView.width);
                     int anchorY = (int)((y - tileView.yy) * MyGrid.Height / tileView.height);
-                    if (lensInteraction.SetPlacementAnchor(anchorX, anchorY))
-                        sessionMessage = $"Lens anchor: {anchorX + 1},{anchorY + 1} · press Enter to accept";
+                    lensInteraction.SetPlacementAnchor(anchorX, anchorY);
                 }
             }
             else if (CanHandleLensInput && drag == null && insideBoard && tileView != null)
@@ -411,7 +403,7 @@ public partial class Window
         animationLockHoriz = null;
         animationTileOffset = 0;
         moveHighlight = null;
-        sessionMessage = $"Lens accepted at {anchorX + 1},{anchorY + 1}. {LensAcceptedHint}";
+        ShowNotification($"Lens accepted at {anchorX + 1},{anchorY + 1}. {LensAcceptedHint}");
         windowHandle.QueueRedraw();
         return true;
     }

@@ -43,8 +43,6 @@ public partial class Window
     }
     
     private Drag? drag = null;
-    private string boardMessage = "";
-    private long boardMessageUntil;
 
     public Queue<Animation> Animations = new Queue<Animation>();
 
@@ -74,7 +72,6 @@ public partial class Window
     private readonly CrystalInteraction interaction = new CrystalInteraction();
     private readonly CrystalTextEditor filenameEditor;
     private string filenameBeforeEdit = "session";
-    private string sessionMessage = "";
     private SessionRecordingController sessions;
     private PuzzleRuleSet activeRules = PuzzleRuleSet.CreateClassic();
     private readonly PortableLensInteractionController lensInteraction = new();
@@ -304,7 +301,9 @@ public partial class Window
         IsAntialias = true,
     };
 
-    private readonly CrystalSkia.net.CrystalFontFileFallback fontFallback = new CrystalSkia.net.CrystalFontFileFallback(new[]
+    private readonly CrystalSkia.net.CrystalFontFileFallback fontFallback = CreateFontFallback();
+
+    internal static CrystalSkia.net.CrystalFontFileFallback CreateFontFallback() => new(new[]
     {
         Path.Combine(AppContext.BaseDirectory, "DejaVuSans.ttf"),
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -318,12 +317,13 @@ public partial class Window
     private readonly SKFont hudBoldFont = new SKFont(SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold) ?? SKTypeface.Default, 15);
     private readonly SKFont bannerTitleFont = new SKFont(SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold) ?? SKTypeface.Default, 24);
     private readonly SKFont bannerTextFont = new SKFont(SKTypeface.FromFamilyName("Arial", SKFontStyle.Normal) ?? SKTypeface.Default, 14);
-    private readonly SKFont footerFont = new SKFont(SKTypeface.FromFamilyName("Arial", SKFontStyle.Normal) ?? SKTypeface.Default, 12);
+    private readonly SKFont footerFont;
     private readonly SKFont panelTitleFont = new SKFont(SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold) ?? SKTypeface.Default, 17);
 
     public Window()
     {
         hudFont = new SKFont(fontFallback.FindTypeface("SlideScramble 0123456789") ?? SKTypeface.Default, 14);
+        footerFont = new SKFont(fontFallback.FindTypeface("[Space] Commands …") ?? hudFont.Typeface, 12);
         editorFont = new SKFont(hudFont.Typeface, hudFont.Size);
         editorFontResolver.FontFileFallback = fontFallback;
         filenameEditor = new CrystalTextEditor(System.Drawing.RectangleF.Empty, editorFont);
@@ -395,6 +395,7 @@ public partial class Window
             Audio.Dispose();
             editorFont.Dispose();
             foreach (var typeface in editorFontResolver.TypefaceCache.Values) typeface.Dispose();
+            footerFont.Dispose();
             hudFont.Dispose();
             fontFallback.Dispose();
             if (pixelBacking)
@@ -413,7 +414,7 @@ public partial class Window
         {
             new(new CrystalMenuEntry("Edit Board"), OpenBoardEditor),
             new(new CrystalMenuEntry("Rules and Input Preferences"), ShowRulesMenu),
-            new(new CrystalMenuEntry("Operation Animation"), ShowOperationAnimationMenu),
+            new(new CrystalMenuEntry("Settings"), ShowSettingsMenu),
             new(new CrystalMenuEntry("Position Portable Lens"), BeginPortableLensPlacement),
             new(new CrystalMenuEntry("Scramble", "S"), ScrambleBoard),
             new(new CrystalMenuEntry("Generate Challenge"), ShowChallengeGenerator),
@@ -518,14 +519,14 @@ public partial class Window
                 lensInteraction.Phase == PortableLensInteractionPhase.Positioning)
             {
                 if (lensInteraction.AcceptPosition())
-                    sessionMessage = $"Lens accepted. {LensAcceptedHint}";
+                    ShowNotification($"Lens accepted. {LensAcceptedHint}");
                 wnd.QueueRedraw();
                 return;
             }
             if (keycode == (int)KeyCode.Escape && lensInteraction.Phase != PortableLensInteractionPhase.Inactive)
             {
                 lensInteraction.Cancel();
-                sessionMessage = "Portable Lens cancelled";
+                ShowNotification("Portable Lens cancelled");
                 wnd.QueueRedraw();
                 return;
             }

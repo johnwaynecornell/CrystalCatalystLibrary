@@ -14,6 +14,7 @@ This index organizes the project's documentation, game analyses, and emerging id
 - [Portable Lens](PortableLens.md) — The 2×2 symbolic lens, its geometry, and local Shuffle and Swap operations.
 - [Shuffle Logic](ShuffleLogic.md) — The mathematical and operational foundations of Shuffle.
 - [Operation Animation](OperationAnimation.md) — Visualization of logical operations, primitive moves, and playback.
+- [Notifications](Notifications.md) — Message placement, footer lifetime, and audio settings.
 
 ## Recording and Replay
 

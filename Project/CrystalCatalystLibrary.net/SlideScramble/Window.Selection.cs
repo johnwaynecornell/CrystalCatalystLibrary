@@ -22,7 +22,7 @@ public partial class Window
         if (sessions.Mode == RecordingControllerMode.Recording || drag != null || Animations.Count != 0 ||
             State.Mode == GameMode.Scrambling || ShowGridSetup || activeSlider != ActiveSlider.None)
         {
-            sessionMessage = "Stop recording and finish the current move or setup first";
+            ShowNotification("Stop recording and finish the current move or setup first", NotificationKind.Warning);
             showMedia = true;
             return;
         }
@@ -56,7 +56,7 @@ public partial class Window
         {
             selectionKind = SelectionKind.None;
             ClearPreview();
-            sessionMessage = ex.Message;
+            ShowNotification(ex.Message, NotificationKind.Error);
             showMedia = true;
         }
     }
@@ -159,7 +159,7 @@ public partial class Window
             moveHighlight = null;
             UpdateTileView();
             if (selectionKind == SelectionKind.Session) filenameEditor.Text = e.CurrentText;
-            sessionMessage = e.ButtonLabel == "Moves" ? "Moves loaded" : "Board loaded";
+            ShowNotification(e.ButtonLabel == "Moves" ? "Moves loaded" : "Board loaded", NotificationKind.Confirmation);
             popupHost.Accept(e.CurrentText, e.SelectedIndex);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException

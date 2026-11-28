@@ -52,23 +52,25 @@ public partial class Window
             ($"Automatic (current: {operationAnimationPreference?.ToString() ?? "per operation"})", (Action)(() =>
                 SetOperationAnimationPreference(null))),
             ($"Lens in scramble and playback: {(showAnimatedLens ? "On" : "Off")}", (Action)ToggleAnimatedLens),
-            ("Back to commands", (Action)ShowCommandMenu)
+            ("Back to Settings", (Action)ShowSettingsMenu)
         });
     }
 
     private void ToggleAnimatedLens()
     {
         showAnimatedLens = !showAnimatedLens;
+        ShowNotification(showAnimatedLens ? "Lens animation enabled for scramble and playback" :
+            "Lens animation disabled for scramble and playback");
         ShowOperationAnimationMenu();
     }
 
     private void SetOperationAnimationPreference(OperationAnimationStyle? preference)
     {
         operationAnimationPreference = preference;
-        sessionMessage = preference.HasValue
+        ShowNotification(preference.HasValue
             ? $"Portable Lens animation set to {preference.Value}"
-            : "Portable Lens animation set to automatic per operation";
-        ShowCommandMenu();
+            : "Portable Lens animation set to automatic per operation");
+        ShowOperationAnimationMenu();
     }
 
     private void BeginOperationAnimation(OperationPlan plan, JsonElement recordingParameters)
@@ -134,7 +136,6 @@ public partial class Window
         animationTileOffset = 0;
         moveHighlight = null;
         lensInteraction.CancelGesture();
-        sessionMessage = $"{visualPlan.OperationId} · {style} animation · Esc cancels";
 
         var animation = new Animation();
         animation.animation = (_, _) => AdvanceOperationAnimation(active);
@@ -154,7 +155,7 @@ public partial class Window
             if (!CanCommitOperationAnimation(active))
             {
                 active.Timeline.Cancel();
-                sessionMessage = "The board or session changed; operation animation was cancelled";
+                ShowNotification("The board or session changed; operation animation was cancelled", NotificationKind.Warning);
             }
             else if (active.Timeline.TryCommit(() =>
                      {
@@ -163,7 +164,7 @@ public partial class Window
                              sessions.CommitPlaybackOperationStep(active.PlaybackStep);
                              lastPlaybackTick = wnd.uptimeSeconds();
                              State.TakeBackSolved(lastPlaybackTick);
-                             sessionMessage = $"Playback · {active.PlaybackStep.Operation.OperationId}";
+                             SetSessionStatus($"Playback · {active.PlaybackStep.Operation.OperationId}");
                          }
                          else if (active.IsScramble) CommitScrambleOperation(active.OperationPlan!);
                          else CommitLensOperation(active.OperationPlan!, active.RecordingParameters!.Value);
@@ -174,7 +175,7 @@ public partial class Window
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            sessionMessage = ex.Message;
+            ShowNotification(ex.Message, NotificationKind.Error);
         }
 
         if (active.PlaybackStep != null && ReferenceEquals(sessions, active.Controller) &&
@@ -214,7 +215,7 @@ public partial class Window
         if (active.PlaybackStep != null && ReferenceEquals(sessions, active.Controller) &&
             sessions.Mode == RecordingControllerMode.Playback)
             sessions.SetAutoplay(false);
-        sessionMessage = "Operation animation cancelled; board and recording unchanged";
+        ShowNotification("Operation animation cancelled; board and recording unchanged");
         wnd.QueueRedraw();
     }
 
@@ -226,9 +227,9 @@ public partial class Window
         for (int i = 0; i < (plan.MoveCost ?? 0); i++) State.RecordMove(wnd.uptimeSeconds());
         if (State.CheckSolved(MyGrid, wnd.uptimeSeconds())) Audio.PlayVictoryChime();
         int primitiveCount = plan.Expansion.Count;
-        sessionMessage = plan.Accounting == OperationMoveAccounting.LogicalOperation
+        ShowNotification(plan.Accounting == OperationMoveAccounting.LogicalOperation
             ? $"{plan.OperationId} committed · 1 logical move · {primitiveCount} primitive rotations"
-            : $"{plan.OperationId} committed · {plan.MoveCost} primitive moves";
+            : $"{plan.OperationId} committed · {plan.MoveCost} primitive moves");
     }
 
     private void CommitScrambleOperation(OperationPlan plan)

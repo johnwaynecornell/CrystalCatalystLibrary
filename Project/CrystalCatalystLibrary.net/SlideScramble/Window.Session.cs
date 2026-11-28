@@ -7,8 +7,23 @@ using SkiaSharp;
 
 namespace SlideScramble;
 
+// The Session panel's contextual text is scoped to the controller that produced it.
+internal readonly record struct SessionPanelStatus(SessionRecordingController Controller, string Text)
+{
+    public string? For(SessionRecordingController current) =>
+        ReferenceEquals(Controller, current) ? Text : null;
+}
+
 public partial class Window
 {
+    private SessionPanelStatus sessionStatus;
+
+    private string SessionStatusText => activeOperationAnimation is { } active
+        ? $"{active.Timeline.Plan.OperationId} · {active.Timeline.Style} animation · Esc cancels"
+        : sessionStatus.For(sessions) ?? "";
+
+    private void SetSessionStatus(string text) => sessionStatus = new(sessions, text);
+
     private void DrawMedia(SKCanvas canvas, SlideScrambleLayout.MediaPanel layout)
     {
         var bounds = layout.Bounds;
@@ -33,19 +48,13 @@ public partial class Window
             sessions.OperationCount, sessions.CurrentOperationIndex), bounds.Bottom - 32);
         DrawStatus($"{sessions.Mode}  {FormatPrimitivePosition(sessions.Position, sessions.MoveCount)}",
             bounds.Bottom - 18);
-        DrawStatus(sessionMessage, bounds.Bottom - 4);
+        DrawStatus(SessionStatusText, bounds.Bottom - 4);
         canvas.Restore();
         if ((ICrystal)filenameEditor is ICrystalSkia drawable) drawable.OnDraw(canvas);
 
         void DrawStatus(string text, float y)
         {
-            const string ellipsis = "…";
-            float maxWidth = bounds.Width - 24;
-            if (footerFont.MeasureText(text) > maxWidth)
-            {
-                int prefix = footerFont.BreakText(text, maxWidth - footerFont.MeasureText(ellipsis));
-                text = text[..prefix] + ellipsis;
-            }
+            text = FitStatusText(text, footerFont, bounds.Width - 24);
             canvas.DrawText(text, bounds.Left + 12, y, footerFont, hudMutedPaint);
         }
     }
@@ -73,21 +82,21 @@ public partial class Window
         if (ShowGridSetup)
         {
             showMedia = true;
-            sessionMessage = "Close grid setup before reversing";
+            ShowNotification("Close grid setup before reversing", NotificationKind.Warning);
             return;
         }
 
         if (sessions.Mode == RecordingControllerMode.Recording)
         {
             showMedia = true;
-            sessionMessage = "Stop recording before reversing";
+            ShowNotification("Stop recording before reversing", NotificationKind.Warning);
             return;
         }
 
         if (drag != null || Animations.Count != 0 || State.Mode == GameMode.Scrambling)
         {
             showMedia = true;
-            sessionMessage = "Finish the current move first";
+            ShowNotification("Finish the current move first", NotificationKind.Warning);
             return;
         }
 
@@ -95,7 +104,7 @@ public partial class Window
         if (source == null)
         {
             showMedia = true;
-            sessionMessage = "No session to reverse";
+            ShowNotification("No session to reverse", NotificationKind.Warning);
             return;
         }
 
@@ -113,7 +122,7 @@ public partial class Window
         animationTileOffset = 0;
         moveHighlight = null;
         UpdateTileView();
-        sessionMessage = "Time slides both ways! Recording reversed";
+        ShowNotification("Time slides both ways! Recording reversed", NotificationKind.Confirmation);
         wnd.QueueRedraw();
     }
 
@@ -123,7 +132,7 @@ public partial class Window
 
         if (drag != null || Animations.Count != 0 || State.Mode == GameMode.Scrambling)
         {
-            sessionMessage = "Finish the current move first";
+            ShowNotification("Finish the current move first", NotificationKind.Warning);
             return;
         }
 
@@ -137,12 +146,12 @@ public partial class Window
                     if (sessions.Mode == RecordingControllerMode.Recording)
                     {
                         savedSession = sessions.StopRecording();
-                        sessionMessage = "Recording stopped";
+                        SetSessionStatus("Recording stopped");
                     }
                     else if (sessions.Mode == RecordingControllerMode.Idle)
                     {
                         sessions.StartRecording();
-                        sessionMessage = "Recording";
+                        SetSessionStatus("");
                     }
 
                     break;
@@ -154,7 +163,7 @@ public partial class Window
                     string savePath = SessionPath();
                     Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);
                     File.WriteAllText(savePath, toSave.ToJson());
-                    sessionMessage = "Session saved";
+                    ShowNotification("Session saved", NotificationKind.Confirmation);
                     break;
                 case 2:
                     if (sessions.Mode == RecordingControllerMode.Recording)
@@ -181,7 +190,11 @@ public partial class Window
                     lastPlaybackTick = wnd.uptimeSeconds();
                     break;
                 case 7:
-                    if (sessions.Mode == RecordingControllerMode.Playback) sessions.StopPlayback();
+                    if (sessions.Mode == RecordingControllerMode.Playback)
+                    {
+                        sessions.StopPlayback();
+                        SetSessionStatus("");
+                    }
                     moveHighlight = null;
                     break;
                 case 8:
@@ -193,7 +206,7 @@ public partial class Window
                                        or InvalidOperationException or System.Text.Json.JsonException
                                        or NotSupportedException)
         {
-            sessionMessage = ex.Message;
+            ShowNotification(ex.Message, NotificationKind.Error);
         }
     }
 
@@ -207,7 +220,7 @@ public partial class Window
             !sessions.IsOperationBoundary(expectedPosition) ||
             drag != null || Animations.Count != 0 || State.Mode == GameMode.Scrambling)
         {
-            sessionMessage = "Recording position changed; reopen Continue.";
+            ShowNotification("Recording position changed; reopen Continue.", NotificationKind.Warning);
             popupHost.Cancel();
             return;
         }
@@ -220,7 +233,7 @@ public partial class Window
         goal = null;
         State.BeginContinuedRun(prefixCost, wnd.uptimeSeconds());
         moveHighlight = null;
-        sessionMessage = FormatContinueRecordingStatus(prefixCount);
+        SetSessionStatus(FormatContinueRecordingStatus(prefixCount));
         wnd.QueueRedraw();
     }
 

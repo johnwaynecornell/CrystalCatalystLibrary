@@ -56,13 +56,13 @@ public partial class Window
     {
         if (!CanChangeBoard)
         {
-            sessionMessage = "Finish the current activity before changing game mode";
+            ShowNotification("Finish the current activity before changing game mode", NotificationKind.Warning);
             return;
         }
 
         if (!IsShuffleLogic && (MyGrid.Width < 3 || MyGrid.Height < 3))
         {
-            sessionMessage = "ShuffleLogic requires at least a 3 × 3 board";
+            ShowNotification("ShuffleLogic requires at least a 3 × 3 board", NotificationKind.Warning);
             return;
         }
 
@@ -75,9 +75,9 @@ public partial class Window
         savedSession = null;
         goal = null;
         lensInteraction.Cancel();
-        sessionMessage = IsShuffleLogic
+        ShowNotification(IsShuffleLogic
             ? "ShuffleLogic selected. Choose Position Portable Lens to begin."
-            : "Classic SlideScramble selected";
+            : "Classic SlideScramble selected");
     }
 
     private void BeginPortableLensPlacement()
@@ -85,17 +85,16 @@ public partial class Window
         lensDoubleClick.Reset();
         if (!CanHandleLensInput || drag != null)
         {
-            sessionMessage = "Finish the current activity before positioning the lens";
+            ShowNotification("Finish the current activity before positioning the lens", NotificationKind.Warning);
             return;
         }
         if (!lensInteraction.BeginPlacement(MyGrid.Width, MyGrid.Height))
         {
-            sessionMessage = "Portable Lens placement requires at least two rows and two columns";
+            ShowNotification("Portable Lens placement requires at least two rows and two columns", NotificationKind.Warning);
             return;
         }
 
         interaction.SetFocus(null);
-        sessionMessage = "Click a 2 × 2 lens anchor, then press Enter; Escape cancels";
     }
 
     private bool CanHandleLensInput =>
@@ -118,14 +117,14 @@ public partial class Window
     {
         if (!CanHandleLensInput || drag != null)
         {
-            sessionMessage = "Finish the current activity before making a lens move";
+            ShowNotification("Finish the current activity before making a lens move", NotificationKind.Warning);
             return;
         }
 
         IOperationIntent? intent = request.Intent;
         if (intent == null)
         {
-            sessionMessage = "The lens gesture does not select a supported operation";
+            ShowNotification("The lens gesture does not select a supported operation", NotificationKind.Warning);
             return;
         }
         var rules = sessions.RuleSet;
@@ -134,7 +133,7 @@ public partial class Window
             sessions.RuntimeUIEnabled);
         if (!evaluation.IsAccepted)
         {
-            sessionMessage = evaluation.RejectionReason ?? $"{request.OperationId} operation was rejected";
+            ShowNotification(evaluation.RejectionReason ?? $"{request.OperationId} operation was rejected", NotificationKind.Warning);
             return;
         }
 
@@ -151,7 +150,7 @@ public partial class Window
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            sessionMessage = ex.Message;
+            ShowNotification(ex.Message, NotificationKind.Error);
         }
     }
 
@@ -173,7 +172,7 @@ public partial class Window
         if (!CanChangeBoard) return;
         if (!IsShuffleLogic)
         {
-            sessionMessage = "Select ShuffleLogic before generating a Shuffle challenge";
+            ShowNotification("Select ShuffleLogic before generating a Shuffle challenge", NotificationKind.Warning);
             return;
         }
 
@@ -197,11 +196,12 @@ public partial class Window
             State.FinishScrambling(wnd.uptimeSeconds());
             UpdateTileView();
             Audio.PlayGameStartChime();
-            sessionMessage = $"ShuffleLogic challenge ready · Goal: {goal ?? 0} logical moves";
+            SetSessionStatus("Save or replay the challenge solution here.");
+            ShowNotification($"ShuffleLogic challenge ready · Goal: {goal ?? 0} logical moves");
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            sessionMessage = ex.Message;
+            ShowNotification(ex.Message, NotificationKind.Error);
         }
     }
 

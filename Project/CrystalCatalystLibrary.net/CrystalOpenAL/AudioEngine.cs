@@ -21,9 +21,11 @@ public class AudioEngine : IDisposable
 
     private uint _victoryBuffer;
     private uint _gameStartBuffer;
+    private uint _notificationBuffer;
 
     private uint _victorySource;
     private uint _gameStartSource;
+    private uint _notificationSource;
 
     private bool _isInitialized;
     private bool _disposed;
@@ -99,13 +101,16 @@ public class AudioEngine : IDisposable
             _victorySource = CreateSourceForBuffer(_victoryBuffer);
             _gameStartSource = CreateSourceForBuffer(_gameStartBuffer);
 
+            _notificationBuffer = CreateBufferFromPcm(SoundSynthesizer.GenerateNotificationChirp(),
+                SoundSynthesizer.DefaultSampleRate);
+            _notificationSource = CreateSourceForBuffer(_notificationBuffer);
+
             _isInitialized = true;
         }
         catch (Exception)
         {
             // Soft-fail: audio subsystem failure should not prevent the application from running
-            CleanupResources();
-            _isInitialized = false;
+            Dispose();
         }
     }
 
@@ -185,6 +190,21 @@ public class AudioEngine : IDisposable
         catch (Exception)
         {
             // Ignored to avoid throwing during UI rendering/events
+        }
+    }
+
+    /// <summary>Starts the preloaded notification chirp and returns immediately.</summary>
+    public void PlayNotificationChirp()
+    {
+        if (!IsAvailable || AL == null || _notificationSource == 0) return;
+
+        try
+        {
+            AL.SourcePlay(_notificationSource);
+        }
+        catch (Exception)
+        {
+            // Notification text is independent of audio availability.
         }
     }
 
@@ -382,6 +402,19 @@ public class AudioEngine : IDisposable
                 AL.SourceStop(_gameStartSource);
                 AL.DeleteSource(_gameStartSource);
                 _gameStartSource = 0;
+            }
+
+            if (_notificationSource != 0)
+            {
+                AL.SourceStop(_notificationSource);
+                AL.DeleteSource(_notificationSource);
+                _notificationSource = 0;
+            }
+
+            if (_notificationBuffer != 0)
+            {
+                AL.DeleteBuffer(_notificationBuffer);
+                _notificationBuffer = 0;
             }
 
             if (_victoryBuffer != 0)

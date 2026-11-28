@@ -7,6 +7,22 @@ namespace CrystalOpenAL;
 /// </summary>
 public static class SoundSynthesizer
 {
+    /// <summary>Creates an understated 75 ms acknowledgement with a smooth attack and release.</summary>
+    public static short[] GenerateNotificationChirp()
+    {
+        const double duration = 0.075;
+        var samples = new short[(int)Math.Round(DefaultSampleRate * duration)];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            double progress = (double)i / (samples.Length - 1);
+            double time = progress * duration;
+            double envelope = Math.Sin(Math.PI * progress);
+            double phase = 2 * Math.PI * time * (660 + 60 * progress);
+            samples[i] = (short)(short.MaxValue * 0.08 * envelope * envelope * Math.Sin(phase));
+        }
+        return samples;
+    }
+
     public const int DefaultSampleRate = 44100;
 
     public struct Overtone

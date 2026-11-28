@@ -17,13 +17,13 @@ public partial class Window
     {
         if (IsShuffleLogic)
         {
-            sessionMessage = "Board editing is unavailable in ShuffleLogic; use Shuffle-only challenges";
+            ShowNotification("Board editing is unavailable in ShuffleLogic; use Shuffle-only challenges", NotificationKind.Warning);
             return;
         }
         if (sessions.Mode == RecordingControllerMode.Recording || State.Mode == GameMode.Scrambling ||
             drag != null || Animations.Count != 0 || activeSlider != ActiveSlider.None)
         {
-            sessionMessage = "Stop recording and finish the current move before editing";
+            ShowNotification("Stop recording and finish the current move before editing", NotificationKind.Warning);
             showMedia = true;
             return;
         }
@@ -60,7 +60,6 @@ public partial class Window
         animationTileOffset = 0;
         ShowGridSetup = false;
         showMedia = false;
-        sessionMessage = "";
         CloseBoardEditor();
     }
 
@@ -78,11 +77,11 @@ public partial class Window
                 }
 
             var recording = new SessionRecording(cells, Array.Empty<RecordedMove>());
-            editorStatus = $"Saved to Challenges: {ChallengeCatalog.SaveEditedBoard(recording)}";
+            ShowNotification($"Saved to Challenges: {ChallengeCatalog.SaveEditedBoard(recording)}", NotificationKind.Confirmation);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            editorStatus = $"Could not save challenge: {ex.Message}";
+            ShowNotification($"Could not save challenge: {ex.Message}", NotificationKind.Error);
         }
     }
 

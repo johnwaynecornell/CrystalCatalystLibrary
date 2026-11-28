@@ -59,8 +59,8 @@ public partial class Window
         height = Math.Clamp(height, 2, 9);
         if (!activeRules.IsBoardCompatible(width, height))
         {
-            sessionMessage = activeRules.GetBoardCompatibilityMessage(width, height) ??
-                             "The selected rules are not compatible with this board";
+            ShowNotification(activeRules.GetBoardCompatibilityMessage(width, height) ??
+                             "The selected rules are not compatible with this board", NotificationKind.Warning);
             return;
         }
         if (CanChangeBoard)
@@ -74,7 +74,7 @@ public partial class Window
             lensInteraction.Cancel();
             UpdateTileView();
             string? compatibilityMessage = activeRules.GetBoardCompatibilityMessage(width, height);
-            if (compatibilityMessage != null) sessionMessage = compatibilityMessage;
+            if (compatibilityMessage != null) ShowNotification(compatibilityMessage, NotificationKind.Warning);
         }
     }
 
@@ -103,7 +103,7 @@ public partial class Window
                     var axis = horizontal ? RecordedMoveAxis.Column : RecordedMoveAxis.Row;
                     if (sessions.GetSlideInputRejection(axis) is { } rejection)
                     {
-                        ShowBoardMessage(rejection);
+                        ShowNotification(rejection, NotificationKind.Warning);
                         return false;
                     }
 
