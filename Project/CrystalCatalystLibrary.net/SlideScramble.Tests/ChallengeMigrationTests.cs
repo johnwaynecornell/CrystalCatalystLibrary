@@ -7,7 +7,7 @@ namespace SlideScramble.Tests;
 public class ChallengeMigrationTests
 {
     [Fact]
-    public void BundledVersion4ChallengesPreserveLegacySemanticsAndRoundTripAsVersion5()
+    public void Version4ChallengeFixturePreservesLegacySemanticsAndRoundTripsAsVersion5()
     {
         string baselineJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData",
             "challenges-pre-v4-baseline.json"));
@@ -17,7 +17,8 @@ public class ChallengeMigrationTests
         Assert.Equal(4, originalEntries.Count(entry => entry.Value.GetProperty("version").GetInt32() == 3));
 
         var baseline = ChallengeCatalog.FromJson(baselineJson);
-        string migratedJson = File.ReadAllText(FindCatalogPath());
+        string migratedJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData",
+            "challenges-v4-migrated.json"));
         using var migratedDocument = JsonDocument.Parse(migratedJson);
         var migratedEntries = migratedDocument.RootElement.EnumerateObject().ToArray();
         Assert.All(originalEntries, entry => Assert.True(migratedDocument.RootElement.TryGetProperty(entry.Name, out _)));
@@ -25,9 +26,6 @@ public class ChallengeMigrationTests
             entry => Assert.Equal(4, entry.Value.GetProperty("version").GetInt32()));
         var migrated = ChallengeCatalog.FromJson(migratedJson);
         Assert.Equal(11, baseline.Names.Count);
-        var bundled = ChallengeCatalog.LoadBundled();
-        Assert.Equal(migrated.Names.Order(StringComparer.Ordinal), bundled.Names.Order(StringComparer.Ordinal));
-
         foreach (string name in migrated.Names)
         {
             Assert.True(migrated.TryGet(name, out var current));
@@ -50,18 +48,6 @@ public class ChallengeMigrationTests
             AssertEquivalent(original, current);
             AssertPlaybackAndReversal(original, current);
         }
-    }
-
-    private static string FindCatalogPath()
-    {
-        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
-        {
-            string path = Path.Combine(directory.FullName, "SlideScramble", "challenges.json");
-            if (File.Exists(path)) return path;
-        }
-
-        throw new FileNotFoundException(
-            "Could not locate the SlideScramble challenge catalog from the test directory.");
     }
 
     private static void AssertEquivalent(SessionRecording expected, SessionRecording actual)

@@ -22,5 +22,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="TestData\challenges-pre-v4-baseline.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestData\challenges-v4-migrated.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
