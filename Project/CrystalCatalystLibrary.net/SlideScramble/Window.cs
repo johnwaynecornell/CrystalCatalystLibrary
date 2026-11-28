@@ -61,13 +61,13 @@ public partial class Window
 
     public class TileView
     {
-        public float xx = 0;
-        public float yy = 0;
-        public float width;
-        public float height;
+        public float xx { get; init; }
+        public float yy { get; init; }
+        public float width { get; init; }
+        public float height { get; init; }
     }
     
-    public TileView? tileView;
+    public TileView? tileView { get; private set; }
 
     public GameState State { get; } = new GameState();
     public AudioEngine Audio { get; } = new AudioEngine();
@@ -85,6 +85,8 @@ public partial class Window
     private double lastPlaybackTick;
     private (int X, int Y)? moveHighlight;
     private static readonly string[] mediaLabels = { "Rec", "Save", "Load", "|<", "<", ">", "Play", "Stop", "Continue" };
+    private static readonly SlideScrambleLayout.Constraints layoutLimits =
+        SlideScrambleLayout.Constraints.Session(mediaLabels.Length);
     private ContinueRecordingDialog? continueRecordingDialog;
     private bool showMedia;
 
@@ -324,13 +326,12 @@ public partial class Window
         hudFont = new SKFont(fontFallback.FindTypeface("SlideScramble 0123456789") ?? SKTypeface.Default, 14);
         editorFont = new SKFont(hudFont.Typeface, hudFont.Size);
         editorFontResolver.FontFileFallback = fontFallback;
-        filenameEditor = new CrystalTextEditor(new System.Drawing.RectangleF(24, 58, 300, 24), editorFont);
+        filenameEditor = new CrystalTextEditor(System.Drawing.RectangleF.Empty, editorFont);
         filenameEditor.TypefaceForGlyph = editorFontResolver.TypefaceForGlyph;
         filenameEditor.TextColor = System.Drawing.Color.FromArgb(hudTextPaint.Color.Alpha, hudTextPaint.Color.Red, hudTextPaint.Color.Green, hudTextPaint.Color.Blue);
         filenameEditor.BackgroundColor = System.Drawing.Color.FromArgb(hudChipPaint.Color.Alpha, hudChipPaint.Color.Red, hudChipPaint.Color.Green, hudChipPaint.Color.Blue);
         filenameEditor.AccentColor = System.Drawing.Color.FromArgb(hudAccentPaint.Color.Alpha, hudAccentPaint.Color.Red, hudAccentPaint.Color.Green, hudAccentPaint.Color.Blue);
         filenameEditor.Text = "session";
-        interaction.Add(filenameEditor);
         interaction.Add(popupHost);
         MyGrid = new Grid(4, 4);
         sessions = new SessionRecordingController(MyGrid, activeRules);

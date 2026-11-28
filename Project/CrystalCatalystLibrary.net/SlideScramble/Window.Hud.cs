@@ -66,6 +66,7 @@ public partial class Window
 
     private void OnResize(CrystalWindow windowHandle, int width, int height)
     {
+        UpdateTileView(width, height);
         if (_glAvailable && _glPresenter != null)
         {
             _glPresenter.SetViewport(width, height);
@@ -124,8 +125,7 @@ public partial class Window
         }
 
         UpdateTileView(width, height);
-        var media = GetMediaLayout(width, height);
-        UpdateMediaEditorBounds(media);
+        var layout = currentLayout;
 
         if (tileView == null) return;
 
@@ -135,8 +135,9 @@ public partial class Window
             canvas.DrawRect(new SKRect(0, 0, width, height), bgPaint);
 
             // Draw Board Container Background
-            var boardRect = new SKRect(tileView.xx - 8, tileView.yy - 8, tileView.xx + tileView.width + 8,
-                tileView.yy + tileView.height + 8);
+            float frameInset = layoutLimits.BoardInset;
+            var boardRect = new SKRect(tileView.xx - frameInset, tileView.yy - frameInset,
+                tileView.xx + tileView.width + frameInset, tileView.yy + tileView.height + frameInset);
             var boardRRect = new SKRoundRect(boardRect, 12, 12);
             canvas.DrawRoundRect(boardRRect, boardBgPaint);
             canvas.DrawRoundRect(boardRRect, boardBorderPaint);
@@ -428,10 +429,20 @@ public partial class Window
             // Victory Banner Overlay
             if (State.Mode == GameMode.Solved)
             {
-                float bannerW = Math.Min(500f, width - 60f);
-                float bannerH = 120f;
-                float bx = (width - bannerW) / 2f;
-                float by = tileView.yy + (tileView.height - bannerH) / 2f;
+                float bannerW = Math.Clamp(width - 60f, 1f, 500f);
+                const float bannerH = 120f;
+                var region = layout.BoardRegion;
+                float scale = layout.Media.HasValue
+                    ? Math.Min(1, Math.Min(region.Width / bannerW, region.Height / bannerH))
+                    : 1;
+                float centerX = layout.Media.HasValue ? region.Left + region.Width / 2 : width / 2f;
+                canvas.Save();
+                if (layout.Media.HasValue)
+                    canvas.ClipRect(new SKRect(region.Left, region.Top, region.Right, region.Bottom));
+                canvas.Translate(centerX, tileView.yy + tileView.height / 2);
+                canvas.Scale(scale);
+                float bx = -bannerW / 2;
+                float by = -bannerH / 2;
 
                 var vRect = new SKRect(bx, by, bx + bannerW, by + bannerH);
                 var vRRect = new SKRoundRect(vRect, 16, 16);
@@ -452,9 +463,10 @@ public partial class Window
                 string prompt = "Press [S] to scramble or [G] to change grid size";
                 footerFont.MeasureText(prompt, out SKRect pBounds, hudAccentPaint);
                 canvas.DrawText(prompt, bx + (bannerW - pBounds.Width) / 2f, by + 100, footerFont, hudAccentPaint);
+                canvas.Restore();
             }
 
-            if (showMedia) DrawMedia(canvas, media);
+            if (layout.Media is { } media) DrawMedia(canvas, media);
 
             // Session Selection Popup
             if (popupHost.IsVisible && commandMenu == null && challengeGenerator == null &&
@@ -558,7 +570,7 @@ public partial class Window
             // Bottom Footer Shortcuts
             string footerText = Environment.TickCount64 < boardMessageUntil
                 ? boardMessage
-                : "[Space] Commands";
+                : layout.MediaDeferred ? "Enlarge window for Session controls" : "[Space] Commands";
             footerFont.MeasureText(footerText, out SKRect footerBounds, hudMutedPaint);
             canvas.Save();
             float footerScale = Math.Min(1, Math.Max(1, width - 16) / Math.Max(1, footerBounds.Width));

@@ -9,90 +9,45 @@ namespace SlideScramble;
 
 public partial class Window
 {
-    private class MediaLayout
+    private void DrawMedia(SKCanvas canvas, SlideScrambleLayout.MediaPanel layout)
     {
-        public float X, Y, Width, Height, Scale;
-        public int Columns;
-
-        public SKRect Button(int index)
-        {
-            float buttonWidth = (Width - 24) / Columns;
-            float left = 12 + index % Columns * buttonWidth;
-            float top = 68 + index / Columns * 30;
-            return new SKRect(X + left * Scale, Y + top * Scale,
-                X + (left + buttonWidth - 3) * Scale, Y + (top + 25) * Scale);
-        }
-    }
-
-    private MediaLayout GetMediaLayout(int width, int height)
-    {
-        float w = Math.Max(1, width), h = Math.Max(1, height);
-        float top = Math.Min(58, h / 3), bottom = Math.Max(top + 1, h - Math.Min(36, h / 3));
-        float left = Math.Clamp(tileView!.xx - 8, 0, w);
-        float right = Math.Clamp(tileView.xx + tileView.width + 8, 0, w);
-        float boardTop = Math.Clamp(tileView.yy - 8, top, bottom);
-        float boardBottom = Math.Clamp(tileView.yy + tileView.height + 8, top, bottom);
-        SKRect[] gutters =
-        {
-            new SKRect(0, top, left, bottom), new SKRect(right, top, w, bottom),
-            new SKRect(0, top, w, boardTop), new SKRect(0, boardBottom, w, bottom)
-        };
-        SKRect gutter = gutters.OrderByDescending(r => r.Width * r.Height).First();
-        float panelWidth = Math.Min(320, Math.Max(40, w - 16));
-        if (gutter.Width >= 160) panelWidth = Math.Min(panelWidth, gutter.Width - 8);
-        int columns = Math.Clamp((int)((panelWidth - 24) / 65), 1, mediaLabels.Length);
-        float panelHeight = 68 + (float)Math.Ceiling((double)mediaLabels.Length / columns) * 30 + 48;
-        float scale = Math.Min(1, Math.Min(w / panelWidth, Math.Max(1, bottom - top) / panelHeight));
-        float x = Math.Clamp(gutter.MidX - panelWidth * scale / 2, 0, Math.Max(0, w - panelWidth * scale));
-        float y = Math.Clamp(gutter.MidY - panelHeight * scale / 2, top, Math.Max(top, bottom - panelHeight * scale));
-        return new MediaLayout
-            { X = x, Y = y, Width = panelWidth, Height = panelHeight, Scale = scale, Columns = columns };
-    }
-
-    private void UpdateMediaEditorBounds(MediaLayout layout)
-    {
-        editorFont.Size = hudFont.Size * layout.Scale;
-        filenameEditor.Bounds = new System.Drawing.RectangleF(layout.X + 12 * layout.Scale,
-            layout.Y + 34 * layout.Scale,
-            Math.Max(1, layout.Width - 24) * layout.Scale, 24 * layout.Scale);
-    }
-
-    private void DrawMedia(SKCanvas canvas, MediaLayout layout)
-    {
-        canvas.Save();
-        canvas.Translate(layout.X, layout.Y);
-        canvas.Scale(layout.Scale);
-        var panel = new SKRoundRect(new SKRect(0, 0, layout.Width, layout.Height), 8, 8);
+        var bounds = layout.Bounds;
+        var panel = new SKRoundRect(new SKRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom), 8, 8);
         canvas.DrawRoundRect(panel, hudBarPaint);
         canvas.DrawRoundRect(panel, hudChipBorderPaint);
-        canvas.DrawText("Session  [R] close", 12, 23, hudBoldFont, hudTextPaint);
+        canvas.DrawText("Session  [R] close", bounds.Left + 12, bounds.Top + 23, hudBoldFont, hudTextPaint);
         for (int i = 0; i < mediaLabels.Length; i++)
         {
-            var screenRect = layout.Button(i);
-            var buttonRect = new SKRect((screenRect.Left - layout.X) / layout.Scale,
-                (screenRect.Top - layout.Y) / layout.Scale,
-                (screenRect.Right - layout.X) / layout.Scale, (screenRect.Bottom - layout.Y) / layout.Scale);
-            canvas.DrawRoundRect(new SKRoundRect(buttonRect, 4, 4), hudChipPaint);
+            var button = layout.Button(i);
+            var rect = new SKRect(button.Left, button.Top, button.Right, button.Bottom);
+            canvas.DrawRoundRect(new SKRoundRect(rect, 4, 4), hudChipPaint);
             string label = i == 0 && sessions.Mode == RecordingControllerMode.Recording ? "Stop Rec" :
                 i == 6 && sessions.IsAutoplaying ? "Pause" : mediaLabels[i];
-            canvas.Save();
-            canvas.ClipRect(buttonRect);
-            canvas.DrawText(label, buttonRect.MidX - footerFont.MeasureText(label) / 2, buttonRect.Top + 17, footerFont,
+            canvas.DrawText(label, rect.MidX - footerFont.MeasureText(label) / 2, rect.Top + 17, footerFont,
                 hudTextPaint);
-            canvas.Restore();
         }
 
         canvas.Save();
-        canvas.ClipRect(new SKRect(8, layout.Height - 44, layout.Width - 8, layout.Height));
-        canvas.DrawText(FormatOperationPosition(sessions.Mode, sessions.CompletedOperationCount,
-                sessions.OperationCount, sessions.CurrentOperationIndex), 12,
-            layout.Height - 32, footerFont, hudMutedPaint);
-        canvas.DrawText($"{sessions.Mode}  {FormatPrimitivePosition(sessions.Position, sessions.MoveCount)}", 12,
-            layout.Height - 18, footerFont, hudMutedPaint);
-        canvas.DrawText(sessionMessage, 12, layout.Height - 4, footerFont, hudMutedPaint);
-        canvas.Restore();
+        canvas.ClipRect(new SKRect(bounds.Left + 8, bounds.Bottom - 44, bounds.Right - 8, bounds.Bottom));
+        DrawStatus(FormatOperationPosition(sessions.Mode, sessions.CompletedOperationCount,
+            sessions.OperationCount, sessions.CurrentOperationIndex), bounds.Bottom - 32);
+        DrawStatus($"{sessions.Mode}  {FormatPrimitivePosition(sessions.Position, sessions.MoveCount)}",
+            bounds.Bottom - 18);
+        DrawStatus(sessionMessage, bounds.Bottom - 4);
         canvas.Restore();
         if ((ICrystal)filenameEditor is ICrystalSkia drawable) drawable.OnDraw(canvas);
+
+        void DrawStatus(string text, float y)
+        {
+            const string ellipsis = "…";
+            float maxWidth = bounds.Width - 24;
+            if (footerFont.MeasureText(text) > maxWidth)
+            {
+                int prefix = footerFont.BreakText(text, maxWidth - footerFont.MeasureText(ellipsis));
+                text = text[..prefix] + ellipsis;
+            }
+            canvas.DrawText(text, bounds.Left + 12, y, footerFont, hudMutedPaint);
+        }
     }
 
     internal static string FormatOperationPosition(RecordingControllerMode mode, int completedOperations,

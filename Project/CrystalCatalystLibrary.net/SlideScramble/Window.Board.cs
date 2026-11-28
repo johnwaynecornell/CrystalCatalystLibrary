@@ -9,6 +9,13 @@ namespace SlideScramble;
 
 public partial class Window
 {
+    private SlideScrambleLayout.Request? layoutRequest;
+    private SlideScrambleLayout.Snapshot currentLayout;
+
+    // Window owns the layout lifecycle. Draw and pointer entry points refresh the same key
+    // before using geometry, including when a command changed the board or media between frames.
+    // TileView and ICrystal bounds are adapters for current consumers. A shared host could
+    // eventually cache and publish the snapshot while each client applies its own bounds.
     public void UpdateTileView(int width = 0, int height = 0)
     {
         if (width <= 0 || height <= 0)
@@ -24,27 +31,26 @@ public partial class Window
             }
         }
 
-        if (tileView == null)
+        var request = new SlideScrambleLayout.Request(width, height, MyGrid.Width, MyGrid.Height,
+            showMedia && boardDraft == null, layoutLimits);
+        if (layoutRequest == request) return;
+
+        currentLayout = SlideScrambleLayout.Calculate(request);
+        layoutRequest = request;
+        var board = currentLayout.BoardBounds;
+        tileView = new TileView { xx = board.X, yy = board.Y, width = board.Width, height = board.Height };
+
+        if (currentLayout.Media is { } media)
         {
-            tileView = new TileView();
+            if (filenameEditor.Bounds.IsEmpty) interaction.Add(filenameEditor);
+            filenameEditor.Bounds = media.FilenameBounds;
         }
-
-        float topHeaderHeight = 62f;
-        float footerHeight = 36f;
-        float availableWidth = Math.Max(1f, width - 40f);
-        float availableHeight = Math.Max(1f, height - topHeaderHeight - footerHeight - 20f);
-
-        float tileSize = Math.Min(
-            availableWidth / MyGrid.Width,
-            availableHeight / MyGrid.Height);
-
-        float boardWidth = tileSize * MyGrid.Width;
-        float boardHeight = tileSize * MyGrid.Height;
-
-        tileView.width = boardWidth;
-        tileView.height = boardHeight;
-        tileView.xx = (width - boardWidth) / 2f;
-        tileView.yy = topHeaderHeight + (availableHeight - boardHeight) / 2f;
+        else
+        {
+            // Removing the target also releases pointer capture and keyboard focus.
+            if (!filenameEditor.Bounds.IsEmpty) interaction.Remove(filenameEditor);
+            filenameEditor.Bounds = System.Drawing.RectangleF.Empty;
+        }
     }
 
     public void SetGridSize(int width, int height)

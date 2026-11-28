@@ -69,6 +69,7 @@ public partial class Window
             popupHost.PointerMove(new System.Drawing.PointF(x, y));
             return;
         }
+        UpdateTileView();
         interaction.PointerMove(x, y);
         if (activeSlider != ActiveSlider.None)
         {
@@ -177,11 +178,13 @@ public partial class Window
             popupHost.PointerUp(new System.Drawing.PointF(x, y), (CrystalMouseButton)button);
             return;
         }
+        UpdateTileView();
         if (button == (int)CrystalMouseButton.Left && drag is { slideBlocked: true })
             lensDoubleClick.Reset();
         else if (button == (int)CrystalMouseButton.Left && TryHandleLensDoubleClick(windowHandle, x, y))
             return;
         if (button != (int)CrystalMouseButton.Left) lensDoubleClick.Reset();
+        interaction.PointerUp(x, y, (CrystalMouseButton)button);
         if (lensInteraction.Phase != PortableLensInteractionPhase.Inactive)
         {
             if (button == (int)CrystalMouseButton.Left &&
@@ -208,7 +211,6 @@ public partial class Window
             windowHandle.QueueRedraw();
             return;
         }
-        interaction.PointerUp(x, y, (CrystalMouseButton)button);
         if (button == (int)CrystalMouseButton.Left)
         {
             if (activeSlider != ActiveSlider.None)
@@ -261,18 +263,26 @@ public partial class Window
 
         windowHandle.GetSize(out int width, out int height);
         UpdateTileView(width, height);
-        var media = GetMediaLayout(width, height);
-        UpdateMediaEditorBounds(media);
-        bool insideBoard = tileView != null && x >= tileView.xx && x < tileView.xx + tileView.width &&
-                           y >= tileView.yy && y < tileView.yy + tileView.height;
-        if (!ShowGridSetup && showMedia)
+        bool insideBoard = currentLayout.BoardBounds.Contains(x, y);
+        if (!ShowGridSetup && currentLayout.Media is { } media && media.Bounds.Contains(x, y))
         {
+            lensDoubleClick.Reset();
             for (int i = 0; i < mediaLabels.Length; i++)
             {
                 if (!media.Button(i).Contains(x, y)) continue;
                 MediaAction(i);
                 return;
             }
+            if (media.FilenameBounds.Contains(x, y))
+            {
+                if (!filenameEditor.IsFocused) filenameBeforeEdit = filenameEditor.Text;
+                interaction.PointerDown(x, y, CrystalMouseButton.Left);
+            }
+            else
+            {
+                interaction.SetFocus(null);
+            }
+            return;
         }
         lensDoubleClick.BeginPress(x, y, Environment.TickCount64,
             insideBoard && CanHandleLensInput && drag == null && CanPlaceLensOnBoard);
@@ -280,8 +290,7 @@ public partial class Window
         {
             if (lensInteraction.Phase == PortableLensInteractionPhase.Positioning)
             {
-                if (tileView != null && x >= tileView.xx && x < tileView.xx + tileView.width &&
-                    y >= tileView.yy && y < tileView.yy + tileView.height)
+                if (insideBoard && tileView != null)
                 {
                     int anchorX = (int)((x - tileView.xx) * MyGrid.Width / tileView.width);
                     int anchorY = (int)((y - tileView.yy) * MyGrid.Height / tileView.height);
@@ -289,8 +298,7 @@ public partial class Window
                         sessionMessage = $"Lens anchor: {anchorX + 1},{anchorY + 1} · press Enter to accept";
                 }
             }
-            else if (CanHandleLensInput && drag == null && tileView != null && x >= tileView.xx &&
-                     x < tileView.xx + tileView.width && y >= tileView.yy && y < tileView.yy + tileView.height)
+            else if (CanHandleLensInput && drag == null && insideBoard && tileView != null)
             {
                 int cellX = (int)((x - tileView.xx) * MyGrid.Width / tileView.width);
                 int cellY = (int)((y - tileView.yy) * MyGrid.Height / tileView.height);
@@ -301,17 +309,7 @@ public partial class Window
             windowHandle.QueueRedraw();
             return;
         }
-        if (!ShowGridSetup && showMedia && filenameEditor.Bounds.Contains(x, y))
-        {
-            if (!filenameEditor.IsFocused) filenameBeforeEdit = filenameEditor.Text;
-            interaction.PointerDown(x, y, CrystalMouseButton.Left);
-            return;
-        }
         interaction.SetFocus(null);
-        if (!ShowGridSetup && showMedia)
-        {
-            if (new SKRect(media.X, media.Y, media.X + media.Width * media.Scale, media.Y + media.Height * media.Scale).Contains(x, y)) return;
-        }
 
         // Check HUD Grid button hotspot
         var hudGridButtonRect = new SKRect(20, 10, 125, 50);
@@ -380,8 +378,7 @@ public partial class Window
             tileView != null && Animations.Count == 0 && drag == null)
         {
             // Check if mouse is inside the board bounds
-            if (x >= tileView.xx && x < tileView.xx + tileView.width &&
-                y >= tileView.yy && y < tileView.yy + tileView.height)
+            if (insideBoard)
             {
                 drag = new Drag()
                 {
@@ -398,10 +395,7 @@ public partial class Window
     private bool TryHandleLensDoubleClick(CrystalWindow windowHandle, int x, int y)
     {
         if (!lensDoubleClick.CompletePress(x, y, Environment.TickCount64)) return false;
-        windowHandle.GetSize(out int width, out int height);
-        UpdateTileView(width, height);
-        if (tileView == null || x < tileView.xx || x >= tileView.xx + tileView.width ||
-            y < tileView.yy || y >= tileView.yy + tileView.height ||
+        if (tileView == null || !currentLayout.BoardBounds.Contains(x, y) ||
             !CanHandleLensInput || !CanPlaceLensOnBoard)
             return false;
 
