@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace SlideScramble.Tests;
@@ -47,6 +48,8 @@ public class RuleAwareChallengeTests
     [InlineData("Classic")]
     [InlineData("ShuffleLogic")]
     [InlineData("SwapLogic")]
+    [InlineData("ColumnSwap")]
+    [InlineData("RowSwap")]
     [InlineData("TwoWide")]
     [InlineData("TwoTall")]
     [InlineData("TwoWideSlide")]
@@ -85,6 +88,18 @@ public class RuleAwareChallengeTests
         var grid = new Grid(4, 4, 32);
         var controller = new SessionRecordingController(grid);
         controller.LoadPlayback(restored);
+        while (controller.Step()) { }
+        Assert.Equal(Solved(4, 4), OperationBoardSnapshot.FromGrid(grid).Cells);
+
+        var catalogJson = new JsonObject { [presetName] = JsonNode.Parse(challenge.Solution.ToJson()) };
+        var catalog = ChallengeCatalog.FromJson(catalogJson.ToJsonString());
+        Assert.True(catalog.TryGet(presetName, out var catalogRecording));
+        Assert.NotNull(catalogRecording);
+        Assert.Equal(presetName, catalogRecording.RuleSet.Name);
+
+        grid = new Grid(4, 4, 32);
+        controller = new SessionRecordingController(grid);
+        controller.LoadPlayback(catalogRecording);
         while (controller.Step()) { }
         Assert.Equal(Solved(4, 4), OperationBoardSnapshot.FromGrid(grid).Cells);
     }
@@ -265,6 +280,8 @@ public class RuleAwareChallengeTests
         "Classic" => PuzzleRuleSet.CreateClassic(registry),
         "ShuffleLogic" => PuzzleRuleSet.CreateShuffleLogic(registry),
         "SwapLogic" => PuzzleRuleSet.CreateSwapLogic(registry),
+        "ColumnSwap" => PuzzleRuleSet.CreateColumnSwap(registry),
+        "RowSwap" => PuzzleRuleSet.CreateRowSwap(registry),
         "TwoWide" => PuzzleRuleSet.CreateTwoWide(registry),
         "TwoTall" => PuzzleRuleSet.CreateTwoTall(registry),
         "TwoWideSlide" => PuzzleRuleSet.CreateTwoWideSlide(registry),

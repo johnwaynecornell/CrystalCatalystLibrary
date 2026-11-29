@@ -7,13 +7,15 @@ public class OperationRulesTests
     private const string CompositeId = PuzzleOperationIds.ColumnSwap;
 
     [Fact]
-    public void EightPresetsHaveTheirExactIndependentOperationSets()
+    public void TenPresetsHaveTheirExactIndependentOperationSets()
     {
         var registry = OperationRegistry.CreateDefault();
         AssertPreset(PuzzleRuleSet.CreateClassic(registry), "Classic", PuzzleOperationIds.Slide);
         AssertPreset(PuzzleRuleSet.CreateShuffleLogic(registry), "ShuffleLogic", PuzzleOperationIds.Shuffle);
         AssertPreset(PuzzleRuleSet.CreateSwapLogic(registry), "SwapLogic", PuzzleOperationIds.ColumnSwap,
             PuzzleOperationIds.RowSwap);
+        AssertPreset(PuzzleRuleSet.CreateColumnSwap(registry), "ColumnSwap", PuzzleOperationIds.ColumnSwap);
+        AssertPreset(PuzzleRuleSet.CreateRowSwap(registry), "RowSwap", PuzzleOperationIds.RowSwap);
         AssertPreset(PuzzleRuleSet.CreateTwoWide(registry), "TwoWide", PuzzleOperationIds.Slide,
             PuzzleOperationIds.ColumnSwap);
         AssertPreset(PuzzleRuleSet.CreateTwoTall(registry), "TwoTall", PuzzleOperationIds.Slide,
@@ -32,6 +34,8 @@ public class OperationRulesTests
         var incompleteRegistry = new OperationRegistry();
         Assert.Throws<ArgumentException>(() => PuzzleRuleSet.CreateShuffleLogic(incompleteRegistry));
         Assert.Throws<ArgumentException>(() => PuzzleRuleSet.CreateSwapLogic(incompleteRegistry));
+        Assert.Throws<ArgumentException>(() => PuzzleRuleSet.CreateColumnSwap(incompleteRegistry));
+        Assert.Throws<ArgumentException>(() => PuzzleRuleSet.CreateRowSwap(incompleteRegistry));
         Assert.Throws<ArgumentException>(() => PuzzleRuleSet.CreateTwoWide(incompleteRegistry));
         Assert.Throws<ArgumentException>(() => PuzzleRuleSet.CreateTwoTall(incompleteRegistry));
         Assert.Throws<ArgumentException>(() => PuzzleRuleSet.CreateHybrid(incompleteRegistry));

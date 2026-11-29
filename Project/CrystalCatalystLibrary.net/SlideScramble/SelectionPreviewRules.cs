@@ -15,6 +15,8 @@ public static class SelectionPreviewRules
             PuzzleRuleSet.CreateClassic(registry),
             PuzzleRuleSet.CreateShuffleLogic(registry),
             PuzzleRuleSet.CreateSwapLogic(registry),
+            PuzzleRuleSet.CreateColumnSwap(registry),
+            PuzzleRuleSet.CreateRowSwap(registry),
             PuzzleRuleSet.CreateTwoWide(registry),
             PuzzleRuleSet.CreateTwoTall(registry),
             PuzzleRuleSet.CreateTwoWideSlide(registry),

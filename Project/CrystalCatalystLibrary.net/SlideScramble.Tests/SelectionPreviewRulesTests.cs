@@ -44,8 +44,9 @@ public class SelectionPreviewRulesTests
 
         Assert.Equal(new[]
         {
-            "Classic", "ShuffleLogic", "SwapLogic", "TwoWide", "TwoTall", "TwoWideSlide", "TwoTallSlide",
-            "TwoWideColumnSlide", "TwoTallRowSlide", "Hybrid", "ZeroSlide", "FreeStyle"
+            "Classic", "ShuffleLogic", "SwapLogic", "ColumnSwap", "RowSwap", "TwoWide", "TwoTall",
+            "TwoWideSlide", "TwoTallSlide", "TwoWideColumnSlide", "TwoTallRowSlide", "Hybrid", "ZeroSlide",
+            "FreeStyle"
         }, candidates.Select(rules => rules.Name));
 
         var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -53,6 +54,8 @@ public class SelectionPreviewRulesTests
             ["Classic"] = [PuzzleOperationIds.Slide],
             ["ShuffleLogic"] = [PuzzleOperationIds.Shuffle],
             ["SwapLogic"] = [PuzzleOperationIds.ColumnSwap, PuzzleOperationIds.RowSwap],
+            ["ColumnSwap"] = [PuzzleOperationIds.ColumnSwap],
+            ["RowSwap"] = [PuzzleOperationIds.RowSwap],
             ["TwoWide"] = [PuzzleOperationIds.ColumnSwap, PuzzleOperationIds.Slide],
             ["TwoTall"] = [PuzzleOperationIds.RowSwap, PuzzleOperationIds.Slide],
             ["TwoWideSlide"] = [PuzzleOperationIds.ColumnSwap, PuzzleOperationIds.RowSlide],

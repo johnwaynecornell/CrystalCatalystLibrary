@@ -110,6 +110,13 @@ public sealed class PuzzleRuleSet
             selectedRegistry);
     }
 
+    public static PuzzleRuleSet CreateColumnSwap(OperationRegistry? registry = null) =>
+        CreatePreset("ColumnSwap", new[] { PuzzleOperationIds.ColumnSwap },
+            registry ?? OperationRegistry.CreateDefault());
+
+    public static PuzzleRuleSet CreateRowSwap(OperationRegistry? registry = null) =>
+        CreatePreset("RowSwap", new[] { PuzzleOperationIds.RowSwap }, registry ?? OperationRegistry.CreateDefault());
+
     public static PuzzleRuleSet CreateTwoWide(OperationRegistry? registry = null)
     {
         var selectedRegistry = registry ?? OperationRegistry.CreateDefault();
