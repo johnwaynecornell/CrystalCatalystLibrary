@@ -25,7 +25,8 @@ public partial class Window
     private void ShowCommandMenu()
     {
         if (drag != null || activeSlider != ActiveSlider.None || Animations.Count != 0) return;
-        lensInteraction.CancelGesture();
+        if (RejectWhileLensDragging()) return;
+        lensDoubleClick.Reset();
         var menu = new CrystalCommandMenu("SlideScramble Commands", boardCommands.Select(c => c.Entry), hudFont);
         menu.Activated += ActivateMenuCommand;
         commandMenu = menu;
@@ -103,7 +104,11 @@ public partial class Window
             if (lensInteraction.HasPendingGesture)
             {
                 lensInteraction.UpdateGesturePointer(x, y);
-                windowHandle.QueueRedraw();
+            }
+            else if (lensInteraction.Phase == PortableLensInteractionPhase.Accepted &&
+                     lensDoubleClick.CancelMovedPress(x, y))
+            {
+                RejectWhileLensActive("sliding a row or column");
             }
             windowHandle.QueueRedraw();
             return;
@@ -278,6 +283,16 @@ public partial class Window
             return;
         }
         if (activeOperationAnimation != null) return;
+        // Route the HUD button even while the lens owns board clicks.
+        var hudGridButtonRect = new SKRect(20, 10, 125, 50);
+        if (hudGridButtonRect.Contains(x, y))
+        {
+            lensDoubleClick.Reset();
+            ToggleGridSetup();
+            return;
+        }
+
+        interaction.SetFocus(null);
         lensDoubleClick.BeginPress(x, y, Environment.TickCount64,
             insideBoard && CanHandleLensInput && drag == null && CanPlaceLensOnBoard);
         if (lensInteraction.Phase != PortableLensInteractionPhase.Inactive)
@@ -302,16 +317,6 @@ public partial class Window
             windowHandle.QueueRedraw();
             return;
         }
-        interaction.SetFocus(null);
-
-        // Check HUD Grid button hotspot
-        var hudGridButtonRect = new SKRect(20, 10, 125, 50);
-        if (hudGridButtonRect.Contains(x, y))
-        {
-            ShowGridSetup = !ShowGridSetup;
-            return;
-        }
-
         // Handle Setup Overlay interactions
         if (ShowGridSetup)
         {

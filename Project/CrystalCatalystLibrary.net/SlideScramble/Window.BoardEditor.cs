@@ -15,6 +15,8 @@ public partial class Window
 
     private void OpenBoardEditor()
     {
+        if (RejectWhileLensActive("editing the board")) return;
+
         if (IsShuffleLogic)
         {
             ShowNotification("Board editing is unavailable in ShuffleLogic; use Shuffle-only challenges", NotificationKind.Warning);

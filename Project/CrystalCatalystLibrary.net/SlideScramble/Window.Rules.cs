@@ -134,9 +134,12 @@ public partial class Window
             foreach (string id in SlidePermissions.MenuEntries(activeRules.Registry))
                 sessions.SetRuntimeUIEnabled(id, SlidePermissions.Includes(liveInput, id));
         goal = null;
-        if (mathematicalRulesChanged) lensInteraction.Cancel();
-        else lensInteraction.CancelGesture();
-        lensDoubleClick.Reset();
+        if (mathematicalRulesChanged) DismissLens();
+        else
+        {
+            lensInteraction.CancelGesture();
+            lensDoubleClick.Reset();
+        }
         moveHighlight = null;
         string message = mathematicalRulesChanged
             ? $"{rules.Name} rules selected; board unchanged and run reset"

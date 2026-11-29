@@ -111,10 +111,10 @@ public partial class Window
         var reversed = source.Reverse();
         int? reversedGoal = reversed.GetVerifiedGoalMoveCost();
         var grid = CreateRecordingGrid(reversed, out var controller);
+        DismissLens();
         MyGrid = grid;
         sessions = controller;
         activeRules = reversed.RuleSet;
-        lensInteraction.Cancel();
         savedSession = reversed;
         goal = reversedGoal;
         State.Reset();
@@ -255,15 +255,17 @@ public partial class Window
         if (sessions.Mode != RecordingControllerMode.Idle) return;
         if (sessions.Playback == null && savedSession != null)
         {
-            MyGrid = CreateRecordingGrid(savedSession, out var controller);
+            var grid = CreateRecordingGrid(savedSession, out var controller);
+            DismissLens();
+            MyGrid = grid;
             sessions = controller;
             activeRules = savedSession.RuleSet;
-            lensInteraction.Cancel();
             UpdateTileView();
             goal = savedSession.GetVerifiedGoalMoveCost();
             return;
         }
         sessions.ResumePlayback();
+        DismissLens();
         goal = sessions.Playback!.GetVerifiedGoalMoveCost();
     }
 

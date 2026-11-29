@@ -221,6 +221,13 @@ public sealed class PortableLensDoubleClickTracker
         pendingPress = (x, y, timeMilliseconds);
     }
 
+    internal bool CancelMovedPress(int x, int y)
+    {
+        if (pendingPress is not { } press || AreNear(press.X, press.Y, x, y)) return false;
+        Reset();
+        return true;
+    }
+
     public bool CompletePress(int x, int y, long timeMilliseconds)
     {
         if (!pendingPress.HasValue) return false;
