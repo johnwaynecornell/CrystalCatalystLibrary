@@ -109,12 +109,12 @@ During classic play, drag a row or column and release to commit a move. **Esc**
 cancels an active drag or closes Grid Setup or Session Controls.
 
 ## In Game Lens UI
-The game includes a PortableLens UI. Dragging from one symbol to the next selects an action. Drag means shuffle. Hold `Ctrl` and drag for a shuffle.
+The game includes a PortableLens UI. Dragging from one symbol to the next selects an action. An ordinary drag requests Shuffle. Hold `Ctrl` and drag horizontally for ColumnSwap or vertically for RowSwap, when the active input rules allow it.
 
 The Lens will always be abstract and does not need the UI to be of value.
 
 ### Summoning the Lens
-- Use the "Position Lens" command in the game menu. Click to position the lens then press 'enter' to set
+- Use the "Position Portable Lens" command in the game menu. Click to position the lens then press 'enter' to set
 - Double Click a cell in play
 
 ### Commands while the in game lens UI is active
