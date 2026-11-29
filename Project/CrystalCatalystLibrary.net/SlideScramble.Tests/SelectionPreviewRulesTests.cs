@@ -44,7 +44,7 @@ public class SelectionPreviewRulesTests
 
         Assert.Equal(new[]
         {
-            "Classic", "ShuffleLogic", "SwapLogic", "ColumnSwap", "RowSwap", "TwoWide", "TwoTall",
+            "Classic", "ShuffleLogic", "SwapLogic", "ColumnLogic", "RowLogic", "TwoWide", "TwoTall",
             "TwoWideSlide", "TwoTallSlide", "TwoWideColumnSlide", "TwoTallRowSlide", "Hybrid", "ZeroSlide",
             "FreeStyle"
         }, candidates.Select(rules => rules.Name));
@@ -54,8 +54,8 @@ public class SelectionPreviewRulesTests
             ["Classic"] = [PuzzleOperationIds.Slide],
             ["ShuffleLogic"] = [PuzzleOperationIds.Shuffle],
             ["SwapLogic"] = [PuzzleOperationIds.ColumnSwap, PuzzleOperationIds.RowSwap],
-            ["ColumnSwap"] = [PuzzleOperationIds.ColumnSwap],
-            ["RowSwap"] = [PuzzleOperationIds.RowSwap],
+            ["ColumnLogic"] = [PuzzleOperationIds.ColumnSwap],
+            ["RowLogic"] = [PuzzleOperationIds.RowSwap],
             ["TwoWide"] = [PuzzleOperationIds.ColumnSwap, PuzzleOperationIds.Slide],
             ["TwoTall"] = [PuzzleOperationIds.RowSwap, PuzzleOperationIds.Slide],
             ["TwoWideSlide"] = [PuzzleOperationIds.ColumnSwap, PuzzleOperationIds.RowSlide],

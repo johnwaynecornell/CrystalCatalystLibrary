@@ -48,8 +48,8 @@ public class RuleAwareChallengeTests
     [InlineData("Classic")]
     [InlineData("ShuffleLogic")]
     [InlineData("SwapLogic")]
-    [InlineData("ColumnSwap")]
-    [InlineData("RowSwap")]
+    [InlineData("ColumnLogic")]
+    [InlineData("RowLogic")]
     [InlineData("TwoWide")]
     [InlineData("TwoTall")]
     [InlineData("TwoWideSlide")]
@@ -280,8 +280,8 @@ public class RuleAwareChallengeTests
         "Classic" => PuzzleRuleSet.CreateClassic(registry),
         "ShuffleLogic" => PuzzleRuleSet.CreateShuffleLogic(registry),
         "SwapLogic" => PuzzleRuleSet.CreateSwapLogic(registry),
-        "ColumnSwap" => PuzzleRuleSet.CreateColumnSwap(registry),
-        "RowSwap" => PuzzleRuleSet.CreateRowSwap(registry),
+        "ColumnLogic" => PuzzleRuleSet.CreateColumnLogic(registry),
+        "RowLogic" => PuzzleRuleSet.CreateRowLogic(registry),
         "TwoWide" => PuzzleRuleSet.CreateTwoWide(registry),
         "TwoTall" => PuzzleRuleSet.CreateTwoTall(registry),
         "TwoWideSlide" => PuzzleRuleSet.CreateTwoWideSlide(registry),
