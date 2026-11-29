@@ -33,61 +33,27 @@ same target. For example, after `Shuffle.CircleStar` (`○→☆`), use
 Clockwise and counterclockwise describe the order in which the three tiles move
 through their positions, viewed in the lens’s screen orientation.
 
+Each 2×2 grid mirrors the lens. Find a gesture in the corner where its drag
+starts. To find its inverse, switch grids and look in the diagonally opposite
+corner. Both gestures end at the same symbol.
+
 ## Clockwise Shuffles
 
 ![Clockwise circular arrow](images/shuffle-logic/clockwise.svg)
 
-### `Shuffle.CircleStar` (○→☆)
-
-![Before: ○ ☆ / △ □. After: □ ○ / △ ☆. Fixed tile: Triangle. Inverse: Shuffle.SquareStar.](images/shuffle-logic/circle-star.svg)
-
-Inverse: `Shuffle.SquareStar` (□→☆). Atlas formula: `Lens.CircleSquare.A`.
-
-### `Shuffle.StarSquare` (☆→□)
-
-![Before: ○ ☆ / △ □. After: ○ △ / □ ☆. Fixed tile: Circle. Inverse: Shuffle.TriangleSquare.](images/shuffle-logic/star-square.svg)
-
-Inverse: `Shuffle.TriangleSquare` (△→□). Atlas formula: `Lens.StarTriangle.B`.
-
-### `Shuffle.SquareTriangle` (□→△)
-
-![Before: ○ ☆ / △ □. After: △ ☆ / □ ○. Fixed tile: Star. Inverse: Shuffle.CircleTriangle.](images/shuffle-logic/square-triangle.svg)
-
-Inverse: `Shuffle.CircleTriangle` (○→△). Atlas formula: `Lens.SquareCircle.B`.
-
-### `Shuffle.TriangleCircle` (△→○)
-
-![Before: ○ ☆ / △ □. After: △ ○ / ☆ □. Fixed tile: Square. Inverse: Shuffle.StarCircle.](images/shuffle-logic/triangle-circle.svg)
-
-Inverse: `Shuffle.StarCircle` (☆→○). Atlas formula: `Lens.TriangleStar.A`.
+| Left column | Right column |
+| --- | --- |
+| `Shuffle.CircleStar` (○→☆)<br>![Before: ○ ☆ / △ □. After: □ ○ / △ ☆. Fixed tile: Triangle. Inverse: Shuffle.SquareStar.](images/shuffle-logic/circle-star.svg)<br>Inverse: `Shuffle.SquareStar` (□→☆).<br>Atlas formula: `Lens.CircleSquare.A`. | `Shuffle.StarSquare` (☆→□)<br>![Before: ○ ☆ / △ □. After: ○ △ / □ ☆. Fixed tile: Circle. Inverse: Shuffle.TriangleSquare.](images/shuffle-logic/star-square.svg)<br>Inverse: `Shuffle.TriangleSquare` (△→□).<br>Atlas formula: `Lens.StarTriangle.B`. |
+| `Shuffle.TriangleCircle` (△→○)<br>![Before: ○ ☆ / △ □. After: △ ○ / ☆ □. Fixed tile: Square. Inverse: Shuffle.StarCircle.](images/shuffle-logic/triangle-circle.svg)<br>Inverse: `Shuffle.StarCircle` (☆→○).<br>Atlas formula: `Lens.TriangleStar.A`. | `Shuffle.SquareTriangle` (□→△)<br>![Before: ○ ☆ / △ □. After: △ ☆ / □ ○. Fixed tile: Star. Inverse: Shuffle.CircleTriangle.](images/shuffle-logic/square-triangle.svg)<br>Inverse: `Shuffle.CircleTriangle` (○→△).<br>Atlas formula: `Lens.SquareCircle.B`. |
 
 ## Counterclockwise Shuffles
 
 ![Counterclockwise circular arrow](images/shuffle-logic/counterclockwise.svg)
 
-### `Shuffle.StarCircle` (☆→○)
-
-![Before: ○ ☆ / △ □. After: ☆ △ / ○ □. Fixed tile: Square. Inverse: Shuffle.TriangleCircle.](images/shuffle-logic/star-circle.svg)
-
-Inverse: `Shuffle.TriangleCircle` (△→○). Atlas formula: `Lens.StarTriangle.A`.
-
-### `Shuffle.SquareStar` (□→☆)
-
-![Before: ○ ☆ / △ □. After: ☆ □ / △ ○. Fixed tile: Triangle. Inverse: Shuffle.CircleStar.](images/shuffle-logic/square-star.svg)
-
-Inverse: `Shuffle.CircleStar` (○→☆). Atlas formula: `Lens.SquareCircle.A`.
-
-### `Shuffle.TriangleSquare` (△→□)
-
-![Before: ○ ☆ / △ □. After: ○ □ / ☆ △. Fixed tile: Circle. Inverse: Shuffle.StarSquare.](images/shuffle-logic/triangle-square.svg)
-
-Inverse: `Shuffle.StarSquare` (☆→□). Atlas formula: `Lens.TriangleStar.B`.
-
-### `Shuffle.CircleTriangle` (○→△)
-
-![Before: ○ ☆ / △ □. After: □ ☆ / ○ △. Fixed tile: Star. Inverse: Shuffle.SquareTriangle.](images/shuffle-logic/circle-triangle.svg)
-
-Inverse: `Shuffle.SquareTriangle` (□→△). Atlas formula: `Lens.CircleSquare.B`.
+| Left column | Right column |
+| --- | --- |
+| `Shuffle.CircleTriangle` (○→△)<br>![Before: ○ ☆ / △ □. After: □ ☆ / ○ △. Fixed tile: Star. Inverse: Shuffle.SquareTriangle.](images/shuffle-logic/circle-triangle.svg)<br>Inverse: `Shuffle.SquareTriangle` (□→△).<br>Atlas formula: `Lens.CircleSquare.B`. | `Shuffle.StarCircle` (☆→○)<br>![Before: ○ ☆ / △ □. After: ☆ △ / ○ □. Fixed tile: Square. Inverse: Shuffle.TriangleCircle.](images/shuffle-logic/star-circle.svg)<br>Inverse: `Shuffle.TriangleCircle` (△→○).<br>Atlas formula: `Lens.StarTriangle.A`. |
+| `Shuffle.TriangleSquare` (△→□)<br>![Before: ○ ☆ / △ □. After: ○ □ / ☆ △. Fixed tile: Circle. Inverse: Shuffle.StarSquare.](images/shuffle-logic/triangle-square.svg)<br>Inverse: `Shuffle.StarSquare` (☆→□).<br>Atlas formula: `Lens.TriangleStar.B`. | `Shuffle.SquareStar` (□→☆)<br>![Before: ○ ☆ / △ □. After: ☆ □ / △ ○. Fixed tile: Triangle. Inverse: Shuffle.CircleStar.](images/shuffle-logic/square-star.svg)<br>Inverse: `Shuffle.CircleStar` (○→☆).<br>Atlas formula: `Lens.SquareCircle.A`. |
 
 ## Atlas formulas and recordings
 
