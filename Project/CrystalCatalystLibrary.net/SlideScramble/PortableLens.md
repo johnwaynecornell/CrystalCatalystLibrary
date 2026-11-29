@@ -109,7 +109,7 @@ All four column-swap variants produce the same final arrangement, as do the four
 
 ## Shuffle Atlas
 
-See the [Shuffle Logic Addendum](ShuffleLogicAddendum.md) for illustrated live drags and their inverses.
+See the [Shuffle Logic Addendum](ShuffleLogicAddendum.md) for illustrated live drags and their inverses. Each Atlas card pairs the live `Shuffle.*` gesture name with its four-step `Lens.*` formula.
 
 ![Eight shuffle entry configurations, with arrows and resulting two-by-two marked cells](images/lens-shuffle-atlas.svg)
 
@@ -120,22 +120,22 @@ To find the inverse shuffle, locate the entry whose **blank** occupies the same 
 
 The identifiers name the first two shapes in the formula and its A/B variant, for example `Lens.CircleSquare.A`. The matching A/B labels on the top and bottom halves identify **inverse 3-cycles aligned vertically**. These names do not imply an exhaustive classification of all possible local states.
 
-| Atlas position | Identifier | Shape-directed moves | Marked result (top / bottom) |
-| --- | --- | --- | --- |
-| Upper left A | `Lens.TriangleStar.A` | △↑, ☆←, ☆↓, △→ | `△ ○ / ☆ ·` |
-| Upper right A | `Lens.CircleSquare.A` | ○→, □↑, □←, ○↓ | `□ ○ / · ☆` |
-| Upper left B | `Lens.SquareCircle.B` | □←, ○↓, ○→, □↑ | `△ · / □ ○` |
-| Upper right B | `Lens.StarTriangle.B` | ☆↓, △→, △↑, ☆← | `· △ / □ ☆` |
-| Lower left A | `Lens.StarTriangle.A` | ☆←, △↑, △→, ☆↓ | `☆ △ / ○ ·` |
-| Lower right A | `Lens.SquareCircle.A` | □↑, ○→, ○↓, □← | `☆ □ / · ○` |
-| Lower left B | `Lens.CircleSquare.B` | ○↓, □←, □↑, ○→ | `□ · / ○ △` |
-| Lower right B | `Lens.TriangleStar.B` | △→, ☆↓, ☆←, △↑ | `· □ / ☆ △` |
+| Atlas position | Identifier | Shape-directed moves | Marked result (top / bottom) | Cycle direction |
+| --- | --- | --- | --- | --- |
+| Upper left A | `Lens.TriangleStar.A` | △↑, ☆←, ☆↓, △→ | `△ ○ / ☆ ·` | Clockwise |
+| Upper right A | `Lens.CircleSquare.A` | ○→, □↑, □←, ○↓ | `□ ○ / · ☆` | Clockwise |
+| Upper left B | `Lens.SquareCircle.B` | □←, ○↓, ○→, □↑ | `△ · / □ ○` | Clockwise |
+| Upper right B | `Lens.StarTriangle.B` | ☆↓, △→, △↑, ☆← | `· △ / □ ☆` | Clockwise |
+| Lower left A | `Lens.StarTriangle.A` | ☆←, △↑, △→, ☆↓ | `☆ △ / ○ ·` | Counterclockwise |
+| Lower right A | `Lens.SquareCircle.A` | □↑, ○→, ○↓, □← | `☆ □ / · ○` | Counterclockwise |
+| Lower left B | `Lens.CircleSquare.B` | ○↓, □←, □↑, ○→ | `□ · / ○ △` | Counterclockwise |
+| Lower right B | `Lens.TriangleStar.B` | △→, ☆↓, ☆←, △↑ | `· □ / ☆ △` | Counterclockwise |
 
 The dot (`·`) in the table means the **original value of that cell**. It is not another symbol or an empty space. The SVG leaves those cells visually blank. Each atlas sequence cycles three distinguished tiles while leaving the fourth in its original position.
 
 ### Clockwise and counterclockwise rotations
 
-Read the top four shuffles as **clockwise** three-position rotations and the bottom four as **counterclockwise** rotations around their respective fixed cells. Clockwise refers to the order of the three moving positions on the 2×2 lens, **not** to rotating the entire square or to an individual row or column move. For example, `Lens.CircleSquare.A` moves ○ from top left to top right, ☆ from top right to bottom right, and □ from bottom right to top left while △ remains in place. The corresponding inverse, `Lens.SquareCircle.A`, appears immediately below it.
+Read the top four shuffles as **clockwise** three-position rotations and the bottom four as **counterclockwise** rotations around their respective fixed cells. Clockwise refers to the order of the three moving positions on the 2×2 lens, **not** to rotating the entire square or to an individual row or column move. For example, `Lens.CircleSquare.A` moves ○ from top left to top right, ☆ from top right to bottom right, and □ from bottom right to top left while △ remains in place. The corresponding inverse, `Lens.SquareCircle.A`, appears in the corresponding row of the lower half.
 
 ### The shuffle as a three-position rotation
 
@@ -158,7 +158,7 @@ Lens.CircleSquare.B: ○↓  □←  □↑  ○→
 
 The relation holds for `CircleSquare`, `StarTriangle`, `TriangleStar`, and `SquareCircle`. A and B are opposite **directional traversals**, not inverse recordings. An inverse recording reverses the move order and each move direction, while updating the drag-start position.
 
-Within each named family, A and B retain their opposite directional traversals. **Across top and bottom halves, matching suffixes now indicate vertically aligned inverses**: CircleSquare pairs with SquareCircle, and StarTriangle pairs with TriangleStar. The left-hand entries have been vertically exchanged so each upper entry is clockwise and each lower entry counterclockwise. Every result's blank cell faces the center of its half. The two bold dividers continue to distinguish the four quadrants.
+Within each named family, A and B retain their opposite directional traversals. **Across top and bottom halves, matching suffixes now indicate vertically aligned inverses**: CircleSquare pairs with SquareCircle, and StarTriangle pairs with TriangleStar. Every result's blank cell faces the center of its half. The two bold dividers continue to distinguish the four quadrants.
 
 ### Scope
 
