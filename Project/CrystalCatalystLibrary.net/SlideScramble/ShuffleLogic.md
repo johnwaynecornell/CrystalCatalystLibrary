@@ -1,5 +1,7 @@
 # ShuffleLogic and the Portable Lens
 
+See the [Shuffle Logic Addendum](ShuffleLogicAddendum.md) for before-and-after diagrams of all eight drags.
+
 Classic SlideScramble is the startup preset. Open the Space command menu and select **Game Mode (Classic / ShuffleLogic)** to switch presets; switching resets the board. ShuffleLogic requires at least a 3×3 board. **Generate Challenge** retains its 1–10 scale and generates Shuffle-only scrambles with a verified inverse solution, available through the session controls.
 
 Choose **Position Portable Lens** in the Space menu, click the upper-left anchor cell, and press Enter. The four marked cells wrap across either board edge. Drag from one marked symbol to a horizontally or vertically adjacent symbol; the accepted lens stays in place for subsequent drags. Escape cancels the lens; focus loss abandons an unfinished drag. Ctrl selects ColumnSwap on a horizontal drag or RowSwap on a vertical drag when the active rules allow that operation.

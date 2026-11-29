@@ -109,6 +109,8 @@ All four column-swap variants produce the same final arrangement, as do the four
 
 ## Shuffle Atlas
 
+See the [Shuffle Logic Addendum](ShuffleLogicAddendum.md) for illustrated live drags and their inverses.
+
 ![Eight shuffle entry configurations, with arrows and resulting two-by-two marked cells](images/lens-shuffle-atlas.svg)
 
 The atlas arranges eight **entry configurations** in a **two-column, four-row** grid. Its prominent vertical and horizontal dividers organize four quadrants. **The top half rotates clockwise, and the bottom half rotates counterclockwise.** The unchanged (blank) cells face inward toward the center of each half, while inverse rotations are aligned directly above and below one another. Each arrow refers to the row or column containing the indicated shape, **not a move of that tile alone**.
