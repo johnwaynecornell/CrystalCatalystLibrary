@@ -108,6 +108,26 @@ behavior. **Copy Lens** requires a lens to be positioned first.
 During classic play, drag a row or column and release to commit a move. **Esc**
 cancels an active drag or closes Grid Setup or Session Controls.
 
+## In Game Lens UI
+The game includes a PortableLens UI. Dragging from one symbol to the next selects an action. An ordinary drag requests Shuffle. Hold `Ctrl` and drag horizontally for ColumnSwap or vertically for RowSwap, when the active input rules allow it.
+
+The Lens will always be abstract and does not need the UI to be of value.
+
+### Summoning the Lens
+- Use the "Position Portable Lens" command in the game menu. Click to position the lens then press 'enter' to set
+- Double Click a cell in play
+
+### Commands while the in game lens UI is active
+| Action | Policy | Reason |
+| --- | --- | --- |
+| Scramble (`S`), Reset Board (`X`), grid presets (`1`–`4`), Grid Setup (`G` or the Grid button), Edit Board, Generate Challenge | Reject with a footer hint in positioning and accepted states | These commands compete with board interaction. Press Esc to leave the lens explicitly before continuing. |
+| Drag from a board cell outside an accepted lens | Reject with a footer hint | Board drags belong to the lens while it is accepted. A stationary double-click can still reposition it. |
+| Open Commands (`Space`) or browse Challenges (`C`) or Session Load during a lens drag | Reject with a footer hint | Opening a popup would intercept the drag release. Release the drag or press Esc first. |
+| Browse or cancel a selector with a stationary lens, copy, toggle Session visibility, record or stop recording, save, change input preferences | Keep the lens | These actions can coexist with positioning or an accepted lens. Normal session and rule restrictions still apply. |
+| Load a board or recorded moves, reverse a session (`Ctrl+Shift+R`), enter Session playback, select different scramble or solve permissions | Dismiss on the validated transition | The board, playback state, or rules for using the lens change. Dismissal clears any pending lens gesture and double-click history. |
+| Enter or keypad Enter while positioning, Esc, double-click, Position Portable Lens | Use the existing lens controls | Enter accepts placement, Esc cancels, double-click repositions and accepts, and the menu command starts positioning. |
+
+
 ## Board editor
 
 Open **Edit Board** from the command menu to create a draft of the current

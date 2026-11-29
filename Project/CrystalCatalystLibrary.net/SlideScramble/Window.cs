@@ -419,7 +419,7 @@ public partial class Window
             new(new CrystalMenuEntry("Scramble", "S"), ScrambleBoard),
             new(new CrystalMenuEntry("Generate Challenge"), ShowChallengeGenerator),
             new(new CrystalMenuEntry("Reset Board", "X"), ResetBoard),
-            new(new CrystalMenuEntry("Grid Setup", "G"), () => ShowGridSetup = !ShowGridSetup),
+            new(new CrystalMenuEntry("Grid Setup", "G"), ToggleGridSetup),
             new(new CrystalMenuEntry("3 × 3 Grid", "1"), () => SetGridSize(3)),
             new(new CrystalMenuEntry("4 × 4 Grid", "2"), () => SetGridSize(4)),
             new(new CrystalMenuEntry("6 × 6 Grid", "3"), () => SetGridSize(6)),
@@ -525,7 +525,7 @@ public partial class Window
             }
             if (keycode == (int)KeyCode.Escape && lensInteraction.Phase != PortableLensInteractionPhase.Inactive)
             {
-                lensInteraction.Cancel();
+                DismissLens();
                 ShowNotification("Portable Lens cancelled");
                 wnd.QueueRedraw();
                 return;
@@ -573,8 +573,7 @@ public partial class Window
 
     private bool CanChangeBoard =>
         sessions.Mode == RecordingControllerMode.Idle && State.Mode != GameMode.Scrambling &&
-        drag == null && Animations.Count == 0 && activeOperationAnimation == null &&
-        lensInteraction.Phase == PortableLensInteractionPhase.Inactive;
+        drag == null && Animations.Count == 0 && activeOperationAnimation == null;
 
     private bool UseClassicScramble => activeRules.Name == "Classic" &&
         activeRules.ScrambleAllowed.SequenceEqual(new[] { PuzzleOperationIds.Slide }) &&
@@ -583,7 +582,7 @@ public partial class Window
 
     private void ScrambleBoard()
     {
-        if (!CanChangeBoard) return;
+        if (!CanRunBoardCommand("scrambling")) return;
         if (!UseClassicScramble)
         {
             BeginRuleAwareChallenge(1, preserveBoard: true);
@@ -596,21 +595,13 @@ public partial class Window
 
     private void ResetBoard()
     {
-        if (!CanChangeBoard) return;
+        if (!CanRunBoardCommand("resetting the board")) return;
         MyGrid.Reset();
         State.Reset();
         goal = null;
         animationLockHoriz = null;
         animationTileOffset = 0;
-        lensInteraction.Cancel();
     }
-
-
-
-
-
-
-
 
     public void Show(bool visible = true)
     {

@@ -18,6 +18,7 @@ public partial class Window
 
     private void ShowChallengeGenerator()
     {
+        if (RejectWhileLensActive("generating a challenge")) return;
         if (!CanChangeBoard)
         {
             showMedia = true;
@@ -44,6 +45,7 @@ public partial class Window
     private void BeginGeneratedChallenge(int multiplier)
     {
         popupHost.Accept();
+        if (!CanRunBoardCommand("generating a challenge")) return;
         if (UseClassicScramble)
         {
             challengeScale = multiplier;
@@ -71,12 +73,6 @@ public partial class Window
 
     private void BeginRuleAwareChallenge(int multiplier, bool preserveBoard)
     {
-        if (!CanChangeBoard)
-        {
-            ShowNotification("Finish the current activity before generating a challenge", NotificationKind.Warning);
-            return;
-        }
-
         try
         {
             var rules = activeRules.WithUIEnabled(sessions.RuntimeUIEnabled);
@@ -107,7 +103,6 @@ public partial class Window
             ScrambleCount = challenge.ScramblePlans.Sum(plan => plan.Expansion.Count);
             animationLockHoriz = null;
             animationTileOffset = 0;
-            lensInteraction.Cancel();
             State.StartScrambling();
             if (preserveBoard && !keepBoard)
                 ShowNotification("Starting from identity: no verified solution for the previous board under these rules",

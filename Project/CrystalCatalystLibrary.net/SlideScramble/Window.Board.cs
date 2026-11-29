@@ -55,6 +55,7 @@ public partial class Window
 
     public void SetGridSize(int width, int height)
     {
+        if (!CanRunBoardCommand("resizing the grid")) return;
         width = Math.Clamp(width, 2, 9);
         height = Math.Clamp(height, 2, 9);
         if (!activeRules.IsBoardCompatible(width, height))
@@ -63,22 +64,24 @@ public partial class Window
                              "The selected rules are not compatible with this board", NotificationKind.Warning);
             return;
         }
-        if (CanChangeBoard)
-        {
-            MyGrid = new Grid(width, height);
-            sessions = new SessionRecordingController(MyGrid, activeRules);
-            State.Reset();
-            goal = null;
-            animationLockHoriz = null;
-            animationTileOffset = 0;
-            lensInteraction.Cancel();
-            UpdateTileView();
-            string? compatibilityMessage = activeRules.GetBoardCompatibilityMessage(width, height);
-            if (compatibilityMessage != null) ShowNotification(compatibilityMessage, NotificationKind.Warning);
-        }
+        MyGrid = new Grid(width, height);
+        sessions = new SessionRecordingController(MyGrid, activeRules);
+        State.Reset();
+        goal = null;
+        animationLockHoriz = null;
+        animationTileOffset = 0;
+        UpdateTileView();
+        string? compatibilityMessage = activeRules.GetBoardCompatibilityMessage(width, height);
+        if (compatibilityMessage != null) ShowNotification(compatibilityMessage, NotificationKind.Warning);
     }
 
     public void SetGridSize(int size) => SetGridSize(size, size);
+
+    private void ToggleGridSetup()
+    {
+        if (ShowGridSetup || !RejectWhileLensActive("opening Grid Setup"))
+            ShowGridSetup = !ShowGridSetup;
+    }
 
     private void QueueSnapAnimation(bool horizontal, int ordinal, float startOffset, float targetOffset, int delta, int cellX = 0, int cellY = 0)
     {

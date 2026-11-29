@@ -50,6 +50,41 @@ public partial class Window
         Style = SKPaintStyle.Fill,
         IsAntialias = true
     };
+    private bool RejectWhileLensActive(string action)
+    {
+        if (GetLensActionRejection(lensInteraction, action) is not { } message) return false;
+        ShowNotification(message);
+        return true;
+    }
+
+    internal static string? GetLensActionRejection(PortableLensInteractionController lens, string action) =>
+        lens.Phase == PortableLensInteractionPhase.Inactive ? null :
+        $"Press Esc to close the Portable Lens before {action}";
+
+    private bool RejectWhileLensDragging()
+    {
+        if (!lensInteraction.HasPendingGesture) return false;
+        ShowNotification("Release the lens drag or press Esc first");
+        return true;
+    }
+
+    private bool CanRunBoardCommand(string action)
+    {
+        if (RejectWhileLensActive(action)) return false;
+        if (CanChangeBoard) return true;
+        ShowNotification($"Stop recording or playback and finish the current move before {action}",
+            NotificationKind.Warning);
+        return false;
+    }
+
+    private void DismissLens() => DismissLens(lensInteraction, lensDoubleClick);
+
+    internal static void DismissLens(PortableLensInteractionController lens, PortableLensDoubleClickTracker doubleClick)
+    {
+        lens.Cancel();
+        doubleClick.Reset();
+    }
+
     private bool IsShuffleLogic => activeRules.Name == "ShuffleLogic";
 
     private void ToggleGamePreset()
@@ -74,7 +109,7 @@ public partial class Window
         sessions = new SessionRecordingController(MyGrid, activeRules);
         savedSession = null;
         goal = null;
-        lensInteraction.Cancel();
+        DismissLens();
         ShowNotification(IsShuffleLogic
             ? "ShuffleLogic selected. Choose Position Portable Lens to begin."
             : "Classic SlideScramble selected");
@@ -169,7 +204,7 @@ public partial class Window
 
     private void BeginShuffleChallenge(int operationCount)
     {
-        if (!CanChangeBoard) return;
+        if (!CanRunBoardCommand("generating a Shuffle challenge")) return;
         if (!IsShuffleLogic)
         {
             ShowNotification("Select ShuffleLogic before generating a Shuffle challenge", NotificationKind.Warning);
@@ -191,7 +226,7 @@ public partial class Window
             savedSession = challenge.Solution;
             verifiedBoardSolution = challenge.Solution;
             goal = challenge.Solution.GetVerifiedGoalMoveCost();
-            lensInteraction.Cancel();
+            DismissLens();
             State.StartScrambling();
             State.FinishScrambling(wnd.uptimeSeconds());
             UpdateTileView();

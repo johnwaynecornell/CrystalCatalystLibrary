@@ -18,7 +18,7 @@ public partial class Window
 
     private void ShowSelectionPopup(SelectionKind kind)
     {
-        if (popupHost.IsVisible) return;
+        if (popupHost.IsVisible || RejectWhileLensDragging()) return;
         if (sessions.Mode == RecordingControllerMode.Recording || drag != null || Animations.Count != 0 ||
             State.Mode == GameMode.Scrambling || ShowGridSetup || activeSlider != ActiveSlider.None)
         {
@@ -147,10 +147,10 @@ public partial class Window
             int? selectedGoal = recording.GetVerifiedGoalMoveCost();
             var grid = CreateRecordingGrid(recording, out var controller);
             if (e.ButtonLabel == "Load") controller = new SessionRecordingController(grid, recording.RuleSet);
+            DismissLens();
             MyGrid = grid;
             sessions = controller;
             activeRules = recording.RuleSet;
-            lensInteraction.Cancel();
             savedSession = e.ButtonLabel == "Moves" ? recording : null;
             State.Reset();
             goal = selectedGoal;
