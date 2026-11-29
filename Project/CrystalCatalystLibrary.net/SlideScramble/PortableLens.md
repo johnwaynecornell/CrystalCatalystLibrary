@@ -109,9 +109,7 @@ All four column-swap variants produce the same final arrangement, as do the four
 
 ## Shuffle Atlas
 
-See the [Shuffle Logic Addendum](ShuffleLogicAddendum.md) for illustrated live drags and their inverses.
-
-**Atlas correction.** Earlier versions gave conflicting direction labels and card placements. The atlas now labels each card by the direction of its resulting three-tile cycle. Formula names, steps, results, and recorded moves are unchanged.
+See the [Shuffle Logic Addendum](ShuffleLogicAddendum.md) for illustrated live drags and their inverses. Each Atlas card pairs the live `Shuffle.*` gesture name with its four-step `Lens.*` formula.
 
 ![Eight shuffle entry configurations, with arrows and resulting two-by-two marked cells](images/lens-shuffle-atlas.svg)
 
