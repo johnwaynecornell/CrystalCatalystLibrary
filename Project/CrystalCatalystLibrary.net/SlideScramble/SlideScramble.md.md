@@ -30,8 +30,7 @@ This index organizes the project's documentation, game analyses, and emerging id
 - [Lens Parity Analysis](lens_parity_article/LensParityAnalysis.md) — Parity-based reasoning for solving puzzles with local lens operations.
 - [TwoWideSlide — Eight-Operation AI Shortcut](TwoWideSlide%20-%208%20operation%20AI%20shortcut%20AI%20Analysis.md) — AI analysis of a 28-operation human solution and an eight-operation alternative.
 - [The Traveling Transposition](The%20Traveling%20Transposition.md) — How to work out the knot with two rows.
-
-
+- [The Three-Row ColumnSwap Spoiler](The%20Three-Row%20ColumnSwap%20Spoiler.md) -A 4×4 challenge with only ColumnSwap enabled. Three tiles in row 3 form a cycle, while the rest of the board is solved. Since every ColumnSwap affects two rows, the player must learn to use the neighboring rows as temporary working space and cancel their disturbances. An elegant example of controlled permutation through the Portable Lens.
 ---
 
 ## Documentation Notes
