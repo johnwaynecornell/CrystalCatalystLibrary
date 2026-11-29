@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="200" viewBox="0 0 360 200" role="img" aria-labelledby="title desc">
+  <title id="title">Shuffle.TriangleCircle</title>
+  <desc id="desc">Before: ○ ☆ / △ □. After: △ ○ / ☆ □. Fixed tile: Square. Inverse: Shuffle.StarCircle.</desc>
+  <rect width="360" height="200" rx="7" fill="#f8fafc"/>
+  <g fill="#20262d" font-family="sans-serif" text-anchor="middle">
+    <text x="180" y="25" font-size="18" font-weight="bold">Shuffle.TriangleCircle</text>
+    <text x="84" y="53" font-size="13">Before</text>
+    <text x="276" y="53" font-size="13">After</text>
+    <text x="180" y="172" font-size="14">Inverse: Shuffle.StarCircle</text>
+    <text x="180" y="191" font-size="13">Fixed tile: Square</text>
+  </g>
+  <g transform="translate(40 63)" fill="none" stroke="#20262d" stroke-linejoin="round">
+    <rect width="88" height="88" rx="4" fill="#fff" stroke-width="1.5"/>
+    <path d="M44 0V88 M0 44H88" stroke-width="1"/>
+    <rect x="48" y="48" width="36" height="36" rx="4" stroke-width="1.5" stroke-dasharray="3 2"/>
+    <g stroke-width="2"><g transform="translate(22 22)"><circle r="11"/></g> <g transform="translate(66 22)"><path d="M0-13 3.5-4 13-4 5.5 2 8 12 0 6 -8 12 -5.5 2 -13-4 -3.5-4Z"/></g> <g transform="translate(22 66)"><path d="M0-12 12 10H-12Z"/></g> <g transform="translate(66 66)"><rect x="-10" y="-10" width="20" height="20"/></g></g>
+  </g>
+  <g transform="translate(232 63)" fill="none" stroke="#20262d" stroke-linejoin="round">
+    <rect width="88" height="88" rx="4" fill="#fff" stroke-width="1.5"/>
+    <path d="M44 0V88 M0 44H88" stroke-width="1"/>
+    <rect x="48" y="48" width="36" height="36" rx="4" stroke-width="1.5" stroke-dasharray="3 2"/>
+    <g stroke-width="2"><g transform="translate(22 22)"><path d="M0-12 12 10H-12Z"/></g> <g transform="translate(66 22)"><circle r="11"/></g> <g transform="translate(22 66)"><path d="M0-13 3.5-4 13-4 5.5 2 8 12 0 6 -8 12 -5.5 2 -13-4 -3.5-4Z"/></g> <g transform="translate(66 66)"><rect x="-10" y="-10" width="20" height="20"/></g></g>
+  </g>
+  <g fill="none" stroke="#20262d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(155 88)"><path d="M0-12 12 10H-12Z"/></g>
+    <g transform="translate(205 88)"><circle r="11"/></g>
+    <path d="M173 88H187 M183 84L187 88 183 92 M143 112H217 M208 105L217 112 208 119"/>
+  </g>
+</svg>
