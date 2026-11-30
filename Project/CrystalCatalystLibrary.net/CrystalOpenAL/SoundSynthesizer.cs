@@ -23,6 +23,23 @@ public static class SoundSynthesizer
         return samples;
     }
 
+    /// <summary>Creates a short, damped pop with a soft attack.</summary>
+    internal static short[] GenerateShufflePop()
+    {
+        const double duration = 0.065;
+        var samples = new short[(int)Math.Round(DefaultSampleRate * duration)];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            double progress = (double)i / (samples.Length - 1);
+            double time = progress * duration;
+            double attack = Math.Min(time / 0.004, 1);
+            double envelope = attack * Math.Exp(-6 * progress) * (1 - progress);
+            double phase = 2 * Math.PI * time * (450 - 150 * progress);
+            samples[i] = (short)(short.MaxValue * 0.14 * envelope * Math.Sin(phase));
+        }
+        return samples;
+    }
+
     public const int DefaultSampleRate = 44100;
 
     public struct Overtone

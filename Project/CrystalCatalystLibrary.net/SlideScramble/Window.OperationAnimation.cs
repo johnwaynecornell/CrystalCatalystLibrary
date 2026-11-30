@@ -73,19 +73,15 @@ public partial class Window
         ShowOperationAnimationMenu();
     }
 
-    private void BeginOperationAnimation(OperationPlan plan, JsonElement recordingParameters)
-    {
-        BeginOperationAnimation(plan, recordingParameters, false);
-    }
-
     private void BeginScrambleOperationAnimation(OperationPlan plan)
     {
         if (plan.Purpose != OperationPlanPurpose.Scramble)
             throw new ArgumentException("Only scramble operations can use generated-challenge animation.", nameof(plan));
-        BeginOperationAnimation(plan, null, true);
+        BeginOperationAnimation(plan, null, isScramble: true);
     }
 
-    private void BeginOperationAnimation(OperationPlan plan, JsonElement? recordingParameters, bool isScramble)
+    private void BeginOperationAnimation(OperationPlan plan, JsonElement? recordingParameters, bool isScramble,
+        bool shufflePop = false)
     {
         if (isScramble != (plan.Purpose == OperationPlanPurpose.Scramble))
             throw new ArgumentException("The operation purpose does not match its animation context.", nameof(plan));
@@ -101,7 +97,8 @@ public partial class Window
             return;
         }
 
-        QueueOperationAnimation(visualPlan, style, plan, recordingParameters, isScramble, null);
+        shufflePop = shufflePop && visualPlan.SupportsLogicalAnimation;
+        QueueOperationAnimation(visualPlan, style, plan, recordingParameters, isScramble, null, shufflePop);
     }
 
     private void BeginPlaybackOperationAnimation(RecordedOperationPlaybackStep step)
@@ -122,15 +119,15 @@ public partial class Window
 
     private void QueueOperationAnimation(OperationAnimationPlan visualPlan, OperationAnimationStyle style,
         OperationPlan? plan, JsonElement? recordingParameters, bool isScramble,
-        RecordedOperationPlaybackStep? playbackStep)
+        RecordedOperationPlaybackStep? playbackStep, bool shufflePop = false)
     {
         var tileImages = new SKImage[MyGrid.Width * MyGrid.Height];
         foreach (Tile tile in MyGrid.Tiles)
             tileImages[tile.OriginY * MyGrid.Width + tile.OriginX] = tile.Image;
 
         var active = new ActiveOperationAnimation(
-            new OperationAnimationTimeline(visualPlan, style), plan, recordingParameters?.Clone(), isScramble, playbackStep,
-            tileImages, MyGrid, sessions);
+            new OperationAnimationTimeline(visualPlan, style, shufflePop), plan, recordingParameters?.Clone(),
+            isScramble, playbackStep, tileImages, MyGrid, sessions);
         activeOperationAnimation = active;
         animationLockHoriz = null;
         animationTileOffset = 0;
@@ -147,8 +144,14 @@ public partial class Window
         if (!ReferenceEquals(activeOperationAnimation, active)) return false;
         double now = wnd.uptimeSeconds();
         if (active.StartedAt < 0) active.StartedAt = now;
+        bool wasPopReleased = active.Timeline.IsPopReleased;
         active.Frame = active.Timeline.GetFrame(now - active.StartedAt);
-        if (!active.Frame.IsComplete) return true;
+        if (!active.Frame.IsComplete)
+        {
+            if (!wasPopReleased && active.Timeline.IsPopReleased && audioEnabled && shufflePopSoundEnabled)
+                Audio.PlayShufflePop();
+            return true;
+        }
 
         try
         {
@@ -247,7 +250,7 @@ public partial class Window
         OperationAnimationPlan plan = active.Timeline.Plan;
         Array.Clear(active.MovingTiles);
         IReadOnlyList<OperationTileMotion> motions;
-        if (active.Timeline.Style == OperationAnimationStyle.Logical)
+        if (active.Timeline.FrameStyle == OperationAnimationStyle.Logical)
         {
             motions = plan.LogicalMotions;
             foreach (OperationTileMotion motion in motions) active.MovingTiles[motion.TileId] = true;
@@ -266,7 +269,7 @@ public partial class Window
         for (int y = 0; y < plan.Height; y++)
         for (int x = 0; x < plan.Width; x++)
         {
-            int tileId = active.Timeline.Style == OperationAnimationStyle.Logical
+            int tileId = active.Timeline.FrameStyle == OperationAnimationStyle.Logical
                 ? plan.TileAtStart(x, y)
                 : plan.TileAtPrimitiveStart(active.Frame.PrimitiveIndex, x, y);
             if (active.MovingTiles[tileId]) continue;
@@ -275,14 +278,16 @@ public partial class Window
         }
 
         float progress = active.Frame.Progress;
-        RecordedMove? primitiveMove = active.Timeline.Style == OperationAnimationStyle.Primitive
+        RecordedMove? primitiveMove = active.Timeline.FrameStyle == OperationAnimationStyle.Primitive
             ? plan.PrimitiveMoves[active.Frame.PrimitiveIndex]
             : null;
-        if (active.Timeline.Style == OperationAnimationStyle.Logical &&
+        if (active.Timeline.FrameStyle == OperationAnimationStyle.Logical &&
             plan.OperationId == PuzzleOperationIds.Shuffle && plan.LensCells.Count == 4)
         {
             foreach (var cell in plan.LensCells)
             {
+                if (active.Timeline.IsShufflePop && !active.MovingTiles[plan.TileAtStart(cell.X, cell.Y)])
+                    continue;
                 canvas.Save();
                 canvas.ClipRect(new SKRect(tileView.xx + cell.X * tileWidth,
                     tileView.yy + cell.Y * tileHeight, tileView.xx + (cell.X + 1) * tileWidth,
@@ -317,7 +322,7 @@ public partial class Window
         {
             bool highlight = primitiveMove is not null && motion.SourceX == primitiveMove.StartX &&
                              motion.SourceY == primitiveMove.StartY;
-            int poseCount = active.Timeline.Style == OperationAnimationStyle.Logical
+            int poseCount = active.Timeline.FrameStyle == OperationAnimationStyle.Logical
                 ? active.Timeline.Plan.GetLogicalPoseCount(motion.TileId)
                 : 1;
             for (int poseIndex = 0; poseIndex < poseCount; poseIndex++)
@@ -325,12 +330,12 @@ public partial class Window
                 float centerX;
                 float centerY;
                 float scale;
-                if (active.Timeline.Style == OperationAnimationStyle.Logical)
+                if (active.Timeline.FrameStyle == OperationAnimationStyle.Logical)
                 {
                     OperationTilePose pose = active.Timeline.Plan.GetLogicalPose(motion.TileId, progress, poseIndex);
                     centerX = tileView!.xx + pose.CenterX * tileWidth;
                     centerY = tileView.yy + pose.CenterY * tileHeight;
-                    scale = pose.Scale;
+                    scale = pose.Scale * active.Timeline.PopScale;
                 }
                 else
                 {

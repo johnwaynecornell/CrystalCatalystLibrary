@@ -105,6 +105,18 @@ The animation menu controls how these operations appear; see
 [Operation animation](OperationAnimation.md) for the animation styles and playback
 behavior. **Copy Lens** requires a lens to be positioned first.
 
+Turn on **Settings → ShufflePop** to push along the second leg of a Shuffle
+cycle. With the lens arranged as `○ ☆ / △ □`, drag `☆ → □` to perform
+`Shuffle.CircleStar`. This mapping applies to new ordinary lens drags. Ctrl
+swaps and playback retain their usual controls and behavior. See the
+[Shuffle Logic Addendum](ShuffleLogicAddendum.md) for the canonical cycles.
+
+ShufflePop adds a brief compression and bounce to the selected animation.
+**Primitive** shows all four Atlas rotations between those effects. Choose
+**Operation Animation → Instant** to skip the effect.
+**ShufflePop sound** plays at release when enabled and **Audio** is on.
+Both ShufflePop settings default to Off.
+
 During classic play, drag a row or column and release to commit a move. **Esc**
 cancels an active drag or closes Grid Setup or Session Controls.
 

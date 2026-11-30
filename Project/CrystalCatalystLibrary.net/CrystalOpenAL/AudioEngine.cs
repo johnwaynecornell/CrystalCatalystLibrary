@@ -22,10 +22,12 @@ public class AudioEngine : IDisposable
     private uint _victoryBuffer;
     private uint _gameStartBuffer;
     private uint _notificationBuffer;
+    private uint _shufflePopBuffer;
 
     private uint _victorySource;
     private uint _gameStartSource;
     private uint _notificationSource;
+    private uint _shufflePopSource;
 
     private bool _isInitialized;
     private bool _disposed;
@@ -104,6 +106,10 @@ public class AudioEngine : IDisposable
             _notificationBuffer = CreateBufferFromPcm(SoundSynthesizer.GenerateNotificationChirp(),
                 SoundSynthesizer.DefaultSampleRate);
             _notificationSource = CreateSourceForBuffer(_notificationBuffer);
+
+            _shufflePopBuffer = CreateBufferFromPcm(SoundSynthesizer.GenerateShufflePop(),
+                SoundSynthesizer.DefaultSampleRate);
+            _shufflePopSource = CreateSourceForBuffer(_shufflePopBuffer);
 
             _isInitialized = true;
         }
@@ -190,6 +196,21 @@ public class AudioEngine : IDisposable
         catch (Exception)
         {
             // Ignored to avoid throwing during UI rendering/events
+        }
+    }
+
+    /// <summary>Starts the preloaded ShufflePop sound and returns immediately.</summary>
+    public void PlayShufflePop()
+    {
+        if (!IsAvailable || AL == null || _shufflePopSource == 0) return;
+
+        try
+        {
+            AL.SourcePlay(_shufflePopSource);
+        }
+        catch (Exception)
+        {
+            // The animation can proceed independently of audio availability.
         }
     }
 
@@ -409,6 +430,19 @@ public class AudioEngine : IDisposable
                 AL.SourceStop(_notificationSource);
                 AL.DeleteSource(_notificationSource);
                 _notificationSource = 0;
+            }
+
+            if (_shufflePopSource != 0)
+            {
+                AL.SourceStop(_shufflePopSource);
+                AL.DeleteSource(_shufflePopSource);
+                _shufflePopSource = 0;
+            }
+
+            if (_shufflePopBuffer != 0)
+            {
+                AL.DeleteBuffer(_shufflePopBuffer);
+                _shufflePopBuffer = 0;
             }
 
             if (_notificationBuffer != 0)

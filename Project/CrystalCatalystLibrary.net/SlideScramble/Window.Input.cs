@@ -200,9 +200,16 @@ public partial class Window
                 }
 
                 LensGestureRequest? request = target.HasValue
-                    ? lensInteraction.CompleteGesture(target.Value)
+                    ? lensInteraction.CompleteGesture(target.Value, shufflePopEnabled)
                     : null;
-                if (!target.HasValue) lensInteraction.CancelGesture();
+                if (!target.HasValue)
+                {
+                    bool moved = lensInteraction.GestureStartPointer is { } press &&
+                                 !PortableLensDoubleClickTracker.AreNear(press.X, press.Y, x, y);
+                    lensInteraction.CancelGesture();
+                    if (moved)
+                        ShowNotification("Drag to a neighboring lens symbol", NotificationKind.Warning);
+                }
                 if (request != null) CommitLensGesture(request);
             }
 
