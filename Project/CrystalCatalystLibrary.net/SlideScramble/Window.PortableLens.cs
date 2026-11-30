@@ -182,7 +182,7 @@ public partial class Window
         try
         {
             BeginOperationAnimation(plan, recordingParameters, isScramble: false,
-                shufflePop: shufflePopEnabled && intent is ShuffleOperationIntent);
+                shufflePop: Settings.ShufflePopEnabled && intent is ShuffleOperationIntent);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {

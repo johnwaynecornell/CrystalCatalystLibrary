@@ -267,7 +267,7 @@ public partial class Window
 
             if (activeOperationAnimation is { IsScramble: true } or { PlaybackStep: not null })
             {
-                if (activeOperationAnimation.Timeline.GetVisibleLensAnchor(showAnimatedLens) is { } anchor)
+                if (activeOperationAnimation.Timeline.GetVisibleLensAnchor(Settings.ShowAnimatedLens) is { } anchor)
                     DrawLensCells(canvas, anchor, tileView.xx, tileView.yy, MyGrid.Width, MyGrid.Height,
                         tileW, tileH, positioning: false, fillCells: false,
                         opacity: activeOperationAnimation.Timeline.LensOpacity);
@@ -470,7 +470,7 @@ public partial class Window
 
             // Session Selection Popup
             if (popupHost.IsVisible && commandMenu == null && challengeGenerator == null &&
-                continueRecordingDialog == null)
+                confirmationDialog == null)
             {
                 LayoutSelectionPopup(width, height);
                 ((ICrystalSkia)popupHost).OnDraw(canvas);
@@ -576,7 +576,7 @@ public partial class Window
                 footerFont, notification == null ? hudMutedPaint : hudTextPaint);
 
             if (challengeGenerator != null) DrawChallengeGenerator(canvas, width, height);
-            if (continueRecordingDialog != null) DrawContinueRecordingDialog(canvas, width, height);
+            if (confirmationDialog != null) DrawConfirmationDialog(canvas, width, height);
 
             if (commandMenu != null)
             {

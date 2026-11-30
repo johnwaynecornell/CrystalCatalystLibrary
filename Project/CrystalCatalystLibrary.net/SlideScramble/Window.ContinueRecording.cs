@@ -18,29 +18,52 @@ public partial class Window
         sessions.SetAutoplay(false);
         int discardCount = sessions.MoveCount - position;
         var controller = sessions;
-        var dialog = new ContinueRecordingDialog(this, position, discardCount,
+        ShowConfirmationDialog("Continue Recording?", $"Keep the first {position} primitive moves.",
+            $"Discard {discardCount} later primitive moves from this working copy.",
+            "The original file is unchanged until you Save.",
             () => ConfirmContinueRecording(controller, position));
-        continueRecordingDialog = dialog;
+    }
+
+    private void ShowConfirmationDialog(string title, string message, string detail, string footer, Action confirm)
+    {
+        var dialog = new ConfirmationDialog(popupHost, confirm,
+            (canvas, panel, cancelButton, confirmButton) =>
+            {
+                canvas.DrawRoundRect(panel, 14, 14, hudBarPaint);
+                canvas.DrawText(title, 20, 34, panelTitleFont, hudTextPaint);
+                canvas.DrawText(message, 20, 67, hudFont, hudTextPaint);
+                canvas.DrawText(detail, 20, 93, footerFont, hudMutedPaint);
+                canvas.DrawText(footer, 20, 115, footerFont, hudMutedPaint);
+                DrawConfirmationButton(canvas, cancelButton, "Cancel");
+                DrawConfirmationButton(canvas, confirmButton, "Confirm");
+            });
+        confirmationDialog = dialog;
 
         wnd.GetSize(out int width, out int height);
         var area = new RectangleF(0, 0, width, height);
         popupHost.Show(dialog, area);
-        popupHost.SetLayout(area, ContinueRecordingDialog.CenterIn(area));
+        popupHost.SetLayout(area, ConfirmationDialog.CenterIn(area));
         wnd.QueueRedraw();
     }
 
-    private void DrawContinueRecordingDialog(SKCanvas canvas, int width, int height)
+    private void DrawConfirmationDialog(SKCanvas canvas, int width, int height)
     {
         var area = new RectangleF(0, 0, width, height);
-        popupHost.SetLayout(area, ContinueRecordingDialog.CenterIn(area));
+        popupHost.SetLayout(area, ConfirmationDialog.CenterIn(area));
         popupHost.OnDraw(canvas);
     }
 
-    private sealed class ContinueRecordingDialog(
-        Window owner,
-        int keepCount,
-        int discardCount,
-        Action confirm) : ICrystalSkia
+    private void DrawConfirmationButton(SKCanvas canvas, SKRect bounds, string label)
+    {
+        canvas.DrawRoundRect(bounds, 6, 6, hudChipPaint);
+        canvas.DrawText(label, bounds.MidX - hudFont.MeasureText(label) / 2,
+            bounds.Top + 21, hudFont, hudTextPaint);
+    }
+
+    internal sealed class ConfirmationDialog(
+        CrystalPopupHost host,
+        Action confirm,
+        Action<SKCanvas, SKRect, SKRect, SKRect> draw) : ICrystalSkia
     {
         private const float Width = 400;
         private const float Height = 180;
@@ -73,7 +96,7 @@ public partial class Window
         {
             if (control) return;
             if (key is KeyCode.Enter or KeyCode.KP_Enter) confirm();
-            else if (key == KeyCode.Escape) owner.popupHost.Cancel();
+            else if (key == KeyCode.Escape) host.Cancel();
         }
 
         private SKPoint Local(PointF point) =>
@@ -84,7 +107,7 @@ public partial class Window
             if (button != CrystalMouseButton.Left) return;
             var point = Local(position);
             if (ConfirmButton.Contains(point.X, point.Y)) confirm();
-            else if (CancelButton.Contains(point.X, point.Y)) owner.popupHost.Cancel();
+            else if (CancelButton.Contains(point.X, point.Y)) host.Cancel();
         }
 
         public void PointerMove(PointF position)
@@ -100,23 +123,8 @@ public partial class Window
             canvas.Save();
             canvas.Translate(Bounds.X, Bounds.Y);
             canvas.Scale(Bounds.Width / Width, Bounds.Height / Height);
-            canvas.DrawRoundRect(new SKRect(0, 0, Width, Height), 14, 14, owner.hudBarPaint);
-            canvas.DrawText("Continue Recording?", 20, 34, owner.panelTitleFont, owner.hudTextPaint);
-            canvas.DrawText($"Keep the first {keepCount} primitive moves.", 20, 67, owner.hudFont, owner.hudTextPaint);
-            canvas.DrawText($"Discard {discardCount} later primitive moves from this working copy.", 20, 93,
-                owner.footerFont, owner.hudMutedPaint);
-            canvas.DrawText("The original file is unchanged until you Save.", 20, 115,
-                owner.footerFont, owner.hudMutedPaint);
-            DrawButton(canvas, CancelButton, "Cancel");
-            DrawButton(canvas, ConfirmButton, "Confirm");
+            draw(canvas, new SKRect(0, 0, Width, Height), CancelButton, ConfirmButton);
             canvas.Restore();
-        }
-
-        private void DrawButton(SKCanvas canvas, SKRect bounds, string label)
-        {
-            canvas.DrawRoundRect(bounds, 6, 6, owner.hudChipPaint);
-            canvas.DrawText(label, bounds.MidX - owner.hudFont.MeasureText(label) / 2,
-                bounds.Top + 21, owner.hudFont, owner.hudTextPaint);
         }
     }
 }

@@ -71,7 +71,7 @@ first. Press **Space** again or **Esc** to close it without running a command.
 | --- | --- | --- |
 | **Edit Board** | | Opens the board editor. It is the first entry, so **Space**, then **Enter**, opens it. |
 | **Rules and Input Preferences** | | Choose a rules preset, customize scramble and solve permissions, or change initial and live input preferences. |
-| **Settings** | | Choose operation animation, toggle lens animation during scramble and playback, and control audio and notification chirps. |
+| **Settings** | | Set application preferences or restore their defaults. |
 | **Position Portable Lens** | | Click a 2 × 2 lens anchor on the board, then press **Enter** to accept it. |
 | **Scramble** | **S** | Mixes the board using the current scramble rules. |
 | **Generate Challenge** | | Opens the 1–10 challenge-size control and starts from a solved board. |
@@ -114,11 +114,46 @@ swaps and playback retain their usual controls and behavior. See the
 ShufflePop adds a brief compression and bounce to the selected animation.
 **Primitive** shows all four Atlas rotations between those effects. Choose
 **Operation Animation → Instant** to skip the effect.
-**ShufflePop sound** plays at release when enabled and **Audio** is on.
-Both ShufflePop settings default to Off.
+ShufflePop is off by default, so ordinary drags use Standard Shuffle.
 
 During classic play, drag a row or column and release to commit a move. **Esc**
 cancels an active drag or closes Grid Setup or Session Controls.
+
+## Settings
+
+Changes in **Space → Settings** take effect immediately and are saved automatically
+to the versioned `settings.json` in your user configuration directory.
+
+| Platform | Settings file |
+| --- | --- |
+| Linux | `$XDG_CONFIG_HOME/SlideScramble/settings.json` when `XDG_CONFIG_HOME` is an absolute path, otherwise `~/.config/SlideScramble/settings.json` |
+| Windows | `%LOCALAPPDATA%\SlideScramble\settings.json` |
+
+| Preference | Default |
+| --- | --- |
+| Audio | On |
+| Notification Chirp | Off |
+| Operation Sound | Off |
+| Scramble Sound | Off |
+| ShufflePop | Off (Standard Shuffle) |
+| Operation Animation | Automatic, per operation |
+| Lens in scramble and playback | On |
+
+**Operation Sound** plays one pop per committed player move and during forward or
+backward Playback, including autoplay. **Scramble Sound** plays one pop per committed
+operation during Generate Challenge and Scramble. The two settings work independently
+with every animation style and either Shuffle input interpretation. A lens
+operation's primitive rotations share one pop. Rejected and canceled operations
+produce no pop.
+
+**Notification Chirp** is a separate cue for confirmations. Turning **Audio** off
+mutes the optional cues and the game-start and victory chimes while retaining the
+individual preferences. The game-start chime follows **Audio** when scrambling ends.
+
+Choose **Reset Settings…** and confirm to restore and save the defaults. Game
+rules, board state, challenges, playback position, and recording history belong
+to the current game or session and are unaffected by reset. Settings apply only to
+how recorded operations are presented during playback.
 
 ## In Game Lens UI
 The game includes a PortableLens UI. Dragging from one symbol to the next selects an action. An ordinary drag requests Shuffle. Hold `Ctrl` and drag horizontally for ColumnSwap or vertically for RowSwap, when the active input rules allow it.
