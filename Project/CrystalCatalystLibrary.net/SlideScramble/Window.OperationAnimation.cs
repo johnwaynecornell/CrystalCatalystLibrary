@@ -97,9 +97,7 @@ public partial class Window
             return;
         }
 
-        // Pop uses the coordinated three-tile path even when primitive rotations are preferred.
         shufflePop = shufflePop && visualPlan.SupportsLogicalAnimation;
-        if (shufflePop) style = OperationAnimationStyle.Logical;
         QueueOperationAnimation(visualPlan, style, plan, recordingParameters, isScramble, null, shufflePop);
     }
 
@@ -252,7 +250,7 @@ public partial class Window
         OperationAnimationPlan plan = active.Timeline.Plan;
         Array.Clear(active.MovingTiles);
         IReadOnlyList<OperationTileMotion> motions;
-        if (active.Timeline.Style == OperationAnimationStyle.Logical)
+        if (active.Timeline.FrameStyle == OperationAnimationStyle.Logical)
         {
             motions = plan.LogicalMotions;
             foreach (OperationTileMotion motion in motions) active.MovingTiles[motion.TileId] = true;
@@ -271,7 +269,7 @@ public partial class Window
         for (int y = 0; y < plan.Height; y++)
         for (int x = 0; x < plan.Width; x++)
         {
-            int tileId = active.Timeline.Style == OperationAnimationStyle.Logical
+            int tileId = active.Timeline.FrameStyle == OperationAnimationStyle.Logical
                 ? plan.TileAtStart(x, y)
                 : plan.TileAtPrimitiveStart(active.Frame.PrimitiveIndex, x, y);
             if (active.MovingTiles[tileId]) continue;
@@ -280,10 +278,10 @@ public partial class Window
         }
 
         float progress = active.Frame.Progress;
-        RecordedMove? primitiveMove = active.Timeline.Style == OperationAnimationStyle.Primitive
+        RecordedMove? primitiveMove = active.Timeline.FrameStyle == OperationAnimationStyle.Primitive
             ? plan.PrimitiveMoves[active.Frame.PrimitiveIndex]
             : null;
-        if (active.Timeline.Style == OperationAnimationStyle.Logical &&
+        if (active.Timeline.FrameStyle == OperationAnimationStyle.Logical &&
             plan.OperationId == PuzzleOperationIds.Shuffle && plan.LensCells.Count == 4)
         {
             foreach (var cell in plan.LensCells)
@@ -324,7 +322,7 @@ public partial class Window
         {
             bool highlight = primitiveMove is not null && motion.SourceX == primitiveMove.StartX &&
                              motion.SourceY == primitiveMove.StartY;
-            int poseCount = active.Timeline.Style == OperationAnimationStyle.Logical
+            int poseCount = active.Timeline.FrameStyle == OperationAnimationStyle.Logical
                 ? active.Timeline.Plan.GetLogicalPoseCount(motion.TileId)
                 : 1;
             for (int poseIndex = 0; poseIndex < poseCount; poseIndex++)
@@ -332,7 +330,7 @@ public partial class Window
                 float centerX;
                 float centerY;
                 float scale;
-                if (active.Timeline.Style == OperationAnimationStyle.Logical)
+                if (active.Timeline.FrameStyle == OperationAnimationStyle.Logical)
                 {
                     OperationTilePose pose = active.Timeline.Plan.GetLogicalPose(motion.TileId, progress, poseIndex);
                     centerX = tileView!.xx + pose.CenterX * tileWidth;

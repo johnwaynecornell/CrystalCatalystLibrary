@@ -111,9 +111,9 @@ cycle. With the lens arranged as `○ ☆ / △ □`, drag `☆ → □` to perf
 swaps and playback retain their usual controls and behavior. See the
 [Shuffle Logic Addendum](ShuffleLogicAddendum.md) for the canonical cycles.
 
-ShufflePop uses the coordinated three-tile animation with a brief compression
-and bounce, including when **Primitive** is selected. Choose **Operation
-Animation → Instant** to skip the effect.
+ShufflePop adds a brief compression and bounce to the selected animation.
+**Primitive** shows all four Atlas rotations between those effects. Choose
+**Operation Animation → Instant** to skip the effect.
 **ShufflePop sound** plays at release when enabled and **Audio** is on.
 Both ShufflePop settings default to Off.
 

@@ -162,6 +162,37 @@ public class ShufflePopTests
         Assert.False(cancelled.TryCommit(() => throw new InvalidOperationException()));
     }
 
+    [Fact]
+    public void PrimitivePopShowsEveryRotationBetweenCompressionAndBounce()
+    {
+        var board = OperationBoardSnapshot.FromGrid(new Grid(4, 3, 32));
+        var plan = Evaluate(board, new ShuffleOperationIntent(3, 2, Circle, Star), PuzzleRuleSet.CreateShuffleLogic());
+        var visualPlan = new OperationAnimationPlan(board, plan);
+        var timeline = new OperationAnimationTimeline(visualPlan, OperationAnimationStyle.Primitive, shufflePop: true);
+        double release = OperationAnimationTimeline.PopAnticipationSeconds;
+        double step = OperationAnimationTimeline.PrimitiveStepDurationSeconds;
+
+        Assert.Equal(0f, timeline.GetFrame(release / 2).Progress);
+        Assert.Equal(OperationAnimationStyle.Logical, timeline.FrameStyle);
+        Assert.False(timeline.IsPopReleased);
+
+        for (int i = 0; i < visualPlan.PrimitiveCount; i++)
+        {
+            var frame = timeline.GetFrame(release + step * (i + 0.5));
+            Assert.Equal(OperationAnimationStyle.Primitive, timeline.FrameStyle);
+            Assert.True(timeline.IsPopReleased);
+            Assert.Equal(i, frame.PrimitiveIndex);
+            Assert.InRange(frame.Progress, 0.49f, 0.51f);
+            Assert.False(frame.IsComplete);
+        }
+
+        double settle = release + step * visualPlan.PrimitiveCount;
+        Assert.Equal(1f, timeline.GetFrame((settle + timeline.DurationSeconds) / 2).Progress);
+        Assert.Equal(OperationAnimationStyle.Logical, timeline.FrameStyle);
+        Assert.True(timeline.PopScale > 1);
+        Assert.True(timeline.GetFrame(timeline.DurationSeconds).IsComplete);
+    }
+
     private static PortableLensInteractionController AcceptedLens(int x, int y)
     {
         var lens = new PortableLensInteractionController();
