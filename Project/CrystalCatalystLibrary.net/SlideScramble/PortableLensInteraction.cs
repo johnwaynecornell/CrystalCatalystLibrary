@@ -177,13 +177,21 @@ public sealed class PortableLensInteractionController
         if (gestureStart.HasValue) GesturePointer = (x, y);
     }
 
-    public LensGestureRequest? CompleteGesture(PortableLensCell target)
+    public LensGestureRequest? CompleteGesture(PortableLensCell target) => CompleteGesture(target, shufflePop: false);
+
+    internal LensGestureRequest? CompleteGesture(PortableLensCell target, bool shufflePop)
     {
         if (Phase != PortableLensInteractionPhase.Accepted || !gestureStart.HasValue) return null;
         PortableLensCell start = gestureStart.Value;
         bool control = gestureControl;
         CancelGesture();
         if (!LensGestureOperationMapper.TrySelectFamily(start, target, control, out var family)) return null;
+        if (shufflePop && family == LensOperationFamily.Shuffle)
+        {
+            // The Pop target is diagonal to the canonical source and adjacent to the canonical target.
+            var canonical = ShuffleOperation.InvertGesture(new ShuffleOperationIntent(AnchorX, AnchorY, target, start));
+            (start, target) = (canonical.StartCell, canonical.TargetCell);
+        }
         return new LensGestureRequest(AnchorX, AnchorY, start, target, family);
     }
 
@@ -260,7 +268,7 @@ public sealed class PortableLensDoubleClickTracker
         previousClick = null;
     }
 
-    private static bool AreNear(int firstX, int firstY, int secondX, int secondY)
+    internal static bool AreNear(int firstX, int firstY, int secondX, int secondY)
     {
         int deltaX = firstX - secondX;
         int deltaY = firstY - secondY;

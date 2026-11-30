@@ -73,19 +73,15 @@ public partial class Window
         ShowOperationAnimationMenu();
     }
 
-    private void BeginOperationAnimation(OperationPlan plan, JsonElement recordingParameters)
-    {
-        BeginOperationAnimation(plan, recordingParameters, false);
-    }
-
     private void BeginScrambleOperationAnimation(OperationPlan plan)
     {
         if (plan.Purpose != OperationPlanPurpose.Scramble)
             throw new ArgumentException("Only scramble operations can use generated-challenge animation.", nameof(plan));
-        BeginOperationAnimation(plan, null, true);
+        BeginOperationAnimation(plan, null, isScramble: true);
     }
 
-    private void BeginOperationAnimation(OperationPlan plan, JsonElement? recordingParameters, bool isScramble)
+    private void BeginOperationAnimation(OperationPlan plan, JsonElement? recordingParameters, bool isScramble,
+        bool shufflePop = false)
     {
         if (isScramble != (plan.Purpose == OperationPlanPurpose.Scramble))
             throw new ArgumentException("The operation purpose does not match its animation context.", nameof(plan));
@@ -101,7 +97,10 @@ public partial class Window
             return;
         }
 
-        QueueOperationAnimation(visualPlan, style, plan, recordingParameters, isScramble, null);
+        // Pop uses the coordinated three-tile path even when primitive rotations are preferred.
+        shufflePop = shufflePop && visualPlan.SupportsLogicalAnimation;
+        if (shufflePop) style = OperationAnimationStyle.Logical;
+        QueueOperationAnimation(visualPlan, style, plan, recordingParameters, isScramble, null, shufflePop);
     }
 
     private void BeginPlaybackOperationAnimation(RecordedOperationPlaybackStep step)
@@ -122,15 +121,15 @@ public partial class Window
 
     private void QueueOperationAnimation(OperationAnimationPlan visualPlan, OperationAnimationStyle style,
         OperationPlan? plan, JsonElement? recordingParameters, bool isScramble,
-        RecordedOperationPlaybackStep? playbackStep)
+        RecordedOperationPlaybackStep? playbackStep, bool shufflePop = false)
     {
         var tileImages = new SKImage[MyGrid.Width * MyGrid.Height];
         foreach (Tile tile in MyGrid.Tiles)
             tileImages[tile.OriginY * MyGrid.Width + tile.OriginX] = tile.Image;
 
         var active = new ActiveOperationAnimation(
-            new OperationAnimationTimeline(visualPlan, style), plan, recordingParameters?.Clone(), isScramble, playbackStep,
-            tileImages, MyGrid, sessions);
+            new OperationAnimationTimeline(visualPlan, style, shufflePop), plan, recordingParameters?.Clone(),
+            isScramble, playbackStep, tileImages, MyGrid, sessions);
         activeOperationAnimation = active;
         animationLockHoriz = null;
         animationTileOffset = 0;
@@ -147,8 +146,14 @@ public partial class Window
         if (!ReferenceEquals(activeOperationAnimation, active)) return false;
         double now = wnd.uptimeSeconds();
         if (active.StartedAt < 0) active.StartedAt = now;
+        bool wasPopReleased = active.Timeline.IsPopReleased;
         active.Frame = active.Timeline.GetFrame(now - active.StartedAt);
-        if (!active.Frame.IsComplete) return true;
+        if (!active.Frame.IsComplete)
+        {
+            if (!wasPopReleased && active.Timeline.IsPopReleased && audioEnabled && shufflePopSoundEnabled)
+                Audio.PlayShufflePop();
+            return true;
+        }
 
         try
         {
@@ -283,6 +288,8 @@ public partial class Window
         {
             foreach (var cell in plan.LensCells)
             {
+                if (active.Timeline.IsShufflePop && !active.MovingTiles[plan.TileAtStart(cell.X, cell.Y)])
+                    continue;
                 canvas.Save();
                 canvas.ClipRect(new SKRect(tileView.xx + cell.X * tileWidth,
                     tileView.yy + cell.Y * tileHeight, tileView.xx + (cell.X + 1) * tileWidth,
@@ -330,7 +337,7 @@ public partial class Window
                     OperationTilePose pose = active.Timeline.Plan.GetLogicalPose(motion.TileId, progress, poseIndex);
                     centerX = tileView!.xx + pose.CenterX * tileWidth;
                     centerY = tileView.yy + pose.CenterY * tileHeight;
-                    scale = pose.Scale;
+                    scale = pose.Scale * active.Timeline.PopScale;
                 }
                 else
                 {

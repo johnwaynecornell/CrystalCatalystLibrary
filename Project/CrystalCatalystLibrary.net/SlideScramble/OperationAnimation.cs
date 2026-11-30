@@ -473,6 +473,9 @@ public sealed class OperationAnimationTimeline
     public const double PrimitiveStepDurationSeconds = 0.16;
     public const double LogicalDurationSeconds = 0.62;
     private const double LensFadeSeconds = 0.1;
+    internal const double PopAnticipationSeconds = 0.06;
+    internal const double PopTravelSeconds = 0.27;
+    internal const double PopSettleSeconds = 0.12;
 
     private bool completed;
     private bool cancelled;
@@ -483,10 +486,15 @@ public sealed class OperationAnimationTimeline
     public bool IsCompleted => completed;
     public bool IsCancelled => cancelled;
     internal float LensOpacity { get; private set; }
+    internal bool IsShufflePop { get; }
+    internal bool IsPopReleased { get; private set; }
+    internal float PopScale { get; private set; } = 1;
     internal (int X, int Y)? GetVisibleLensAnchor(bool showOverlay) =>
         showOverlay && !completed && !cancelled ? Plan.LensOverlayAnchor : null;
 
-    public double DurationSeconds => Style switch
+    public double DurationSeconds => IsShufflePop
+        ? PopAnticipationSeconds + PopTravelSeconds + PopSettleSeconds
+        : Style switch
     {
         OperationAnimationStyle.Primitive => Plan.OperationId == PuzzleOperationIds.Slide && Plan.PrimitiveCount == 1
             ? LogicalDurationSeconds
@@ -496,6 +504,11 @@ public sealed class OperationAnimationTimeline
     };
 
     public OperationAnimationTimeline(OperationAnimationPlan plan, OperationAnimationStyle style)
+        : this(plan, style, shufflePop: false)
+    {
+    }
+
+    internal OperationAnimationTimeline(OperationAnimationPlan plan, OperationAnimationStyle style, bool shufflePop)
     {
         Plan = plan ?? throw new ArgumentNullException(nameof(plan));
         if (style == OperationAnimationStyle.Instant)
@@ -505,6 +518,7 @@ public sealed class OperationAnimationTimeline
         if (style == OperationAnimationStyle.Logical && plan.LogicalMotions.Count == 0)
             throw new ArgumentException("This operation has no supported logical animation.", nameof(plan));
         Style = style;
+        IsShufflePop = shufflePop;
     }
 
     public OperationAnimationFrame GetFrame(double elapsedSeconds)
@@ -517,9 +531,12 @@ public sealed class OperationAnimationTimeline
                                                           fadeDuration));
         if (elapsedSeconds >= duration)
         {
+            PopScale = 1;
             completed = true;
             return new OperationAnimationFrame(Plan.PrimitiveCount - 1, 1, true);
         }
+
+        if (IsShufflePop) return GetShufflePopFrame(elapsedSeconds);
 
         if (Style == OperationAnimationStyle.Primitive)
         {
@@ -530,6 +547,31 @@ public sealed class OperationAnimationTimeline
         }
 
         return new OperationAnimationFrame(0, OperationAnimationPlan.Ease((float)(elapsedSeconds / duration)), false);
+    }
+
+    private OperationAnimationFrame GetShufflePopFrame(double elapsedSeconds)
+    {
+        const float compression = 0.09f;
+        const float bounce = 0.05f;
+        if (elapsedSeconds < PopAnticipationSeconds)
+        {
+            float anticipation = OperationAnimationPlan.Ease((float)(elapsedSeconds / PopAnticipationSeconds));
+            PopScale = 1 - compression * anticipation;
+            return new OperationAnimationFrame(0, 0, false);
+        }
+
+        IsPopReleased = true;
+        double travelTime = elapsedSeconds - PopAnticipationSeconds;
+        if (travelTime < PopTravelSeconds)
+        {
+            float travel = OperationAnimationPlan.Ease((float)(travelTime / PopTravelSeconds));
+            PopScale = 1 - compression * (1 - travel);
+            return new OperationAnimationFrame(0, travel, false);
+        }
+
+        float settle = (float)((travelTime - PopTravelSeconds) / PopSettleSeconds);
+        PopScale = 1 + bounce * MathF.Sin(MathF.PI * settle);
+        return new OperationAnimationFrame(0, 1, false);
     }
 
     public bool TryCommit(Action commit)

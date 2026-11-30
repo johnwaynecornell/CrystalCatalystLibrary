@@ -7,6 +7,8 @@ public partial class Window
     private readonly FooterNotification footerNotification = new();
     private bool audioEnabled = true;
     private bool notificationChirpEnabled;
+    private bool shufflePopEnabled;
+    private bool shufflePopSoundEnabled;
 
     private void ShowNotification(string message, NotificationKind kind = NotificationKind.Information)
     {
@@ -22,6 +24,8 @@ public partial class Window
             ("Operation Animation", (Action)ShowOperationAnimationMenu),
             ($"Audio: {(audioEnabled ? "On" : "Off")}", (Action)ToggleAudio),
             ($"Notification chirp: {(notificationChirpEnabled ? "On" : "Off")}", (Action)ToggleNotificationChirp),
+            ($"ShufflePop: {(shufflePopEnabled ? "On" : "Off")}", (Action)ToggleShufflePop),
+            ($"ShufflePop sound: {(shufflePopSoundEnabled ? "On" : "Off")}", (Action)ToggleShufflePopSound),
             ("Back to commands", (Action)ShowCommandMenu)
         });
     }
@@ -40,6 +44,18 @@ public partial class Window
         ShowNotification(notificationChirpEnabled
             ? audioEnabled ? "Notification chirp enabled" : "Notification chirp enabled · Audio is off"
             : "Notification chirp disabled");
+        ShowSettingsMenu();
+    }
+
+    private void ToggleShufflePop()
+    {
+        shufflePopEnabled = !shufflePopEnabled;
+        ShowSettingsMenu();
+    }
+
+    private void ToggleShufflePopSound()
+    {
+        shufflePopSoundEnabled = !shufflePopSoundEnabled;
         ShowSettingsMenu();
     }
 
