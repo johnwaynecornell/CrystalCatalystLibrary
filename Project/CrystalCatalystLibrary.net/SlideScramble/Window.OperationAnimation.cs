@@ -202,7 +202,7 @@ public partial class Window
 
     private void CancelOperationAnimation()
     {
-        if (activeOperationAnimation is not { } active) return;
+        if (activeOperationAnimation is not { IsScramble: false } active) return;
         active.Timeline.Cancel();
         activeOperationAnimation = null;
         if (active.PlaybackStep != null && ReferenceEquals(sessions, active.Controller) &&
