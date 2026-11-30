@@ -115,6 +115,25 @@ public partial class Window
         }
     }
 
+    private void CancelScramble()
+    {
+        activeOperationAnimation?.Timeline.Cancel();
+        activeOperationAnimation = null;
+        Animations.Clear();
+        animationLockHoriz = null;
+        animationTileOffset = 0;
+
+        pendingGeneratedOperations = null;
+        generatedChallengeSolution = null;
+        generationStart = null;
+        generatedMoves = null;
+        ScrambleCount = 0;
+
+        State.FinishScrambling(wnd.uptimeSeconds());
+        ShowNotification("Scramble cancelled");
+        wnd.QueueRedraw();
+    }
+
     private void TrackSolveMove(int[,] before, IOperationIntent intent)
     {
         var rules = activeRules.WithUIEnabled(sessions.RuntimeUIEnabled);

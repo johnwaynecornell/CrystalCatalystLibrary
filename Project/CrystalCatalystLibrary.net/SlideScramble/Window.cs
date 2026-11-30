@@ -460,6 +460,11 @@ public partial class Window
             bool modifierKey = modifiers.Press(keycode);
             controlPressed = modifiers.Control;
             if (modifierKey) return;
+            if (keycode == (int)KeyCode.Escape && State.Mode == GameMode.Scrambling)
+            {
+                CancelScramble();
+                return;
+            }
             if (activeOperationAnimation != null)
             {
                 if (keycode == (int)KeyCode.Escape) CancelOperationAnimation();
