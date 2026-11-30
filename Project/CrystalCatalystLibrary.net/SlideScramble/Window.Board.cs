@@ -125,6 +125,7 @@ public partial class Window
                         if (before != null)
                             TrackSolveMove(before, new SlideOperationIntent(axis, ordinal, delta));
                         State.RecordMove(wnd.uptimeSeconds());
+                        PlayCommittedOperationSound();
                     }
                     if (committed && State.CheckSolved(MyGrid, wnd.uptimeSeconds()))
                     {
@@ -219,6 +220,7 @@ public partial class Window
                             if (column) MyGrid.MoveColumn(ordinal, delta);
                             else MyGrid.MoveRow(ordinal, delta);
                             generatedMoves?.Add(move);
+                            PlayCommittedOperationSound();
                             return false;
                         }
                         animationLockHoriz = column;

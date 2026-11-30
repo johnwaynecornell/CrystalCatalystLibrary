@@ -84,7 +84,7 @@ public partial class Window
     private static readonly string[] mediaLabels = { "Rec", "Save", "Load", "|<", "<", ">", "Play", "Stop", "Continue" };
     private static readonly SlideScrambleLayout.Constraints layoutLimits =
         SlideScrambleLayout.Constraints.Session(mediaLabels.Length);
-    private ContinueRecordingDialog? continueRecordingDialog;
+    private ConfirmationDialog? confirmationDialog;
     private bool showMedia;
 
     internal static string FormatGameScoreText(int moveCost, int? goalCost) =>
@@ -322,6 +322,8 @@ public partial class Window
 
     public Window()
     {
+        settingsStore = new SlideScrambleSettingsStore(SlideScrambleSettingsStore.DefaultPath());
+        if (!Settings.AudioEnabled) Audio.SetVolume(0f);
         hudFont = new SKFont(fontFallback.FindTypeface("SlideScramble 0123456789") ?? SKTypeface.Default, 14);
         footerFont = new SKFont(fontFallback.FindTypeface("[Space] Commands …") ?? hudFont.Typeface, 12);
         editorFont = new SKFont(hudFont.Typeface, hudFont.Size);

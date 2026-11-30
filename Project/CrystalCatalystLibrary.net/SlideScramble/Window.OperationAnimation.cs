@@ -39,8 +39,6 @@ public partial class Window
     };
 
     private ActiveOperationAnimation? activeOperationAnimation;
-    private OperationAnimationStyle? operationAnimationPreference;
-    private bool showAnimatedLens = true;
 
     private void ShowOperationAnimationMenu()
     {
@@ -49,25 +47,25 @@ public partial class Window
             ("Instant", (Action)(() => SetOperationAnimationPreference(OperationAnimationStyle.Instant))),
             ("Primitive", (Action)(() => SetOperationAnimationPreference(OperationAnimationStyle.Primitive))),
             ("Logical", (Action)(() => SetOperationAnimationPreference(OperationAnimationStyle.Logical))),
-            ($"Automatic (current: {operationAnimationPreference?.ToString() ?? "per operation"})", (Action)(() =>
+            ($"Automatic (current: {Settings.OperationAnimation?.ToString() ?? "per operation"})", (Action)(() =>
                 SetOperationAnimationPreference(null))),
-            ($"Lens in scramble and playback: {(showAnimatedLens ? "On" : "Off")}", (Action)ToggleAnimatedLens),
+            ($"Lens in scramble and playback: {(Settings.ShowAnimatedLens ? "On" : "Off")}", (Action)ToggleAnimatedLens),
             ("Back to Settings", (Action)ShowSettingsMenu)
         });
     }
 
     private void ToggleAnimatedLens()
     {
-        showAnimatedLens = !showAnimatedLens;
-        ShowNotification(showAnimatedLens ? "Lens animation enabled for scramble and playback" :
-            "Lens animation disabled for scramble and playback");
+        bool enabled = !Settings.ShowAnimatedLens;
+        UpdateSettings(Settings with { ShowAnimatedLens = enabled }, enabled
+            ? "Lens animation enabled for scramble and playback"
+            : "Lens animation disabled for scramble and playback");
         ShowOperationAnimationMenu();
     }
 
     private void SetOperationAnimationPreference(OperationAnimationStyle? preference)
     {
-        operationAnimationPreference = preference;
-        ShowNotification(preference.HasValue
+        UpdateSettings(Settings with { OperationAnimation = preference }, preference.HasValue
             ? $"Portable Lens animation set to {preference.Value}"
             : "Portable Lens animation set to automatic per operation");
         ShowOperationAnimationMenu();
@@ -89,11 +87,12 @@ public partial class Window
         var board = new OperationBoardSnapshot(CaptureBoardCells());
         var visualPlan = new OperationAnimationPlan(board, plan);
         OperationAnimationStyle style = OperationAnimationPolicy.Select(plan,
-            visualPlan.SupportsLogicalAnimation, operationAnimationPreference, isScramble);
+            visualPlan.SupportsLogicalAnimation, Settings.OperationAnimation, isScramble);
         if (style == OperationAnimationStyle.Instant)
         {
             if (isScramble) CommitScrambleOperation(plan);
             else CommitLensOperation(plan, recordingParameters!.Value);
+            PlayCommittedOperationSound();
             return;
         }
 
@@ -105,12 +104,11 @@ public partial class Window
     {
         var visualPlan = step.CreateAnimationPlan(new OperationBoardSnapshot(CaptureBoardCells()));
         var style = OperationAnimationPolicy.Select(step.Operation.Accounting, step.Operation.Purpose,
-            visualPlan.SupportsLogicalAnimation, operationAnimationPreference, true);
+            visualPlan.SupportsLogicalAnimation, Settings.OperationAnimation, true);
         if (style == OperationAnimationStyle.Instant)
         {
-            sessions.CommitPlaybackOperationStep(step);
-            lastPlaybackTick = wnd.uptimeSeconds();
-            State.TakeBackSolved(lastPlaybackTick);
+            CommitPlaybackOperation(step);
+            PlayCommittedOperationSound();
             return;
         }
 
@@ -144,14 +142,8 @@ public partial class Window
         if (!ReferenceEquals(activeOperationAnimation, active)) return false;
         double now = wnd.uptimeSeconds();
         if (active.StartedAt < 0) active.StartedAt = now;
-        bool wasPopReleased = active.Timeline.IsPopReleased;
         active.Frame = active.Timeline.GetFrame(now - active.StartedAt);
-        if (!active.Frame.IsComplete)
-        {
-            if (!wasPopReleased && active.Timeline.IsPopReleased && audioEnabled && shufflePopSoundEnabled)
-                Audio.PlayShufflePop();
-            return true;
-        }
+        if (!active.Frame.IsComplete) return true;
 
         try
         {
@@ -164,14 +156,12 @@ public partial class Window
                      {
                          if (active.PlaybackStep != null)
                          {
-                             sessions.CommitPlaybackOperationStep(active.PlaybackStep);
-                             lastPlaybackTick = wnd.uptimeSeconds();
-                             State.TakeBackSolved(lastPlaybackTick);
+                             CommitPlaybackOperation(active.PlaybackStep);
                              SetSessionStatus($"Playback · {active.PlaybackStep.Operation.OperationId}");
                          }
                          else if (active.IsScramble) CommitScrambleOperation(active.OperationPlan!);
                          else CommitLensOperation(active.OperationPlan!, active.RecordingParameters!.Value);
-                     }))
+                     }, PlayCommittedOperationSound))
             {
                 return FinishOperationAnimation(active);
             }
@@ -220,6 +210,13 @@ public partial class Window
             sessions.SetAutoplay(false);
         ShowNotification("Operation animation cancelled; board and recording unchanged");
         wnd.QueueRedraw();
+    }
+
+    private void CommitPlaybackOperation(RecordedOperationPlaybackStep step)
+    {
+        sessions.CommitPlaybackOperationStep(step);
+        lastPlaybackTick = wnd.uptimeSeconds();
+        State.TakeBackSolved(lastPlaybackTick);
     }
 
     private void CommitLensOperation(OperationPlan plan, JsonElement recordingParameters)

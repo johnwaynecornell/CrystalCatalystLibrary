@@ -593,12 +593,15 @@ public sealed class OperationAnimationTimeline
         return new OperationAnimationFrame(0, 1, false);
     }
 
-    public bool TryCommit(Action commit)
+    public bool TryCommit(Action commit) => TryCommit(commit, onCommitted: null);
+
+    internal bool TryCommit(Action commit, Action? onCommitted)
     {
         ArgumentNullException.ThrowIfNull(commit);
         if (!completed || cancelled || commitAttempted) return false;
         commitAttempted = true;
         commit();
+        onCommitted?.Invoke();
         return true;
     }
 

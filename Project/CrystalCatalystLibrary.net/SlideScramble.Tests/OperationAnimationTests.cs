@@ -334,6 +334,52 @@ public class OperationAnimationTests
         Assert.Equal(1, recording.Operations[0].MoveCost);
     }
 
+    [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    public void PrimitiveShufflePlaysOnePopOnlyAfterSuccessfulCommit(bool cancel, bool reject, int expectedPops)
+    {
+        var (grid, plan, parameters) = CreateOperation(PuzzleOperationIds.Shuffle);
+        var controller = new SessionRecordingController(grid, PuzzleRuleSet.CreateShuffleLogic());
+        controller.StartRecording();
+        var board = OperationBoardSnapshot.FromGrid(grid);
+        var visual = new OperationAnimationPlan(board, plan);
+        var timeline = new OperationAnimationTimeline(visual, OperationAnimationStyle.Primitive, shufflePop: true);
+        var settings = new SlideScrambleSettings { OperationSoundEnabled = true };
+        int pops = 0;
+        void Commit() => controller.ApplyOperation(plan, parameters);
+        void PlayPop() => settings.PlayCommittedOperation(() => pops++);
+
+        Assert.Equal(4, visual.PrimitiveCount);
+        timeline.GetFrame(timeline.DurationSeconds / 2);
+        Assert.False(timeline.TryCommit(Commit, PlayPop));
+        Assert.Equal(0, pops);
+
+        if (cancel)
+        {
+            Assert.True(timeline.Cancel());
+            Assert.False(timeline.TryCommit(Commit, PlayPop));
+        }
+        else
+        {
+            timeline.GetFrame(timeline.DurationSeconds);
+            if (reject)
+            {
+                Assert.True(controller.SetRuntimeUIEnabled(PuzzleOperationIds.Shuffle, false));
+                Assert.Throws<InvalidOperationException>(() => timeline.TryCommit(Commit, PlayPop));
+            }
+            else
+            {
+                Assert.True(timeline.TryCommit(Commit, PlayPop));
+            }
+            Assert.False(timeline.TryCommit(Commit, PlayPop));
+        }
+
+        Assert.Equal(expectedPops, pops);
+        Assert.Equal(expectedPops * visual.PrimitiveCount, controller.MoveCount);
+    }
+
     private static (Grid Grid, OperationPlan Plan, JsonElement Parameters) CreateOperation(
         string operationId, OperationMoveAccounting? requestedAccounting = null,
         PortableLensCell startCell = PortableLensCell.Circle, PortableLensCell targetCell = PortableLensCell.Star,

@@ -5,14 +5,12 @@ namespace SlideScramble;
 public partial class Window
 {
     private readonly FooterNotification footerNotification = new();
-    private bool audioEnabled = true;
-    private bool notificationChirpEnabled;
-    private bool shufflePopEnabled;
-    private bool shufflePopSoundEnabled;
+    private readonly SlideScrambleSettingsStore settingsStore;
+    private SlideScrambleSettings Settings => settingsStore.Current;
 
     private void ShowNotification(string message, NotificationKind kind = NotificationKind.Information)
     {
-        if (footerNotification.Post(message, kind, Environment.TickCount64, audioEnabled && notificationChirpEnabled))
+        if (footerNotification.Post(message, kind, Environment.TickCount64, Settings.AudioEnabled && Settings.NotificationChirpEnabled))
             Audio.PlayNotificationChirp();
         wnd.QueueRedraw();
     }
@@ -22,42 +20,68 @@ public partial class Window
         ShowRulesList("Settings", new[]
         {
             ("Operation Animation", (Action)ShowOperationAnimationMenu),
-            ($"Audio: {(audioEnabled ? "On" : "Off")}", (Action)ToggleAudio),
-            ($"Notification chirp: {(notificationChirpEnabled ? "On" : "Off")}", (Action)ToggleNotificationChirp),
-            ($"ShufflePop: {(shufflePopEnabled ? "On" : "Off")}", (Action)ToggleShufflePop),
-            ($"ShufflePop sound: {(shufflePopSoundEnabled ? "On" : "Off")}", (Action)ToggleShufflePopSound),
-            ("Back to commands", (Action)ShowCommandMenu)
+            ($"Audio: {(Settings.AudioEnabled ? "On" : "Off")}", (Action)ToggleAudio),
+            ($"Notification chirp: {(Settings.NotificationChirpEnabled ? "On" : "Off")}", (Action)ToggleNotificationChirp),
+            ($"ShufflePop: {(Settings.ShufflePopEnabled ? "On" : "Off")}", (Action)ToggleShufflePop),
+            ($"Operation Sound: {(Settings.OperationSoundEnabled ? "On" : "Off")}", (Action)ToggleOperationSound),
+            ("Back to commands", (Action)ShowCommandMenu),
+            ("Reset Settings…", (Action)ShowResetSettingsDialog)
         });
     }
 
     private void ToggleAudio()
     {
-        audioEnabled = !audioEnabled;
-        Audio.SetVolume(audioEnabled ? 1f : 0f);
-        ShowNotification(audioEnabled ? "Audio enabled" : "Audio disabled");
+        bool enabled = !Settings.AudioEnabled;
+        UpdateSettings(Settings with { AudioEnabled = enabled }, enabled ? "Audio enabled" : "Audio disabled");
         ShowSettingsMenu();
     }
 
     private void ToggleNotificationChirp()
     {
-        notificationChirpEnabled = !notificationChirpEnabled;
-        ShowNotification(notificationChirpEnabled
-            ? audioEnabled ? "Notification chirp enabled" : "Notification chirp enabled · Audio is off"
+        bool enabled = !Settings.NotificationChirpEnabled;
+        UpdateSettings(Settings with { NotificationChirpEnabled = enabled }, enabled
+            ? Settings.AudioEnabled ? "Notification chirp enabled" : "Notification chirp enabled · Audio is off"
             : "Notification chirp disabled");
         ShowSettingsMenu();
     }
 
     private void ToggleShufflePop()
     {
-        shufflePopEnabled = !shufflePopEnabled;
+        UpdateSettings(Settings with { ShufflePopEnabled = !Settings.ShufflePopEnabled });
         ShowSettingsMenu();
     }
 
-    private void ToggleShufflePopSound()
+    private void ToggleOperationSound()
     {
-        shufflePopSoundEnabled = !shufflePopSoundEnabled;
+        bool enabled = !Settings.OperationSoundEnabled;
+        UpdateSettings(Settings with { OperationSoundEnabled = enabled }, enabled
+            ? Settings.AudioEnabled ? "Operation Sound enabled" : "Operation Sound enabled · Audio is off"
+            : "Operation Sound disabled");
         ShowSettingsMenu();
     }
+
+    private void UpdateSettings(SlideScrambleSettings settings, string? message = null, bool reset = false)
+    {
+        bool audioChanged = Settings.AudioEnabled != settings.AudioEnabled;
+        bool saved = settingsStore.Update(settings, forceSave: reset);
+        if (audioChanged) Audio.SetVolume(settings.AudioEnabled ? 1f : 0f);
+        if (!saved)
+            ShowNotification("Settings applied for this run · Could not save settings.json", NotificationKind.Warning);
+        else if (message != null)
+            ShowNotification(message, reset ? NotificationKind.Confirmation : NotificationKind.Information);
+    }
+
+    private void ShowResetSettingsDialog()
+    {
+        ShowConfirmationDialog("Reset Settings?", "Restore all application preferences to their defaults.",
+            "Your board and session will be kept.", "The defaults will be saved immediately.", () =>
+            {
+                popupHost.Accept();
+                UpdateSettings(new SlideScrambleSettings(), "Settings reset to defaults", reset: true);
+            });
+    }
+
+    private void PlayCommittedOperationSound() => Settings.PlayCommittedOperation(Audio.PlayShufflePop);
 
     internal static string FitStatusText(string text, SKFont font, float width)
     {

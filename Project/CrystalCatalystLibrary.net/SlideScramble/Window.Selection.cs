@@ -177,7 +177,7 @@ public partial class Window
         ClearPresetRulesPreview();
         inputHelpPreview = null;
         challengeGenerator = null;
-        continueRecordingDialog = null;
+        confirmationDialog = null;
         selectionKind = SelectionKind.None;
         selectionControl = null;
         challengeCatalog = null;

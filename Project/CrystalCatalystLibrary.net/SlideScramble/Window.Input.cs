@@ -200,7 +200,7 @@ public partial class Window
                 }
 
                 LensGestureRequest? request = target.HasValue
-                    ? lensInteraction.CompleteGesture(target.Value, shufflePopEnabled)
+                    ? lensInteraction.CompleteGesture(target.Value, Settings.ShufflePopEnabled)
                     : null;
                 if (!target.HasValue)
                 {
