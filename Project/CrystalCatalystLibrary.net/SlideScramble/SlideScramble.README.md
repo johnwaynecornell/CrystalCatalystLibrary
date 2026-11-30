@@ -134,19 +134,21 @@ to the versioned `settings.json` in your user configuration directory.
 | Audio | On |
 | Notification Chirp | Off |
 | Operation Sound | Off |
+| Scramble Sound | Off |
 | ShufflePop | Off (Standard Shuffle) |
 | Operation Animation | Automatic, per operation |
 | Lens in scramble and playback | On |
 
-**Operation Sound** plays the pop once when a slide or lens operation commits.
-It also plays once per committed operation during Generate, Scramble, and forward
-or backward Playback, including autoplay. A lens operation's primitive rotations
-share one pop. A rejected or canceled operation produces no pop. The sound works
-with every animation style and either Shuffle input interpretation.
+**Operation Sound** plays one pop per committed player move and during forward or
+backward Playback, including autoplay. **Scramble Sound** plays one pop per committed
+operation during Generate Challenge and Scramble. The two settings work independently
+with every animation style and either Shuffle input interpretation. A lens
+operation's primitive rotations share one pop. Rejected and canceled operations
+produce no pop.
 
 **Notification Chirp** is a separate cue for confirmations. Turning **Audio** off
-mutes both cues and the game-start and victory chimes while retaining the individual
-sound preferences.
+mutes the optional cues and the game-start and victory chimes while retaining the
+individual preferences. The game-start chime follows **Audio** when scrambling ends.
 
 Choose **Reset Settings…** and confirm to restore and save the defaults. Game
 rules, board state, challenges, playback position, and recording history belong

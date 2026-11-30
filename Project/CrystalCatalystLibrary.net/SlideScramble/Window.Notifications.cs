@@ -24,6 +24,7 @@ public partial class Window
             ($"Notification chirp: {(Settings.NotificationChirpEnabled ? "On" : "Off")}", (Action)ToggleNotificationChirp),
             ($"ShufflePop: {(Settings.ShufflePopEnabled ? "On" : "Off")}", (Action)ToggleShufflePop),
             ($"Operation Sound: {(Settings.OperationSoundEnabled ? "On" : "Off")}", (Action)ToggleOperationSound),
+            ($"Scramble Sound: {(Settings.ScrambleSoundEnabled ? "On" : "Off")}", (Action)ToggleScrambleSound),
             ("Back to commands", (Action)ShowCommandMenu),
             ("Reset Settings…", (Action)ShowResetSettingsDialog)
         });
@@ -60,6 +61,15 @@ public partial class Window
         ShowSettingsMenu();
     }
 
+    private void ToggleScrambleSound()
+    {
+        bool enabled = !Settings.ScrambleSoundEnabled;
+        UpdateSettings(Settings with { ScrambleSoundEnabled = enabled }, enabled
+            ? Settings.AudioEnabled ? "Scramble Sound enabled" : "Scramble Sound enabled · Audio is off"
+            : "Scramble Sound disabled");
+        ShowSettingsMenu();
+    }
+
     private void UpdateSettings(SlideScrambleSettings settings, string? message = null, bool reset = false)
     {
         bool audioChanged = Settings.AudioEnabled != settings.AudioEnabled;
@@ -81,7 +91,8 @@ public partial class Window
             });
     }
 
-    private void PlayCommittedOperationSound() => Settings.PlayCommittedOperation(Audio.PlayShufflePop);
+    private void PlayCommittedOperationSound(bool isScramble = false) =>
+        Settings.PlayCommittedOperation(Audio.PlayShufflePop, isScramble);
 
     internal static string FitStatusText(string text, SKFont font, float width)
     {

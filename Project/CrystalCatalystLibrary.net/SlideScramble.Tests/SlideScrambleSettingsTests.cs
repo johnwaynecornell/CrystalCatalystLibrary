@@ -20,6 +20,7 @@ public sealed class SlideScrambleSettingsTests : IDisposable
             AudioEnabled = false,
             NotificationChirpEnabled = true,
             OperationSoundEnabled = true,
+            ScrambleSoundEnabled = true,
             ShufflePopEnabled = true,
             OperationAnimation = OperationAnimationStyle.Primitive,
             ShowAnimatedLens = false
@@ -35,7 +36,7 @@ public sealed class SlideScrambleSettingsTests : IDisposable
         using var json = JsonDocument.Parse(File.ReadAllText(SettingsPath));
         Assert.Equal(1, json.RootElement.GetProperty("version").GetInt32());
         Assert.Equal("instant", json.RootElement.GetProperty("operationAnimation").GetString());
-        Assert.Equal(7, json.RootElement.EnumerateObject().Count());
+        Assert.Equal(8, json.RootElement.EnumerateObject().Count());
     }
 
     [Fact]
@@ -111,7 +112,7 @@ public sealed class SlideScrambleSettingsTests : IDisposable
     {
         var store = new SlideScrambleSettingsStore(SettingsPath);
         var defaults = new SlideScrambleSettings();
-        var customized = defaults with { ShufflePopEnabled = true, OperationSoundEnabled = true };
+        var customized = defaults with { ShufflePopEnabled = true, OperationSoundEnabled = true, ScrambleSoundEnabled = true };
         Assert.True(store.Update(customized));
         string beforeSettings = File.ReadAllText(SettingsPath);
 
@@ -168,6 +169,38 @@ public sealed class SlideScrambleSettingsTests : IDisposable
         int calls = 0;
         settings.PlayCommittedOperation(() => calls++);
         Assert.Equal(expectedCount, calls);
+    }
+
+    [Fact]
+    public void ExistingOperationSoundPreferenceDoesNotEnableScrambleSound()
+    {
+        File.WriteAllText(SettingsPath, """{"version":1,"operationSoundEnabled":true}""");
+        var settings = new SlideScrambleSettingsStore(SettingsPath).Current;
+        Assert.True(settings.OperationSoundEnabled);
+        Assert.False(settings.ScrambleSoundEnabled);
+    }
+
+    [Theory]
+    [InlineData(true, true, false, 1, 0)]
+    [InlineData(true, false, true, 0, 1)]
+    [InlineData(true, true, true, 1, 1)]
+    [InlineData(false, true, true, 0, 0)]
+    public void ScrambleAndOperationSoundsUseIndependentToggles(
+        bool audioEnabled, bool operationSoundEnabled, bool scrambleSoundEnabled,
+        int expectedOperationCalls, int expectedScrambleCalls)
+    {
+        var settings = new SlideScrambleSettings
+        {
+            AudioEnabled = audioEnabled,
+            OperationSoundEnabled = operationSoundEnabled,
+            ScrambleSoundEnabled = scrambleSoundEnabled
+        };
+        int operationCalls = 0;
+        int scrambleCalls = 0;
+        settings.PlayCommittedOperation(() => operationCalls++);
+        settings.PlayCommittedOperation(() => scrambleCalls++, isScramble: true);
+        Assert.Equal(expectedOperationCalls, operationCalls);
+        Assert.Equal(expectedScrambleCalls, scrambleCalls);
     }
 
     public void Dispose() => Directory.Delete(directory, recursive: true);

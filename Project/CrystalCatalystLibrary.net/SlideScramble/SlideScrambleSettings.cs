@@ -11,13 +11,14 @@ internal sealed record SlideScrambleSettings
     public bool AudioEnabled { get; init; } = true;
     public bool NotificationChirpEnabled { get; init; }
     public bool OperationSoundEnabled { get; init; }
+    public bool ScrambleSoundEnabled { get; init; }
     public bool ShufflePopEnabled { get; init; }
     public OperationAnimationStyle? OperationAnimation { get; init; }
     public bool ShowAnimatedLens { get; init; } = true;
 
-    internal void PlayCommittedOperation(Action playSound)
+    internal void PlayCommittedOperation(Action playSound, bool isScramble = false)
     {
-        if (AudioEnabled && OperationSoundEnabled) playSound();
+        if (AudioEnabled && (isScramble ? ScrambleSoundEnabled : OperationSoundEnabled)) playSound();
     }
 }
 

@@ -92,7 +92,7 @@ public partial class Window
         {
             if (isScramble) CommitScrambleOperation(plan);
             else CommitLensOperation(plan, recordingParameters!.Value);
-            PlayCommittedOperationSound();
+            PlayCommittedOperationSound(isScramble);
             return;
         }
 
@@ -161,7 +161,7 @@ public partial class Window
                          }
                          else if (active.IsScramble) CommitScrambleOperation(active.OperationPlan!);
                          else CommitLensOperation(active.OperationPlan!, active.RecordingParameters!.Value);
-                     }, PlayCommittedOperationSound))
+                     }, () => PlayCommittedOperationSound(active.IsScramble)))
             {
                 return FinishOperationAnimation(active);
             }

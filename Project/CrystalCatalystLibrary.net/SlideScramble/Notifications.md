@@ -25,8 +25,9 @@ Footer notifications use a monotonic clock. Information and confirmations last 2
 
 Open **Space → Settings** to manage audio. **Audio** defaults to On and is the
 master switch for game-start and victory chimes, **Notification Chirp**, and
-**Operation Sound**. The two optional cues default to Off. The chirp marks
-confirmations, while the pop marks committed operations. Settings are saved
+the two pop settings. **Notification Chirp** marks confirmations, **Operation Sound**
+marks committed player and playback moves, and **Scramble Sound** marks moves during
+Generate Challenge and Scramble. The three optional cues default to Off. Settings are saved
 automatically. See [Settings](SlideScramble.README.md#settings) for locations and reset.
 
 Window command and input handlers post notifications. The footer state owns timing, replacement and audio eligibility. The HUD reads this state and fits text to the available width. Window posts pass eligible confirmations to CrystalOpenAL, which owns the synthesized samples and playback resources. Timing and text fitting could be reused if another Crystal application needs the same behavior.

@@ -220,7 +220,7 @@ public partial class Window
                             if (column) MyGrid.MoveColumn(ordinal, delta);
                             else MyGrid.MoveRow(ordinal, delta);
                             generatedMoves?.Add(move);
-                            PlayCommittedOperationSound();
+                            PlayCommittedOperationSound(isScramble: true);
                             return false;
                         }
                         animationLockHoriz = column;
