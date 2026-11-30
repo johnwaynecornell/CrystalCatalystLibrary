@@ -21,7 +21,7 @@ public class ClipboardJsonTests
               [[3,2], [1,1], [2,1]],
               [[1,2], [2,2], [3,1]]
             ]
-            """, json);
+            """.Replace("\r\n", "\n"), json);
         using var document = JsonDocument.Parse(json);
         Assert.Equal(2, document.RootElement.GetArrayLength());
         Assert.Equal(3, document.RootElement[0].GetArrayLength());
@@ -53,7 +53,7 @@ public class ClipboardJsonTests
                 {{bottom}}
               ]
             }
-            """, json);
+            """.Replace("\r\n", "\n"), json);
         using var document = JsonDocument.Parse(json!);
         Assert.Equal(x + 1, document.RootElement.GetProperty("at")[0].GetInt32());
         Assert.Equal(y + 1, document.RootElement.GetProperty("at")[1].GetInt32());
