@@ -563,6 +563,12 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     {
         switch (key)
         {
+            case KeyCode.Home or KeyCode.KP_Home:
+                Move(0, shift);
+                break;
+            case KeyCode.End or KeyCode.KP_End:
+                Move(text.Length, shift);
+                break;
             case KeyCode.A:
                 anchor = 0;
                 Move(text.Length, true);

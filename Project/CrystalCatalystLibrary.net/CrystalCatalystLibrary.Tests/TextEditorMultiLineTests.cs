@@ -205,6 +205,34 @@ public class TextEditorMultiLineTests
         Assert.Equal(1, pastes);
     }
 
+    [Theory]
+    [InlineData(KeyCode.Home, KeyCode.End)]
+    [InlineData(KeyCode.KP_Home, KeyCode.KP_End)]
+    public void CtrlHomeAndEndReachDocumentEdgesAndHonorShift(KeyCode home, KeyCode end)
+    {
+        using var editor = NewEditor();
+        editor.Bounds = new RectangleF(0, 0, 80, 85);
+        editor.WordWrap = true;
+        editor.Text = "A long first line that soft-wraps.\nAnother long line that soft-wraps.\n";
+        editor.SetFocus(true);
+
+        Press(editor, home, control: true);
+        Assert.Equal(0, editor.Caret);
+        Assert.Equal(0, editor.ScrollOffset.Y);
+
+        Press(editor, end, shift: true, control: true);
+        Assert.Equal(editor.Text.Length, editor.Caret);
+        Assert.Equal(editor.Text, editor.SelectedText);
+        Assert.True(editor.ScrollOffset.Y > 0);
+
+        Press(editor, end, control: true);
+        Assert.Equal(0, editor.SelectionLength);
+        Press(editor, home, shift: true, control: true);
+        Assert.Equal(0, editor.Caret);
+        Assert.Equal(editor.Text, editor.SelectedText);
+        Assert.Equal(0, editor.ScrollOffset.Y);
+    }
+
     [Fact]
     public void WrappingPreservesTextAndSoftRowNavigation()
     {
