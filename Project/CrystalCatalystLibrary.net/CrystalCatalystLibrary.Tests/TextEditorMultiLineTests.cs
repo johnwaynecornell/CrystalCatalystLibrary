@@ -233,6 +233,38 @@ public class TextEditorMultiLineTests
         Assert.Equal(0, editor.ScrollOffset.Y);
     }
 
+    [Theory]
+    [InlineData(KeyCode.Left, KeyCode.Right)]
+    [InlineData(KeyCode.KP_Left, KeyCode.KP_Right)]
+    public void CtrlArrowsMoveBetweenWordStartsAndExtendSelectionWithShift(KeyCode left, KeyCode right)
+    {
+        using var editor = NewEditor();
+        editor.Bounds = new RectangleF(0, 0, 80, 100);
+        editor.WordWrap = true;
+        editor.Text = "one_two, e\u0301clair\n🙂 last";
+        int second = editor.Text.IndexOf("e\u0301clair", StringComparison.Ordinal);
+        int last = editor.Text.IndexOf("last", StringComparison.Ordinal);
+
+        Press(editor, KeyCode.Home, control: true);
+        Press(editor, right, control: true);
+        Assert.Equal(second, editor.Caret);
+        Press(editor, right, shift: true, control: true);
+        Assert.Equal(last, editor.Caret);
+        Assert.Equal("e\u0301clair\n🙂 ", editor.SelectedText);
+        Press(editor, right, control: true);
+        Assert.Equal(editor.Text.Length, editor.Caret);
+        Assert.Equal(0, editor.SelectionLength);
+        foreach (int expected in new[] { last, second, 0, 0 })
+        {
+            Press(editor, left, control: true);
+            Assert.Equal(expected, editor.Caret);
+        }
+
+        editor.Text = "new words";
+        Press(editor, left, control: true);
+        Assert.Equal(4, editor.Caret);
+    }
+
     [Fact]
     public void WrappingPreservesTextAndSoftRowNavigation()
     {

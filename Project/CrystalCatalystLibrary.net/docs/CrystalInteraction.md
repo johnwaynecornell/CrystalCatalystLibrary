@@ -27,7 +27,8 @@ host handles commits and cancellation. Left and Right cross line boundaries, Up
 and Down preserve the preferred horizontal coordinate between lines. Up on the first
 line goes to the start of the text, and Down on the last line goes to the end. Home and
 End go to the current line's ends. Ctrl+Home and Ctrl+End go to the start and end of
-the text. Shift extends the selection. Backspace and Delete can join lines.
+the text. Ctrl+Left and Ctrl+Right move between word starts. Shift extends the selection.
+Backspace and Delete can join lines.
 `Text`, `TextInput`, and `Paste` normalize platform line endings to LF in multiline
 mode. Disabling multiline throws if text contains line breaks. Both modes reject
 other control characters, including tabs.

@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Globalization;
+using System.Text;
 using CrystalSkia.net;
 using SkiaSharp;
 
@@ -23,6 +24,8 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     private Color textColor = Color.White;
 
     private string text = "";
+    private string? wordStartsText;
+    private readonly List<int> wordStarts = [];
     private string? layoutText;
     private SizeF layoutSize;
     private bool wordWrap;
@@ -563,6 +566,12 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     {
         switch (key)
         {
+            case KeyCode.Left or KeyCode.KP_Left:
+                Move(WordStart(forward: false), shift);
+                break;
+            case KeyCode.Right or KeyCode.KP_Right:
+                Move(WordStart(forward: true), shift);
+                break;
             case KeyCode.Home or KeyCode.KP_Home:
                 Move(0, shift);
                 break;
@@ -588,6 +597,35 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
                 CommitRequested?.Invoke();
                 break;
         }
+    }
+
+    private int WordStart(bool forward)
+    {
+        if (wordStartsText != text)
+        {
+            wordStarts.Clear();
+            bool inWord = false;
+            var elements = StringInfo.GetTextElementEnumerator(text);
+            while (elements.MoveNext())
+            {
+                int offset = elements.ElementIndex;
+                Rune.TryGetRuneAt(text, offset, out var rune);
+                bool isWord = Rune.IsLetterOrDigit(rune) ||
+                    Rune.GetUnicodeCategory(rune) == UnicodeCategory.ConnectorPunctuation;
+                if (isWord && !inWord) wordStarts.Add(offset);
+                inWord = isWord;
+            }
+            wordStartsText = text;
+        }
+
+        int index = wordStarts.BinarySearch(caret);
+        if (forward)
+        {
+            int next = index >= 0 ? index + 1 : ~index;
+            return next < wordStarts.Count ? wordStarts[next] : text.Length;
+        }
+        int previous = (index >= 0 ? index : ~index) - 1;
+        return previous >= 0 ? wordStarts[previous] : 0;
     }
 
     public void TextInput(string value)
