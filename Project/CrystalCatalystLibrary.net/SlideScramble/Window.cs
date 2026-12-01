@@ -524,7 +524,8 @@ public partial class Window
                 else
                 {
                     try { interaction.KeyDown((KeyCode)commandKey, shift, control); }
-                    catch (InvalidOperationException ex) when (control && commandKey is 'c' or 'x' or 'v')
+                    catch (InvalidOperationException ex) when ((control && commandKey is 'c' or 'x' or 'v') ||
+                        ((control || shift) && commandKey is (int)KeyCode.Insert or (int)KeyCode.KP_Insert))
                     {
                         ShowNotification($"Clipboard unavailable: {ex.Message}", NotificationKind.Error);
                     }

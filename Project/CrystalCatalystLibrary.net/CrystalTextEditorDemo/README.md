@@ -10,7 +10,8 @@ dotnet run --project Project/CrystalCatalystLibrary.net/CrystalTextEditorDemo
 
 Click to focus the editor, drag to select, and use Ctrl+C, Ctrl+X, and Ctrl+V with the
 system clipboard. Enter adds a line, Ctrl+Enter commits an in-memory snapshot, and
-Escape restores that snapshot. Use the arrow keys or the mouse wheel to scroll.
+Escape restores that snapshot. Use the arrow keys, mouse wheel, or visible scroll bars to scroll. F2 toggles word wrap.
+Ctrl+Insert copies and Shift+Insert pastes.
 Typed input follows the window binding's printable ASCII key events. Paste can deliver
 Unicode text.
 

@@ -31,13 +31,16 @@ End go to the current line's ends. Shift extends the selection. Backspace and De
 mode. Disabling multiline throws if text contains line breaks. Both modes reject
 other control characters, including tabs.
 
-Ctrl+C and Ctrl+X send selected text to `WriteClipboardText` if supplied. The host
-can convert LF to its platform conventions. Ctrl+V invokes `RequestClipboardText`
+Ctrl+C, Ctrl+Insert, and Ctrl+X send selected text to `WriteClipboardText` if supplied. The host
+can convert LF to its platform conventions. Ctrl+V and Shift+Insert invoke `RequestClipboardText`
 and the host can deliver the result through `Paste` when available. An asynchronous
 host should confirm that the editor still owns focus when clipboard data arrives.
 `ScrollBy` supports host wheel or scrollbar input in logical pixels. `ContentSize`
 and `ScrollOffset` expose scroll geometry. Keyboard and pointer edits reveal the
-caret automatically. The editor does not draw its own scrollbars.
+caret automatically. Scroll bars appear where the content overflows and there is room for a usable track.
+A short single-line field keeps its full height and scrolls horizontally with the caret.
+Enable `WordWrap` in multiline mode to wrap at whitespace where possible and fall back
+to grapheme boundaries for long words. Soft wraps leave the stored text unchanged.
 
 `ICrystal.OnIdle` accepts monotonic seconds and `CrystalInteraction.OnIdle` forwards it
 to registered targets for caret blinking. `OnDraw` translates and clips the canvas

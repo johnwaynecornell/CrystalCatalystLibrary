@@ -180,6 +180,124 @@ public class TextEditorMultiLineTests
         Assert.True(editor.ScrollOffset.Y > 0);
     }
 
+    [Theory]
+    [InlineData(KeyCode.Insert)]
+    [InlineData(KeyCode.KP_Insert)]
+    public void InsertShortcutsRespectTheirModifiers(KeyCode insert)
+    {
+        using var editor = NewEditor();
+        editor.Text = "selected";
+        string? copied = null;
+        int pastes = 0;
+        editor.WriteClipboardText = value => copied = value;
+        editor.RequestClipboardText = () => pastes++;
+
+        Press(editor, insert, control: true);
+        Assert.Null(copied);
+        Press(editor, KeyCode.A, control: true);
+        Press(editor, insert);
+        Assert.Null(copied);
+        Assert.Equal(0, pastes);
+        Press(editor, insert, control: true);
+        Assert.Equal("selected", copied);
+        Assert.Equal(0, pastes);
+        Press(editor, insert, shift: true);
+        Assert.Equal(1, pastes);
+    }
+
+    [Fact]
+    public void WrappingPreservesTextAndSoftRowNavigation()
+    {
+        using var font = new SKFont(SKTypeface.FromFamilyName("monospace"), 18);
+        using var glyphs = new GlyphContext(() => font);
+        var first = new GlyphLine("AA ", glyphs);
+        float width = first.Right - first.Left + 2;
+        using var editor = new CrystalTextEditor(new RectangleF(0, 0, width, 150), font) { MultiLine = true };
+        editor.Text = "AA BB";
+        float unwrappedHeight = editor.ContentSize.Height;
+        editor.WordWrap = true;
+        Assert.True(editor.ContentSize.Height > unwrappedHeight);
+        Assert.True(editor.ContentSize.Width <= width);
+
+        var start = new PointF(0, first.Ascent / 2);
+        editor.PointerDown(start, CrystalMouseButton.Left);
+        editor.PointerUp(start, CrystalMouseButton.Left);
+        Press(editor, KeyCode.End, shift: true);
+        Assert.Equal("AA ", editor.SelectedText);
+        Press(editor, KeyCode.Right);
+        Press(editor, KeyCode.Right);
+        Assert.Equal(4, editor.Caret);
+        Press(editor, KeyCode.Home);
+        Assert.Equal(3, editor.Caret);
+        Press(editor, KeyCode.Left);
+        Assert.Equal(2, editor.Caret);
+        Press(editor, KeyCode.Down);
+        Assert.Equal(5, editor.Caret);
+        Assert.Equal("AA BB", editor.Text);
+
+        editor.Bounds = new RectangleF(0, 0, 150, 150);
+        Assert.Equal(unwrappedHeight, editor.ContentSize.Height);
+    }
+
+    [Fact]
+    public void WrappingAndEditingKeepAnEmojiClusterTogether()
+    {
+        const string emoji = "👩‍🔬";
+        using var editor = NewEditor();
+        editor.Bounds = new RectangleF(0, 0, 6, 150);
+        editor.WordWrap = true;
+        editor.Text = "X" + emoji + "Y";
+        Press(editor, KeyCode.Home);
+        Assert.Equal(1 + emoji.Length, editor.Caret);
+        Press(editor, KeyCode.Left, shift: true);
+        Assert.Equal(emoji, editor.SelectedText);
+        Press(editor, KeyCode.Delete);
+        Assert.Equal("XY", editor.Text);
+    }
+
+    [Fact]
+    public void ScrollBarTracksScrollWithoutMovingTheCaret()
+    {
+        using var editor = NewEditor();
+        editor.Bounds = new RectangleF(0, 0, 120, 90);
+        editor.Text = string.Join('\n', Enumerable.Repeat(new string('W', 35), 15));
+        editor.SetFocus(true);
+        int caret = editor.Caret;
+        editor.ScrollBy(-10000, -10000);
+        Assert.Equal(PointF.Empty, editor.ScrollOffset);
+
+        var horizontal = new PointF(8, 84);
+        editor.PointerDown(horizontal, CrystalMouseButton.Left);
+        editor.PointerMove(new PointF(70, 84));
+        editor.PointerUp(new PointF(70, 84), CrystalMouseButton.Left);
+        Assert.True(editor.ScrollOffset.X > 0);
+        var vertical = new PointF(114, 66);
+        editor.PointerDown(vertical, CrystalMouseButton.Left);
+        editor.PointerUp(vertical, CrystalMouseButton.Left);
+        Assert.True(editor.ScrollOffset.Y > 0);
+        Assert.Equal(caret, editor.Caret);
+    }
+
+    [Fact]
+    public void ShortSingleLineOmitsTheTrackButRevealsTheCaret()
+    {
+        using var font = new SKFont(SKTypeface.FromFamilyName("monospace"), 18);
+        using var editor = new CrystalTextEditor(new RectangleF(0, 0, 90, 23), font);
+        editor.Text = new string('W', 30);
+        editor.SetFocus(true);
+        Assert.True(editor.ScrollOffset.X > 0);
+
+        using var bitmap = new SKBitmap(90, 23);
+        using var canvas = new SKCanvas(bitmap);
+        editor.OnDraw(canvas);
+        Assert.DoesNotContain(new SKColor(30, 41, 59), bitmap.Pixels);
+        editor.Bounds = new RectangleF(0, 0, 90, 60);
+        using var tallBitmap = new SKBitmap(90, 60);
+        using var tallCanvas = new SKCanvas(tallBitmap);
+        editor.OnDraw(tallCanvas);
+        Assert.Contains(new SKColor(30, 41, 59), tallBitmap.Pixels);
+    }
+
     [Fact]
     public void TransitionPreservesTextAndMultilineCommitIsExplicit()
     {

@@ -35,8 +35,8 @@ ties, including coincident positions, to the right. `GetSourceOffset` maps inser
 UTF-16 offsets. `GetInsertionIndex` snaps offsets inside a grapheme forward.
 
 Each line enumerates .NET grapheme clusters. Skia draws each cluster independently.
-Contextual shaping, bidirectional text, cross-cluster kerning and automatic wrapping are
-outside this implementation.
+The editor can soft-wrap these clusters into visual rows. Contextual shaping, bidirectional
+text, and cross-cluster kerning are outside this implementation.
 
 ## Paint and lifetime
 

@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace CrystalCatalystLibrary.net;
 
-/// <summary>An unwrapped text editor whose caret and selection use UTF-16 offsets.</summary>
+/// <summary>A text editor whose caret and selection use UTF-16 offsets.</summary>
 public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
 {
     private readonly AnsiSkiaRenderer renderer;
@@ -24,6 +24,15 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
 
     private string text = "";
     private string? layoutText;
+    private SizeF layoutSize;
+    private bool wordWrap;
+    // A soft-wrap boundary has one text offset and two possible visual caret positions.
+    private int? caretRow;
+    private const float ScrollBarSize = 12;
+    private const float MinTrackLength = 32;
+    private readonly CrystalScrollBar horizontalBar = new(RectangleF.Empty, ScrollBarOrientation.Horizontal);
+    private readonly CrystalScrollBar verticalBar = new(RectangleF.Empty);
+    private CrystalScrollBar? capturedBar;
     private Dictionary<string, GlyphLine> realized = new(StringComparer.Ordinal);
     private EditorLine[] lines = [];
     private float left;
@@ -41,7 +50,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     private float? preferredX;
     private double? blinkStart;
 
-    private readonly record struct EditorLine(int Start, float Top, GlyphLine Glyphs)
+    private readonly record struct EditorLine(int Start, float Top, GlyphLine Glyphs, bool EndsWithNewline)
     {
         public int End => Start + Glyphs.SourceLength;
         public float Height => Math.Max(1, Glyphs.Ascent + Glyphs.Descent);
@@ -196,9 +205,25 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
             if (!value && text.Contains('\n'))
                 throw new InvalidOperationException("Remove the line breaks before switching to single-line mode.");
             multiLine = value;
+            layoutText = null;
             ResetInteraction();
         }
     }
+
+    /// <summary>Soft-wraps multiline text without adding newline characters.</summary>
+    public bool WordWrap
+    {
+        get => wordWrap;
+        set
+        {
+            if (wordWrap == value) return;
+            wordWrap = value;
+            layoutText = null;
+            ResetInteraction();
+        }
+    }
+
+    private bool Wraps => MultiLine && WordWrap;
 
     public string Text
     {
@@ -218,7 +243,12 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     {
         if (IsFocused == focused) return;
         IsFocused = focused;
-        if (!focused) dragging = false;
+        if (!focused)
+        {
+            dragging = false;
+            capturedBar?.PointerUp(PointF.Empty, CrystalMouseButton.Left);
+            capturedBar = null;
+        }
         ResetInteraction();
     }
 
@@ -243,40 +273,93 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
             fontSettings = currentFont;
             fallbackSettings = currentFallback;
         }
-        if (layoutText == text) return;
+        if (layoutText == text && layoutSize == Bounds.Size) return;
 
         var updated = new Dictionary<string, GlyphLine>(StringComparer.Ordinal);
-        var contents = text.Split('\n');
-        lines = new EditorLine[contents.Length];
+        var logicalLines = new List<(int Start, GlyphLine Glyphs)>();
         int start = 0;
-        height = left = right = 0;
-        for (int i = 0; i < contents.Length; i++)
+        foreach (string content in text.Split('\n'))
         {
-            string content = contents[i];
             if (!updated.TryGetValue(content, out var line))
             {
                 if (!realized.TryGetValue(content, out line)) line = new GlyphLine(content, glyphs);
                 updated.Add(content, line);
             }
-            lines[i] = new EditorLine(start, height, line);
-            height = lines[i].Bottom;
+            logicalLines.Add((start, line));
             start += content.Length + 1;
-            left = Math.Min(left, line.Left);
-            right = Math.Max(right, line.Right);
         }
         realized = updated;
+
+        float width = Math.Max(0, Bounds.Width);
+        float availableHeight = Math.Max(0, Bounds.Height);
+        bool horizontal = false, vertical = false;
+        // Reserving one track can make the other necessary. Each pass only adds tracks.
+        while (true)
+        {
+            ViewWidth = width - (vertical ? ScrollBarSize : 0);
+            ViewHeight = availableHeight - (horizontal ? ScrollBarSize : 0);
+            BuildRows(logicalLines);
+            bool needVertical = MultiLine && width >= 2 * ScrollBarSize &&
+                availableHeight >= MinTrackLength + ScrollBarSize && height > ViewHeight;
+            bool needHorizontal = width >= MinTrackLength + ScrollBarSize && ScrollWidth > ViewWidth &&
+                availableHeight >= ScrollBarSize + (MultiLine ? ScrollBarSize : height);
+            if ((!needVertical || vertical) && (!needHorizontal || horizontal)) break;
+            vertical |= needVertical;
+            horizontal |= needHorizontal;
+        }
+
+        horizontalBar.Bounds = horizontal ? new RectangleF(0, ViewHeight, ViewWidth, ScrollBarSize) : RectangleF.Empty;
+        verticalBar.Bounds = vertical ? new RectangleF(ViewWidth, 0, ScrollBarSize, ViewHeight) : RectangleF.Empty;
+        caretRow = null;
+        preferredX = null;
         layoutText = text;
+        layoutSize = Bounds.Size;
     }
 
-    private float ViewWidth => Math.Max(0, Bounds.Width);
-    private float ViewHeight => Math.Max(0, Bounds.Height);
+    private void BuildRows(List<(int Start, GlyphLine Glyphs)> logicalLines)
+    {
+        var rows = new List<EditorLine>();
+        height = left = right = 0;
+        foreach (var (start, line) in logicalLines)
+        {
+            int offset = start;
+            foreach (var row in Wraps ? line.Wrap(Math.Max(0, ViewWidth - 1)) : [line])
+            {
+                int end = offset + row.SourceLength;
+                var placed = new EditorLine(offset, height, row, end < text.Length && text[end] == '\n');
+                rows.Add(placed);
+                height = placed.Bottom;
+                offset = end;
+                left = Wraps ? 0 : Math.Min(left, row.Left);
+                right = Math.Max(right, Wraps ? row.Right - row.Left : row.Right);
+            }
+        }
+        lines = rows.ToArray();
+    }
+
+    private float ViewWidth { get; set; }
+    private float ViewHeight { get; set; }
+    private float ScrollWidth => right - left + 1;
+    private float MaxScrollX => Math.Max(0, ScrollWidth - ViewWidth);
+    private float MaxScrollY => Math.Max(0, height - ViewHeight);
+    private float RowOrigin(EditorLine line) => Wraps ? -line.Glyphs.Left : -left;
     private float TopInset => MultiLine ? 0 : Math.Max(0, (ViewHeight - height) / 2);
 
     private void ClampScroll()
     {
-        scrollX = Math.Clamp(scrollX, 0, Math.Max(0, right - left + 1 - ViewWidth));
-        scrollY = Math.Clamp(scrollY, 0, Math.Max(0, height - ViewHeight));
+        scrollX = Math.Clamp(scrollX, 0, MaxScrollX);
+        scrollY = Math.Clamp(scrollY, 0, MaxScrollY);
+        SetBarViewport(horizontalBar, ViewWidth, ScrollWidth, scrollX, MaxScrollX);
+        SetBarViewport(verticalBar, ViewHeight, height, scrollY, MaxScrollY);
     }
+
+    private static void SetBarViewport(CrystalScrollBar bar, float view, float content, float offset, float range)
+    {
+        bar.ViewportRatio = bar.Bounds.IsEmpty || range == 0 ? 1 : view / content;
+        bar.Offset = bar.Visible ? offset / range : 0;
+    }
+
+    private int CurrentRow => caretRow ?? LineAtOffset(caret);
 
     private void UpdateViewport()
     {
@@ -284,8 +367,8 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
         ClampScroll();
         if (!revealCaret || !IsFocused || ViewWidth == 0 || ViewHeight == 0) return;
         revealCaret = false;
-        var line = lines[LineAtOffset(caret)];
-        float x = GetX(line, caret) - left;
+        var line = lines[CurrentRow];
+        float x = GetX(line, caret) + RowOrigin(line);
         scrollX = Math.Clamp(scrollX, x + Math.Min(0, 1 - ViewWidth), x);
         // A line taller than the viewport starts at the top of the viewport.
         scrollY = Math.Clamp(scrollY, Math.Min(line.Bottom - ViewHeight, line.Top), line.Top);
@@ -294,7 +377,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
 
     public SizeF ContentSize
     {
-        get { EnsureLayout(); return new SizeF(right - left + 1, height); }
+        get { EnsureLayout(); return new SizeF(ScrollWidth, height); }
     }
 
     public PointF ScrollOffset
@@ -318,20 +401,21 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
         ArgumentNullException.ThrowIfNull(canvas);
         UpdateViewport();
         using var paint = new SKPaint { IsAntialias = true };
-        canvas.Save();
+        int saved = canvas.Save();
         try
         {
             canvas.Translate(Bounds.X, Bounds.Y);
             var area = new SKRect(0, 0, ViewWidth, ViewHeight);
-            canvas.ClipRect(area);
             paint.Color = ToSkColor(BackgroundColor);
-            canvas.DrawRect(area, paint);
-            float origin = -left - scrollX;
+            canvas.DrawRect(new SKRect(0, 0, Math.Max(0, Bounds.Width), Math.Max(0, Bounds.Height)), paint);
+            canvas.Save();
+            canvas.ClipRect(area);
             int selectionEnd = SelectionStart + SelectionLength;
-            int caretLine = LineAtOffset(caret);
+            int caretLine = CurrentRow;
             for (int i = LineAtY(scrollY - TopInset); i < lines.Length; i++)
             {
                 var line = lines[i];
+                float origin = RowOrigin(line) - scrollX;
                 float top = line.Top + TopInset - scrollY;
                 if (top >= ViewHeight) break;
                 float bottom = top + line.Height;
@@ -339,7 +423,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
                 {
                     float start = origin + GetX(line, Math.Max(line.Start, SelectionStart));
                     float end = origin + GetX(line, Math.Min(line.End, selectionEnd));
-                    if (selectionEnd > line.End) end += Math.Max(1, line.Height / 4);
+                    if (line.EndsWithNewline && selectionEnd > line.End) end += Math.Max(1, line.Height / 4);
                     paint.Color = ToSkColor(AccentColor);
                     canvas.DrawRect(new SKRect(start, MultiLine ? top : 0, end, MultiLine ? bottom : ViewHeight), paint);
                 }
@@ -355,8 +439,11 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
             paint.Style = SKPaintStyle.Stroke;
             paint.Color = ToSkColor(IsFocused ? AccentColor : TextColor);
             canvas.DrawRect(area, paint);
+            canvas.Restore();
+            horizontalBar.OnDraw(canvas);
+            verticalBar.OnDraw(canvas);
         }
-        finally { canvas.Restore(); }
+        finally { canvas.RestoreToCount(saved); }
     }
 
     private static SKColor ToSkColor(Color color) => new(color.R, color.G, color.B, color.A);
@@ -364,6 +451,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     private void ResetInteraction()
     {
         preferredX = null;
+        caretRow = null;
         revealCaret = true;
         ResetBlink();
     }
@@ -377,53 +465,92 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     public void PointerDown(PointF position, CrystalMouseButton button)
     {
         if (button != CrystalMouseButton.Left) return;
-        Move(IndexAt(position), false);
+        UpdateViewport();
+        capturedBar = verticalBar.Bounds.Contains(position) ? verticalBar :
+            horizontalBar.Bounds.Contains(position) ? horizontalBar : null;
+        if (capturedBar is { } bar)
+        {
+            bar.PointerDown(Local(bar, position), button);
+            ApplyBarOffset(bar);
+            return;
+        }
+        if (position.X >= ViewWidth || position.Y >= ViewHeight) return;
+        MoveToPoint(position, false);
         dragging = true;
     }
 
     public void PointerMove(PointF position)
     {
+        if (capturedBar is { } bar)
+        {
+            UpdateViewport();
+            if (bar.Visible)
+            {
+                bar.PointerMove(Local(bar, position));
+                ApplyBarOffset(bar);
+            }
+            return;
+        }
         if (!dragging) return;
-        Move(IndexAt(position), true);
+        UpdateViewport();
+        MoveToPoint(position, true);
         UpdateViewport();
     }
 
     public void PointerUp(PointF position, CrystalMouseButton button)
     {
-        if (button != CrystalMouseButton.Left || !dragging) return;
-        Move(IndexAt(position), true);
+        if (button != CrystalMouseButton.Left) return;
+        if (capturedBar is { } bar)
+        {
+            bar.PointerUp(Local(bar, position), button);
+            capturedBar = null;
+            return;
+        }
+        if (!dragging) return;
+        UpdateViewport();
+        MoveToPoint(position, true);
         dragging = false;
+    }
+
+    private static PointF Local(CrystalScrollBar bar, PointF position) =>
+        new(position.X - bar.Bounds.X, position.Y - bar.Bounds.Y);
+
+    private void ApplyBarOffset(CrystalScrollBar bar)
+    {
+        revealCaret = false;
+        if (bar == horizontalBar) scrollX = bar.Offset * MaxScrollX;
+        else scrollY = bar.Offset * MaxScrollY;
     }
 
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
         ResetBlink();
-        if (control)
+        if (control || (shift && key is (KeyCode.Insert or KeyCode.KP_Insert)))
         {
-            HandleShortcut(key);
+            HandleShortcut(key, shift, control);
             return;
         }
         EnsureLayout();
-        int lineIndex = LineAtOffset(caret);
+        int lineIndex = CurrentRow;
         var line = lines[lineIndex];
         switch (key)
         {
             case KeyCode.Left:
-                Move(!shift && SelectionLength > 0 ? SelectionStart : Previous(line), shift);
+                Move(!shift && SelectionLength > 0 ? SelectionStart : Previous(lineIndex), shift);
                 break;
             case KeyCode.Right:
-                Move(!shift && SelectionLength > 0 ? SelectionStart + SelectionLength : Next(line), shift);
+                Move(!shift && SelectionLength > 0 ? SelectionStart + SelectionLength : Next(lineIndex), shift);
                 break;
             case KeyCode.Up when MultiLine: MoveVertical(lineIndex, -1, shift); break;
             case KeyCode.Down when MultiLine: MoveVertical(lineIndex, 1, shift); break;
-            case KeyCode.Home: Move(line.Start, shift); break;
-            case KeyCode.End: Move(line.End, shift); break;
+            case KeyCode.Home: Move(line.Start, shift, lineIndex); break;
+            case KeyCode.End: Move(line.End, shift, lineIndex); break;
             case KeyCode.BackSpace:
-                if (SelectionLength == 0) anchor = Previous(line);
+                if (SelectionLength == 0) anchor = Previous(lineIndex);
                 ReplaceSelection("");
                 break;
             case KeyCode.Delete:
-                if (SelectionLength == 0) anchor = Next(line);
+                if (SelectionLength == 0) anchor = Next(lineIndex);
                 ReplaceSelection("");
                 break;
             case KeyCode.Enter or KeyCode.KP_Enter when MultiLine:
@@ -432,7 +559,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
         }
     }
 
-    private void HandleShortcut(KeyCode key)
+    private void HandleShortcut(KeyCode key, bool shift, bool control)
     {
         switch (key)
         {
@@ -440,7 +567,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
                 anchor = 0;
                 Move(text.Length, true);
                 break;
-            case KeyCode.C when SelectionLength > 0:
+            case KeyCode.C or KeyCode.Insert or KeyCode.KP_Insert when control && SelectionLength > 0:
                 WriteClipboardText?.Invoke(SelectedText);
                 break;
             case KeyCode.X when SelectionLength > 0 && WriteClipboardText is { } write:
@@ -448,6 +575,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
                 ReplaceSelection("");
                 break;
             case KeyCode.V:
+            case KeyCode.Insert or KeyCode.KP_Insert when shift && !control:
                 RequestClipboardText?.Invoke();
                 break;
             case KeyCode.Enter or KeyCode.KP_Enter when MultiLine:
@@ -500,19 +628,34 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
         return start;
     }
 
-    private int Previous(EditorLine line) => caret == line.Start
-        ? Math.Max(0, caret - 1)
-        : line.Start + line.Glyphs.GetSourceOffset(line.Glyphs.GetInsertionIndex(caret - line.Start) - 1);
+    private int Previous(int row)
+    {
+        if (caret == lines[row].Start)
+        {
+            if (row == 0 || lines[row - 1].EndsWithNewline) return Math.Max(0, caret - 1);
+            row--;
+        }
+        var line = lines[row];
+        return line.Start + line.Glyphs.GetSourceOffset(line.Glyphs.GetInsertionIndex(caret - line.Start) - 1);
+    }
 
-    private int Next(EditorLine line) => caret == line.End
-        ? Math.Min(text.Length, caret + 1)
-        : line.Start + line.Glyphs.GetSourceOffset(line.Glyphs.GetInsertionIndex(caret - line.Start) + 1);
+    private int Next(int row)
+    {
+        if (caret == lines[row].End)
+        {
+            if (row == lines.Length - 1 || lines[row].EndsWithNewline) return Math.Min(text.Length, caret + 1);
+            row++;
+        }
+        var line = lines[row];
+        return line.Start + line.Glyphs.GetSourceOffset(line.Glyphs.GetInsertionIndex(caret - line.Start) + 1);
+    }
 
-    private void Move(int index, bool select)
+    private void Move(int index, bool select, int? row = null)
     {
         caret = index;
         if (!select) anchor = caret;
         ResetInteraction();
+        caretRow = row;
     }
 
     private void MoveVertical(int lineIndex, int delta, bool select)
@@ -524,20 +667,22 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
             return;
         }
 
-        float x = preferredX ?? GetX(lines[lineIndex], caret);
+        var source = lines[lineIndex];
+        float x = preferredX ?? (RowOrigin(source) + GetX(source, caret));
         var target = lines[targetIndex];
-        Move(target.Start + target.Glyphs.GetSourceOffset(target.Glyphs.HitTest(x)), select);
+        Move(target.Start + target.Glyphs.GetSourceOffset(target.Glyphs.HitTest(x - RowOrigin(target))), select, targetIndex);
         preferredX = x;
     }
 
     private static float GetX(EditorLine line, int offset) =>
         line.Glyphs.GetCaretX(line.Glyphs.GetInsertionIndex(offset - line.Start));
 
-    private int IndexAt(PointF position)
+    private void MoveToPoint(PointF position, bool select)
     {
-        UpdateViewport();
-        var line = lines[LineAtY(position.Y + scrollY - TopInset)];
-        return line.Start + line.Glyphs.GetSourceOffset(line.Glyphs.HitTest(position.X + scrollX + left));
+        int row = LineAtY(position.Y + scrollY - TopInset);
+        var line = lines[row];
+        int index = line.Glyphs.HitTest(position.X + scrollX - RowOrigin(line));
+        Move(line.Start + line.Glyphs.GetSourceOffset(index), select, row);
     }
 
     private int LineAtOffset(int offset)
@@ -547,7 +692,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
         while (low < high)
         {
             int middle = low + (high - low) / 2;
-            if (offset <= lines[middle].End) high = middle;
+            if (offset < lines[middle + 1].Start) high = middle;
             else low = middle + 1;
         }
         return low;

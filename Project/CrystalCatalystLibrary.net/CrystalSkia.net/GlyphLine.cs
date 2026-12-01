@@ -12,20 +12,37 @@ public sealed class GlyphLine
     private readonly int[] offsets;
     private readonly float[] positions;
 
+    private readonly GlyphInstance[] glyphs;
+
     public GlyphLine(string text, GlyphContext context)
+        : this(Realize(text, context), context)
     {
+    }
+
+    private static GlyphInstance[] Realize(string text, GlyphContext context)
+    {
+        var offsets = StringInfo.ParseCombiningCharacters(text).Append(text.Length).ToArray();
+        var glyphs = new GlyphInstance[offsets.Length - 1];
+        for (int i = 0; i < glyphs.Length; i++)
+            glyphs[i] = context.Get(text[offsets[i]..offsets[i + 1]]);
+        return glyphs;
+    }
+
+    private GlyphLine(GlyphInstance[] glyphs, GlyphContext context)
+    {
+        this.glyphs = glyphs;
         this.context = context;
         revision = context.Revision;
         nativeSize = context.RasterScale == 1;
-        offsets = StringInfo.ParseCombiningCharacters(text).Append(text.Length).ToArray();
-        var glyphs = new GlyphInstance[offsets.Length - 1];
+        offsets = new int[glyphs.Length + 1];
         positions = new float[offsets.Length];
         var metrics = context.GetFontMetrics();
         Ascent = Math.Max(0, -metrics.Ascent);
         Descent = Math.Max(0, metrics.Descent);
         for (int i = 0; i < glyphs.Length; i++)
         {
-            var glyph = glyphs[i] = context.Get(text[offsets[i]..offsets[i + 1]]);
+            var glyph = glyphs[i];
+            offsets[i + 1] = offsets[i] + glyph.Glyph.Length;
             var geometry = glyph.Metrics;
             positions[i + 1] = positions[i] + geometry.AdvanceX;
             if (glyph.Image != null)
@@ -38,6 +55,44 @@ public sealed class GlyphLine
         }
         Right = Math.Max(Right, Width);
         Glyphs = Array.AsReadOnly(glyphs);
+    }
+
+    internal IEnumerable<GlyphLine> Wrap(float width)
+    {
+        if (Right - Left <= width || glyphs.Length <= 1)
+        {
+            yield return this;
+            yield break;
+        }
+
+        for (int start = 0; start < glyphs.Length;)
+        {
+            float advance = 0, left = 0, right = 0;
+            int end = start;
+            int wordBreak = start;
+            while (end < glyphs.Length)
+            {
+                var glyph = glyphs[end];
+                var metrics = glyph.Metrics;
+                float next = advance + metrics.AdvanceX;
+                if (glyph.Image != null)
+                {
+                    left = Math.Min(left, advance + metrics.BearingX);
+                    right = Math.Max(right, advance + metrics.BearingX + metrics.Width);
+                }
+                if (end > start && Math.Max(next, right) - left > width)
+                {
+                    if (wordBreak > start) end = wordBreak;
+                    break;
+                }
+                advance = next;
+                end++;
+                if (string.IsNullOrWhiteSpace(glyph.Glyph)) wordBreak = end;
+            }
+
+            yield return new GlyphLine(glyphs.AsSpan(start, end - start).ToArray(), context);
+            start = end;
+        }
     }
 
     /// <summary>Borrowed realizations, valid until the context is invalidated or disposed.</summary>

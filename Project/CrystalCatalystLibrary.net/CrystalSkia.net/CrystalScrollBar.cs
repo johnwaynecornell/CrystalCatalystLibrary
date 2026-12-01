@@ -137,7 +137,7 @@ public sealed class CrystalScrollBar : ICrystalSkia
                     thumbPosition,
                     Bounds.Width,
                     thumbPosition + thumbLength);
-                var thumbRRect = new SKRoundRect(thumbRect, ThumbCornerRadius, ThumbCornerRadius);
+                using var thumbRRect = new SKRoundRect(thumbRect, ThumbCornerRadius, ThumbCornerRadius);
                 canvas.DrawRoundRect(thumbRRect, thumbPaint);
             }
             else
@@ -152,7 +152,7 @@ public sealed class CrystalScrollBar : ICrystalSkia
                     0,
                     thumbPosition + thumbLength,
                     Bounds.Height);
-                var thumbRRect = new SKRoundRect(thumbRect, ThumbCornerRadius, ThumbCornerRadius);
+                using var thumbRRect = new SKRoundRect(thumbRect, ThumbCornerRadius, ThumbCornerRadius);
                 canvas.DrawRoundRect(thumbRRect, thumbPaint);
             }
         }

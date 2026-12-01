@@ -263,9 +263,8 @@ Press **R** to show or hide the translucent Session panel. When it fits, the lay
 places it beside or below the board and reserves its space; if the window is too small,
 the panel is deferred rather than drawn over the board. It returns automatically when
 space permits. See [Board and Session layout](SlideScrambleLayout.md). Click the filename
-field to edit it. Enter accepts and Escape restores the previous name. Ctrl+C, Ctrl+X,
-and Ctrl+V use the system clipboard while the field has focus. Paste accepts a single
-line. Game shortcuts are suppressed while editing. Click **Rec** to capture the current arrangement, play,
+field to edit it. Enter accepts and Escape restores the previous name. Ctrl+C or Ctrl+Insert copies, Ctrl+X cuts, and Ctrl+V or Shift+Insert pastes while
+the field has focus. Paste accepts a single line. Game shortcuts are suppressed while editing. Click **Rec** to capture the current arrangement, play,
 then click **Stop Rec**. The recording is available for inspection at its final position.
 **Save** writes it to a file. **Load** opens the session selector. Its **Load** starts a
 playable board and **Moves** opens the recording for inspection. **|<**, **<**, and **>**

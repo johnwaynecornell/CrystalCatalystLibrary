@@ -18,7 +18,7 @@ internal sealed class EditorWindow
     private readonly SKPaint footerPaint = new() { Color = new SKColor(173, 188, 207), IsAntialias = true };
     private SKBitmap? frame;
     private SKCanvas? canvas;
-    private string footer = "Ctrl+Enter commits  •  Esc restores the last commit";
+    private string footer = "F2 wraps  •  Ctrl+Enter commits  •  Esc restores";
     private string committedText;
     private bool pasting;
     private int focusVersion;
@@ -167,6 +167,11 @@ internal sealed class EditorWindow
                 editor.Text = committedText;
                 ShowStatus("Restored the last commit.");
             }
+            else if (key == KeyCode.F2 && !control)
+            {
+                editor.WordWrap = !editor.WordWrap;
+                ShowStatus(editor.WordWrap ? "Word wrap on (F2)" : "Word wrap off (F2)");
+            }
             else if (!control && keyCode is >= 32 and <= 126)
                 interaction.TextInput(((char)keyCode).ToString());
             else
@@ -175,7 +180,8 @@ internal sealed class EditorWindow
                 interaction.KeyDown((KeyCode)keyCode, shift, control);
             }
         }
-        catch (InvalidOperationException ex) when (control && keyCode is 'c' or 'x' or 'v')
+        catch (InvalidOperationException ex) when ((control && keyCode is 'c' or 'x' or 'v') ||
+            ((control || shift) && keyCode is (int)KeyCode.Insert or (int)KeyCode.KP_Insert))
         {
             ShowStatus($"Clipboard unavailable: {ex.Message}");
         }
