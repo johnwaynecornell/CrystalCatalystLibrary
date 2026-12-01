@@ -54,6 +54,37 @@ public class TextEditorMultiLineTests
     }
 
     [Fact]
+    public void ShiftDownFromFirstInsertionSelectsThroughTheEndOfTheLastLine()
+    {
+        using var editor = NewEditor();
+        editor.Text = "first\n\nthird\nlast";
+        Press(editor, KeyCode.Home);
+        Press(editor, KeyCode.Up);
+        Press(editor, KeyCode.Up);
+        Press(editor, KeyCode.Up);
+        Assert.Equal(0, editor.Caret);
+
+        foreach (int expected in new[] { 6, 7, 13, editor.Text.Length })
+        {
+            Press(editor, KeyCode.Down, shift: true);
+            Assert.Equal(expected, editor.Caret);
+            Assert.Equal(editor.Text[..expected], editor.SelectedText);
+        }
+    }
+
+    [Fact]
+    public void ShiftUpFromTheFirstLineExtendsSelectionToTheStart()
+    {
+        using var editor = NewEditor();
+        editor.Text = "first\nfirst";
+        Press(editor, KeyCode.Up, shift: true);
+        Assert.Equal(5, editor.Caret);
+        Press(editor, KeyCode.Up, shift: true);
+        Assert.Equal(0, editor.Caret);
+        Assert.Equal(editor.Text, editor.SelectedText);
+    }
+
+    [Fact]
     public void MouseAndClipboardPreserveGraphemesAndLineBreaks()
     {
         using var editor = NewEditor();
@@ -118,8 +149,11 @@ public class TextEditorMultiLineTests
         int secondBottom = (int)(secondTop + second.Ascent + second.Descent) - 2;
         Assert.Equal(SKColors.Black, bitmap.GetPixel((int)(start.X / 2), firstBottom));
         Assert.Equal(SKColors.Blue, bitmap.GetPixel((int)(start.X + 2), firstBottom));
+        int pastFirstHighlight = (int)(origin + first.Width + (first.Ascent + first.Descent) / 4) + 2;
+        Assert.Equal(SKColors.Black, bitmap.GetPixel(pastFirstHighlight, firstBottom));
         Assert.Equal(SKColors.Blue, bitmap.GetPixel((int)(end.X - 2), secondBottom));
         Assert.Equal(SKColors.Black, bitmap.GetPixel((int)(end.X + 2), secondBottom));
+        Assert.Equal(SKColors.Black, bitmap.GetPixel((int)(end.X / 2), secondBottom + 5));
     }
 
     [Fact]

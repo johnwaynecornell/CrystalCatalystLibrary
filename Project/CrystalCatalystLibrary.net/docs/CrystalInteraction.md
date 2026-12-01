@@ -24,8 +24,9 @@ hit testing, selection and caret movement share the realized line geometry. See
 Single-line mode is the default. The host handles Enter and Escape as before.
 In `MultiLine` mode, Enter inserts LF and Ctrl+Enter raises `CommitRequested`. The
 host handles commits and cancellation. Left and Right cross line boundaries, Up
-and Down preserve the preferred horizontal coordinate, and Home and End go to the
-current line's ends. Shift extends the selection. Backspace and Delete can join lines.
+and Down preserve the preferred horizontal coordinate between lines. Up on the first
+line goes to the start of the text, and Down on the last line goes to the end. Home and
+End go to the current line's ends. Shift extends the selection. Backspace and Delete can join lines.
 `Text`, `TextInput`, and `Paste` normalize platform line endings to LF in multiline
 mode. Disabling multiline throws if text contains line breaks. Both modes reject
 other control characters, including tabs.

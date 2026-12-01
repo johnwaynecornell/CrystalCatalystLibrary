@@ -341,7 +341,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
                     float end = origin + GetX(line, Math.Min(line.End, selectionEnd));
                     if (selectionEnd > line.End) end += Math.Max(1, line.Height / 4);
                     paint.Color = ToSkColor(AccentColor);
-                    canvas.DrawRect(start, MultiLine ? top : 0, end, MultiLine ? bottom : ViewHeight, paint);
+                    canvas.DrawRect(new SKRect(start, MultiLine ? top : 0, end, MultiLine ? bottom : ViewHeight), paint);
                 }
                 line.Glyphs.Draw(canvas, origin, top + line.Glyphs.Ascent);
                 if (CaretVisible && i == caretLine)
@@ -517,8 +517,15 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
 
     private void MoveVertical(int lineIndex, int delta, bool select)
     {
+        int targetIndex = lineIndex + delta;
+        if (targetIndex < 0 || targetIndex >= lines.Length)
+        {
+            Move(delta < 0 ? 0 : text.Length, select);
+            return;
+        }
+
         float x = preferredX ?? GetX(lines[lineIndex], caret);
-        var target = lines[Math.Clamp(lineIndex + delta, 0, lines.Length - 1)];
+        var target = lines[targetIndex];
         Move(target.Start + target.Glyphs.GetSourceOffset(target.Glyphs.HitTest(x)), select);
         preferredX = x;
     }
