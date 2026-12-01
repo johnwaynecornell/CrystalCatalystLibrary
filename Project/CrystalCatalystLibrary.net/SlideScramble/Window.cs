@@ -395,6 +395,8 @@ public partial class Window
             _gl = null;
 
             Audio.Dispose();
+            selectionControl?.Dispose();
+            filenameEditor.Dispose();
             editorFont.Dispose();
             foreach (var typeface in editorFontResolver.TypefaceCache.Values) typeface.Dispose();
             footerFont.Dispose();
