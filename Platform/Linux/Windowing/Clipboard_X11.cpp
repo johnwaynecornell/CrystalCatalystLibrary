@@ -178,16 +178,12 @@ namespace NewAge {
         data->selection_type = DataInterchange::E_CLIPBOARD;
 
         auto* xwin = static_cast<CrystalWindow_X11*>(handle->crystal_window);
-        xwin->current_clipboard_receive_data = data;
-
         if (UseWaylandClipboard("paste/show-avail")) {
             Clipboard_Wayland::Paste(handle, data);
             return data;
         }
 
-        Display* dpy = xwin->display;
-        Window   win = xwin->window;
-
+        xwin->current_clipboard_receive_data = data;
         xwin->clipboard_pending = true;
 
         // Kick off: ask for TARGETS (list formats)
@@ -217,6 +213,7 @@ namespace NewAge {
                 break;
             }
         }
+        xwin->current_clipboard_receive_data = nullptr;
         return data;
     }
 
@@ -486,6 +483,7 @@ namespace NewAge {
                 break;
             }
         }
+        xwin->current_clipboard_receive_data = nullptr;
     }
 
 }

@@ -493,6 +493,9 @@ namespace NewAge {
             current_data = this->current_drag_receive_data;
         }
 
+        // A clipboard owner can reply after the synchronous request has timed out.
+        if (is_clipboard && !current_data) return true;
+
         if (!have_selection || !current_data) {
             // Unknown selection: don’t run DnD tail; just stop here.
             handleDataInterchangeError(myHandle, current_data, ((std::string) mod_header() + "Unknown selection").c_str());

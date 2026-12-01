@@ -263,8 +263,9 @@ Press **R** to show or hide the translucent Session panel. When it fits, the lay
 places it beside or below the board and reserves its space; if the window is too small,
 the panel is deferred rather than drawn over the board. It returns automatically when
 space permits. See [Board and Session layout](SlideScrambleLayout.md). Click the filename
-field to edit it; Enter accepts and Escape restores the previous name. While it has focus,
-game shortcuts are suppressed. Click **Rec** to capture the current arrangement, play,
+field to edit it. Enter accepts and Escape restores the previous name. Ctrl+C, Ctrl+X,
+and Ctrl+V use the system clipboard while the field has focus. Paste accepts a single
+line. Game shortcuts are suppressed while editing. Click **Rec** to capture the current arrangement, play,
 then click **Stop Rec**. The recording is available for inspection at its final position.
 **Save** writes it to a file. **Load** opens the session selector. Its **Load** starts a
 playable board and **Moves** opens the recording for inspection. **|<**, **<**, and **>**
@@ -335,11 +336,10 @@ arrangement, rule snapshot, operations, and their move expansions;
 input and editing models. The reusable `CrystalCommandMenu` implements
 `ICrystalSkia` and uses `CrystalPopupHost` for modal input and focus.
 
-The window binding currently exposes named keys, not committed Unicode text or IME
-events. The reusable editor accepts Unicode text from hosts with such an input source,
-but this window's filename entry is limited to printable ASCII key events and does not
-support IME, clipboard, or complex text shaping. Long filenames are clipped. Font files
-are tried in platform-specific order, with the Skia default as fallback.
+The window binding exposes named key events. The filename entry accepts printable
+ASCII through key events and Unicode through the clipboard. It scrolls horizontally
+to keep the caret visible. SlideScramble tries font files in platform-specific order
+for glyphs missing from the configured editor font.
 
 ## Scrambling
 
