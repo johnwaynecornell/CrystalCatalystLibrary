@@ -1,4 +1,4 @@
-### Localized interaction and single-line editing
+### Localized interaction and text editing
 
 `ICrystal` describes a rectangular interaction target. `Bounds` is in window coordinates;
 pointer positions delivered to the target are relative to its top-left corner.
@@ -9,36 +9,48 @@ methods are intended to be called by the host's window callbacks. The host track
 modifier keys and supplies the `shift` and `control` flags. An outside primary press
 clears focus. `SetFocus(null)` can also clear focus when the window loses focus.
 
-`CrystalTextEditor` lives in the `CrystalSkia.net` assembly and implements `ICrystalSkia`,
-which extends `ICrystal`. Construct it with bounds and an `SKFont`. `Text`, `Caret`, `SelectionStart`,
-`SelectionLength`, `SelectedText`, `IsFocused`, and `Changed` expose editing state.
-Indices are UTF-16 offsets at .NET text-element boundaries. The editor supports
-pointer selection, arrows, Home/End, Shift selection, Backspace/Delete and Ctrl+A.
-`TextInput` replaces the selection with committed text; control characters and line
-separators are rejected with `ArgumentException`. `Changed` fires only when text changes;
-hosts should invalidate their display after pointer, focus, and key events as well.
+`CrystalTextEditor` lives in `CrystalSkia.net` and implements `ICrystalSkia`. Construct it
+with bounds and an optional `AnsiSkiaRenderer` to use the renderer's current font family,
+size and fallback policy. The `SKFont` constructor and `Font` property set an explicit font.
+`TypefaceForGlyph` can supply a typeface for glyphs missing from that font before the
+renderer fallback runs. Call `UseRendererFont()` to clear the explicit font. The host
+owns supplied renderers, fonts and fallback resources.
 
-`ICrystal.OnIdle` accepts monotonic seconds; `CrystalInteraction.OnIdle` forwards it to
-registered targets. The core library has no renderer dependency; `ICrystalSkia.OnDraw`
-takes an `SKCanvas` in the same coordinate
-space as `Bounds`. The editor saves, translates and clips the canvas before drawing its
-background, selection, text and caret using `BackgroundColor`, `AccentColor` and `TextColor`.
-The host supplies the editor's `Font` and may provide `TypefaceForGlyph` to resolve missing
-glyphs; the host retains ownership of both. Drawing, hit testing, selection and caret use
-the same per-codepoint font advances. SlideScramble uses MessageWindow's ordered file and
-installed-family fallback. The editor vertically centers using the primary font metrics.
-The Skia project depends on the core library, not the reverse. Measurements are assumed
-to increase from left to right, so bidirectional layout, complex shaping, scrolling,
-clipboard shortcuts, undo, and IME composition are not implemented. The current
-`CrystalWindow` binding exposes named key callbacks but no committed Unicode text
-callback; applications need a separate platform text-input source to call `TextInput`.
-Do not treat named key codes as committed characters.
+`Text`, `Caret`, `SelectionStart`, `SelectionLength`, `SelectedText`, and `IsFocused`
+expose editing state. Positions are UTF-16 offsets at grapheme boundaries. Drawing,
+hit testing, selection and caret movement share the realized line geometry. See
+[Glyph realization](GlyphRealization.md) for cache, paint and ownership details.
+
+Single-line mode is the default. The host handles Enter and Escape as before.
+In `MultiLine` mode, Enter inserts LF and Ctrl+Enter raises `CommitRequested`. The
+host handles commits and cancellation. Left and Right cross line boundaries, Up
+and Down preserve the preferred horizontal coordinate, and Home and End go to the
+current line's ends. Shift extends the selection. Backspace and Delete can join lines.
+`Text`, `TextInput`, and `Paste` normalize platform line endings to LF in multiline
+mode. Disabling multiline throws if text contains line breaks. Both modes reject
+other control characters, including tabs.
+
+Ctrl+C and Ctrl+X send selected text to `WriteClipboardText` if supplied. The host
+can convert LF to its platform conventions. Ctrl+V invokes `RequestClipboardText`
+and the host can deliver the result through `Paste` when available. An asynchronous
+host should confirm that the editor still owns focus when clipboard data arrives.
+`ScrollBy` supports host wheel or scrollbar input in logical pixels. `ContentSize`
+and `ScrollOffset` expose scroll geometry. Keyboard and pointer edits reveal the
+caret automatically. The editor does not draw its own scrollbars.
+
+`ICrystal.OnIdle` accepts monotonic seconds and `CrystalInteraction.OnIdle` forwards it
+to registered targets for caret blinking. `OnDraw` translates and clips the canvas
+to `Bounds`. `Changed` fires when logical text changes. Hosts should also invalidate
+display after pointer, focus and key events. The current `CrystalWindow` binding
+exposes named key events. Applications need a platform text-input source to deliver
+committed Unicode text through `TextInput`.
 
 ### Selection control
 
 `CrystalSelectionControl` (in `CrystalSkia.net`) composes a `CrystalTextEditor` with a
 scrollable string list and an ordered row of action buttons. It implements `ICrystalSkia`
-so it can be registered with `CrystalInteraction` like any other target.
+so it can be registered with `CrystalInteraction` like any other target. Dispose it
+after removing it from its host to release the embedded editor.
 
 Construct it with bounds, an enumerable of strings, an initial text value, an ordered
 collection of button labels, and an `SKFont`. The editor sits at the top; clicking a list

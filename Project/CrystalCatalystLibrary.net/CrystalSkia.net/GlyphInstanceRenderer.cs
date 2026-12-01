@@ -1,3 +1,4 @@
+using CrystalCatalystLibrary.net;
 using SkiaSharp;
 
 namespace CrystalSkia.net;
@@ -30,7 +31,7 @@ internal static class GlyphInstanceRenderer
         float top = MathF.Floor(bounds.Top * scale - padding);
         int width = checked((int)(MathF.Ceiling(bounds.Right * scale + padding) - left));
         int height = checked((int)(MathF.Ceiling(bounds.Bottom * scale + padding) - top));
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul))
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKImageInfo.PlatformColorType, SKAlphaType.Premul))
             ?? throw new InvalidOperationException("Could not allocate a glyph image.");
         surface.Canvas.Clear(SKColors.Transparent);
         surface.Canvas.Translate(-left, -top);

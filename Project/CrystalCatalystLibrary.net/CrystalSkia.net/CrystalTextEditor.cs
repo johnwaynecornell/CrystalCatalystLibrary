@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Globalization;
 using CrystalSkia.net;
 using SkiaSharp;
 
@@ -159,13 +160,11 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
 
     private SKTypeface? ResolveTypeface(string glyph)
     {
-        if (fontOverride != null || typefaceForGlyph != null)
-        {
-            if (Font.ContainsGlyphs(glyph)) return null;
-            var custom = typefaceForGlyph?.Invoke(glyph);
-            if (custom != null) return custom;
-        }
-        return renderer.TypefaceForGlyph(glyph);
+        if (fontOverride == null && typefaceForGlyph == null)
+            return renderer.TypefaceForGlyph(glyph);
+        if (!Font.ContainsGlyphs(glyph))
+            return typefaceForGlyph?.Invoke(glyph) ?? renderer.TypefaceForGlyph(glyph);
+        return fontOverride == null ? renderer.TypefaceForGlyph(glyph) : null;
     }
 
     public Color BackgroundColor { get; set; } = Color.Black;
@@ -398,6 +397,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
 
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
+        ResetBlink();
         if (control)
         {
             HandleShortcut(key);
@@ -459,6 +459,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     public void TextInput(string value)
     {
         value = ValidateText(value);
+        ResetBlink();
         if (value.Length != 0) ReplaceSelection(value);
     }
 
@@ -469,7 +470,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     {
         ArgumentNullException.ThrowIfNull(value);
         if (MultiLine)
-            value = value.ReplaceLineEndings("\n");
+            value = value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         if (value.Any(c => (char.IsControl(c) && !(MultiLine && c == '\n')) || c is '\u2028' or '\u2029'))
             throw new ArgumentException("Text contains an unsupported control character or line separator.", nameof(value));
         return value;
@@ -481,12 +482,22 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
         string updated = text.Remove(start, SelectionLength).Insert(start, value);
         bool changed = updated != text;
         text = updated;
-        // An edit can join neighboring graphemes. Snap forward to a valid insertion.
-        EnsureLayout();
-        int end = start + value.Length;
-        var line = lines[LineAtOffset(end)];
-        Move(line.Start + line.Glyphs.GetSourceOffset(line.Glyphs.GetInsertionIndex(end - line.Start)), false);
+        Move(BoundaryAtOrAfter(start + value.Length), false);
         if (changed) Changed?.Invoke();
+    }
+
+    private int BoundaryAtOrAfter(int offset)
+    {
+        // An edit can join neighboring graphemes. Snap forward using the logical text,
+        // so a change can complete before the next realization of the edited line.
+        if (offset == 0 || offset == text.Length || text[offset - 1] == '\n' || text[offset] == '\n')
+            return offset;
+        int start = text.LastIndexOf('\n', offset - 1) + 1;
+        int end = text.IndexOf('\n', offset);
+        if (end < 0) end = text.Length;
+        while (start < offset)
+            start += StringInfo.GetNextTextElementLength(text.AsSpan(start, end - start));
+        return start;
     }
 
     private int Previous(EditorLine line) => caret == line.Start

@@ -1,4 +1,4 @@
-namespace CrystalSkia.net;
+namespace CrystalCatalystLibrary.net;
 
 /// <summary>
 /// Geometry in logical canvas pixels. AdvanceX is pen movement. Bearings locate the image's

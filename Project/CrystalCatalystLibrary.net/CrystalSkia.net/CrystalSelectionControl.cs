@@ -710,5 +710,7 @@ public sealed class CrystalSelectionControl : ICrystalSkia, IDisposable
         float maxScroll = Math.Max(0f, totalHeight - listHeight);
         SetScrollOffsetPixels(Math.Min(maxScroll, currentScroll + listHeight));
     }
+
+    /// <summary>Releases the embedded editor. The supplied font remains owned by the caller.</summary>
     public void Dispose() => editor.Dispose();
 }

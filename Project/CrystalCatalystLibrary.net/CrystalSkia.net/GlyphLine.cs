@@ -8,6 +8,7 @@ public sealed class GlyphLine
 {
     private readonly GlyphContext context;
     private readonly int revision;
+    private readonly bool nativeSize;
     private readonly int[] offsets;
     private readonly float[] positions;
 
@@ -15,6 +16,7 @@ public sealed class GlyphLine
     {
         this.context = context;
         revision = context.Revision;
+        nativeSize = context.RasterScale == 1;
         offsets = StringInfo.ParseCombiningCharacters(text).Append(text.Length).ToArray();
         var glyphs = new GlyphInstance[offsets.Length - 1];
         positions = new float[offsets.Length];
@@ -84,7 +86,10 @@ public sealed class GlyphLine
             var metrics = glyph.Metrics;
             float left = x + positions[i] + metrics.BearingX;
             float top = baseline + metrics.BearingY;
-            canvas.DrawImage(image, new SKRect(left, top, left + metrics.Width, top + metrics.Height));
+            if (nativeSize)
+                canvas.DrawImage(image, left, top);
+            else
+                canvas.DrawImage(image, new SKRect(left, top, left + metrics.Width, top + metrics.Height));
         }
     }
 }
