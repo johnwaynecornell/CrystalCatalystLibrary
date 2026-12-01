@@ -25,11 +25,21 @@
 using namespace JWCEssentials;
 
 namespace NewAge {
-    // Session routing must not depend on transient X11 owners or managers.
-    // Missing/broken Wayland tools are an error, never a reason to read XWayland.
-    static bool UseWaylandClipboard(const char* operation) {
+    // Mark the backend chosen at format discovery so Select uses the same backend.
+    static char waylandPasteContext;
+
+    static bool UseWaylandClipboard(const char* operation, CrystalWindow_X11* interactiveWindow = nullptr) {
         const char* display = getenv("WAYLAND_DISPLAY");
         bool wayland = display && *display;
+        if (wayland && interactiveWindow) {
+            // wl-clipboard may map a temporary window and take keyboard focus.
+            // A visible XWayland window can use the compositor's X11 clipboard bridge.
+            XWindowAttributes attributes;
+            if (XGetWindowAttributes(interactiveWindow->display, interactiveWindow->window, &attributes) &&
+                attributes.map_state == IsViewable) {
+                wayland = false;
+            }
+        }
         std::string message = std::string("Clipboard backend: ") +
             (wayland ? "Wayland (wl-copy/wl-paste)" : "X11") + " operation=" + operation;
         Application_DiagnosticMessage(message.c_str());
@@ -178,16 +188,13 @@ namespace NewAge {
         data->selection_type = DataInterchange::E_CLIPBOARD;
 
         auto* xwin = static_cast<CrystalWindow_X11*>(handle->crystal_window);
-        xwin->current_clipboard_receive_data = data;
-
-        if (UseWaylandClipboard("paste/show-avail")) {
+        if (UseWaylandClipboard("paste/show-avail", xwin)) {
+            data->context = &waylandPasteContext;
             Clipboard_Wayland::Paste(handle, data);
             return data;
         }
 
-        Display* dpy = xwin->display;
-        Window   win = xwin->window;
-
+        xwin->current_clipboard_receive_data = data;
         xwin->clipboard_pending = true;
 
         // Kick off: ask for TARGETS (list formats)
@@ -217,6 +224,7 @@ namespace NewAge {
                 break;
             }
         }
+        xwin->current_clipboard_receive_data = nullptr;
         return data;
     }
 
@@ -227,7 +235,7 @@ namespace NewAge {
         data->selection_type = DataInterchange::E_CLIPBOARD;
 
         data->provide_chosen = DataInterchange::provide_for_clipboard;
-        if (UseWaylandClipboard("copy")) {
+        if (UseWaylandClipboard("copy", xwin)) {
             Clipboard_Wayland::CopyPersist(handle, data);
             return;
         }
@@ -421,7 +429,7 @@ namespace NewAge {
 
 
     void DataInterchange_Select(DataInterchange* data, utf8_string_struct format) {
-        if (UseWaylandClipboard("select")) {
+        if (data->context == &waylandPasteContext) {
             Clipboard_Wayland::Select(data, format);
             return;
         }
@@ -486,6 +494,7 @@ namespace NewAge {
                 break;
             }
         }
+        xwin->current_clipboard_receive_data = nullptr;
     }
 
 }

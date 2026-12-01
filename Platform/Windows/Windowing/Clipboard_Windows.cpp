@@ -26,6 +26,8 @@ P_INSTANCE(DataInterchange)  CrystalWindow_ClipboardPaste(P_INSTANCE(WindowHandl
     }
 
     data->context = pDataObject;
+    data->os_specific = pDataObject;
+    data->os_specific_free = [](void* object) { static_cast<IDataObject*>(object)->Release(); };
     hr = DataInterchange_ReadFormats(data, pDataObject);
 
     if (FAILED(hr)) {

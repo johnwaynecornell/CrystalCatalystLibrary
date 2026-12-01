@@ -371,11 +371,11 @@ public partial class Window
             }
         }
         
-        wnd.OnClipboardProvideChosen = ProvideClipboardText;
-        wnd.OnDataInterchangeError = (_, data, error) =>
-        {
-            if (data == clipboardData) clipboardError = error;
-        };
+        clipboard = new CrystalTextClipboard(wnd);
+        clipboard.ProvideFailed += error =>
+            ShowNotification($"Could not provide clipboard text: {error}", NotificationKind.Error);
+        filenameEditor.WriteClipboardText = clipboard.WriteText;
+        filenameEditor.RequestClipboardText = PasteFilename;
         wnd.OnDraw = OnDraw;
         wnd.OnIdle = OnIdle;
         wnd.OnResize = OnResize;
@@ -395,6 +395,8 @@ public partial class Window
             _gl = null;
 
             Audio.Dispose();
+            selectionControl?.Dispose();
+            filenameEditor.Dispose();
             editorFont.Dispose();
             foreach (var typeface in editorFontResolver.TypefaceCache.Values) typeface.Dispose();
             footerFont.Dispose();
@@ -404,7 +406,7 @@ public partial class Window
             {
                 pixelBacking.Dispose();
             }
-            clipboardData?.Dispose();
+            clipboard.Dispose();
             w.ApplicationRelease();
         };
         
@@ -445,6 +447,7 @@ public partial class Window
         wnd.OnFocusOut = handle =>
         {
             modifiers.Clear();
+            cancelFilenamePaste = true;
             controlPressed = false;
             lensInteraction.CancelGesture();
             CancelOperationAnimation();
@@ -519,7 +522,14 @@ public partial class Window
                 else if (!control && !modifiers.Other && keycode >= 32 && keycode <= 126)
                     interaction.TextInput(((char)keycode).ToString());
                 else
-                    interaction.KeyDown((KeyCode)commandKey, shift, control);
+                {
+                    try { interaction.KeyDown((KeyCode)commandKey, shift, control); }
+                    catch (InvalidOperationException ex) when ((control && commandKey is 'c' or 'x' or 'v') ||
+                        ((control || shift) && commandKey is (int)KeyCode.Insert or (int)KeyCode.KP_Insert))
+                    {
+                        ShowNotification($"Clipboard unavailable: {ex.Message}", NotificationKind.Error);
+                    }
+                }
                 return;
             }
             if ((keycode == (int)KeyCode.Enter || keycode == (int)KeyCode.KP_Enter) &&

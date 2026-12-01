@@ -16,7 +16,19 @@ public class AnsiSkiaRenderer
     /// <summary>Font size in pixels.</summary>
     public float FontSize { get; set; } = 20;
     /// <summary>Font family name.</summary>
-    public string FontFamily { get; set; } = "DejaVu Sans Mono";
+    public string FontFamily
+    {
+        get => fontFamily;
+        set
+        {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            if (fontFamily == value) return;
+            fontFamily = value;
+            FamilyCache.Clear();
+        }
+    }
+
+    private string fontFamily = "DejaVu Sans Mono";
     /// <summary>Default foreground color.</summary>
     public SKColor DefaultFg { get; set; } = SKColors.White;
     /// <summary>Default background color.</summary>

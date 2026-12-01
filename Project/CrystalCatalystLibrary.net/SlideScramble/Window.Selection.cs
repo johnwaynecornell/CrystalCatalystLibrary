@@ -179,6 +179,7 @@ public partial class Window
         challengeGenerator = null;
         confirmationDialog = null;
         selectionKind = SelectionKind.None;
+        selectionControl?.Dispose();
         selectionControl = null;
         challengeCatalog = null;
         ClearPreview();

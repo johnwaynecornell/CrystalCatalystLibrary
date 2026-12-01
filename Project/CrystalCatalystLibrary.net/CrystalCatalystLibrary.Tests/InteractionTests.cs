@@ -16,7 +16,7 @@ public class InteractionTests
     {
         const string missing = "\U0010FFFF";
         Assert.False(TestFont.ContainsGlyphs(missing));
-        var editor = Editor();
+        using var editor = Editor();
         var requested = new List<string>();
         editor.TypefaceForGlyph = glyph => { requested.Add(glyph); return TestFont.Typeface; };
         editor.Text = "a" + missing + "b";
@@ -29,14 +29,14 @@ public class InteractionTests
         float x = TestFont.MeasureText("a") + TestFont.MeasureText(missing) + 1;
         editor.PointerDown(new PointF(x, 0), CrystalMouseButton.Left);
         Assert.Equal(3, editor.Caret);
-        Assert.Contains(missing, requested);
+        Assert.Empty(requested);
     }
 
 
     [Fact]
     public void DrawUsesLocalClippedCoordinatesAndConfiguredColors()
     {
-        var editor = Editor();
+        using var editor = Editor();
         editor.Text = "abc";
         editor.TextColor = Color.White;
         editor.BackgroundColor = Color.Black;
@@ -63,7 +63,7 @@ public class InteractionTests
     [Fact]
     public void CaretBlinksWhileFocusedAndRestartsOnInteraction()
     {
-        var editor = Editor();
+        using var editor = Editor();
         Assert.False(editor.CaretVisible);
         editor.SetFocus(true);
         Assert.True(editor.CaretVisible);
@@ -94,7 +94,7 @@ public class InteractionTests
     [Fact]
     public void PointerCoordinatesAreLocalAndDragIsCapturedOutsideBounds()
     {
-        var editor = Editor();
+        using var editor = Editor();
         editor.Text = "abcd";
         var router = new CrystalInteraction();
         router.Add(editor);
@@ -127,7 +127,7 @@ public class InteractionTests
     [Fact]
     public void EditingUsesTextElementsAndSelection()
     {
-        var editor = Editor();
+        using var editor = Editor();
         editor.Text = "A👩‍💻e\u0301B";
         editor.KeyDown(KeyCode.Left, false, false);
         editor.KeyDown(KeyCode.BackSpace, false, false);
@@ -144,7 +144,7 @@ public class InteractionTests
     [Fact]
     public void InvalidInputDoesNotChangeTextOrSelection()
     {
-        var editor = Editor();
+        using var editor = Editor();
         editor.Text = "abc";
         editor.KeyDown(KeyCode.A, false, true);
         Assert.Throws<ArgumentException>(() => editor.TextInput("x\ny"));
@@ -156,7 +156,7 @@ public class InteractionTests
     [Fact]
     public void CombiningInsertionKeepsCaretAtTextElementBoundary()
     {
-        var editor = Editor();
+        using var editor = Editor();
         editor.Text = "ab";
         editor.KeyDown(KeyCode.Home, false, false);
         editor.KeyDown(KeyCode.Right, false, false);

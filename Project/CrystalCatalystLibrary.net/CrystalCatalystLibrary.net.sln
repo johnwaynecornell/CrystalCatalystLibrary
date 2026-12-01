@@ -36,6 +36,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AudioStreamingDemo", "Audio
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalCatalystLibrary.Tests", "CrystalCatalystLibrary.Tests\CrystalCatalystLibrary.Tests.csproj", "{17F8ECC6-D052-4198-8C8C-7F870FE400FE}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalTextEditorDemo", "CrystalTextEditorDemo\CrystalTextEditorDemo.csproj", "{055816B5-63B0-48A6-ABC3-6C17A55C435A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -214,6 +216,18 @@ Global
 		{17F8ECC6-D052-4198-8C8C-7F870FE400FE}.Release|x64.Build.0 = Release|Any CPU
 		{17F8ECC6-D052-4198-8C8C-7F870FE400FE}.Release|x86.ActiveCfg = Release|Any CPU
 		{17F8ECC6-D052-4198-8C8C-7F870FE400FE}.Release|x86.Build.0 = Release|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Debug|x64.Build.0 = Debug|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Debug|x86.Build.0 = Debug|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Release|x64.ActiveCfg = Release|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Release|x64.Build.0 = Release|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Release|x86.ActiveCfg = Release|Any CPU
+		{055816B5-63B0-48A6-ABC3-6C17A55C435A}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

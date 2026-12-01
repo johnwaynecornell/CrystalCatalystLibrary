@@ -1,15 +1,12 @@
-using System.Runtime.InteropServices;
-using System.Text;
 using CrystalCatalystLibrary.net;
 
 namespace SlideScramble;
 
 public partial class Window
 {
-    private const string ClipboardTextFormat = "text/plain";
-    private DataInterchange? clipboardData;
-    private byte[]? clipboardBytes;
-    private string? clipboardError;
+    private readonly CrystalTextClipboard clipboard;
+    private bool readingFilenameClipboard;
+    private bool cancelFilenamePaste;
 
     private void CopyBoard() =>
         CopyToClipboard("Board", ClipboardJson.Board(MyGrid.Tiles));
@@ -26,57 +23,39 @@ public partial class Window
 
     private string? WriteClipboardText(string text)
     {
-        if (clipboardData == null)
-        {
-            clipboardData = DataInterchange.Create();
-            clipboardData.FormatAdd(ClipboardTextFormat);
-        }
-
-        var previousBytes = clipboardBytes;
-        clipboardBytes = Encoding.UTF8.GetBytes(text);
-        clipboardError = null;
-        try
-        {
-            // Windows can materialize the text immediately. X11 serves it from this
-            // window on demand, even when no clipboard manager is running.
-            if (OperatingSystem.IsWindows())
-                wnd.ClipboardCopyPersist(clipboardData);
-            else
-                wnd.ClipboardCopy(clipboardData);
-            return clipboardError;
-        }
-        catch
-        {
-            clipboardBytes = previousBytes;
-            throw;
-        }
-        finally
-        {
-            if (clipboardError != null) clipboardBytes = previousBytes;
-        }
+        clipboard.WriteText(text);
+        return null;
     }
 
-    private void ProvideClipboardText(CrystalWindow window, DataInterchange data, string format)
+    private void PasteFilename()
     {
-        if (data != clipboardData || format != ClipboardTextFormat || clipboardBytes is not { } bytes) return;
-
+        if (readingFilenameClipboard) return;
+        readingFilenameClipboard = true;
+        cancelFilenamePaste = false;
+        string originalText = filenameEditor.Text;
+        int originalCaret = filenameEditor.Caret;
+        int originalStart = filenameEditor.SelectionStart;
+        int originalLength = filenameEditor.SelectionLength;
         try
         {
-            var buffer = Marshal.AllocHGlobal(bytes.Length);
-            try
+            string? text = clipboard.ReadText();
+            if (cancelFilenamePaste || !filenameEditor.IsFocused || filenameEditor.Text != originalText ||
+                filenameEditor.Caret != originalCaret || filenameEditor.SelectionStart != originalStart ||
+                filenameEditor.SelectionLength != originalLength)
+                return;
+
+            if (string.IsNullOrEmpty(text))
             {
-                Marshal.Copy(bytes, 0, buffer, bytes.Length);
-                data.SelectionSet(format, buffer, (IntPtr)bytes.Length);
+                ShowNotification("Clipboard has no text to paste.", NotificationKind.Warning);
+                return;
             }
-            finally
-            {
-                Marshal.FreeHGlobal(buffer);
-            }
+
+            filenameEditor.Paste(text);
         }
-        catch (Exception ex)
+        catch (ArgumentException)
         {
-            clipboardError = ex.Message;
-            ShowNotification($"Could not provide clipboard text: {ex.Message}", NotificationKind.Error);
+            ShowNotification("Paste a single-line session filename.", NotificationKind.Warning);
         }
+        finally { readingFilenameClipboard = false; }
     }
 }

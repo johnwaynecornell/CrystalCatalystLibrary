@@ -30,7 +30,7 @@ public sealed class SelectionButtonEventArgs
 /// Reusable string-selection control with an embedded text editor, scrollable list, and action buttons.
 /// Implements <see cref="ICrystalSkia"/> so it can be drawn and interacted with via <see cref="CrystalInteraction"/>.
 /// </summary>
-public sealed class CrystalSelectionControl : ICrystalSkia
+public sealed class CrystalSelectionControl : ICrystalSkia, IDisposable
 {
     private readonly List<string> items;
     private readonly List<string> buttonLabels;
@@ -710,4 +710,7 @@ public sealed class CrystalSelectionControl : ICrystalSkia
         float maxScroll = Math.Max(0f, totalHeight - listHeight);
         SetScrollOffsetPixels(Math.Min(maxScroll, currentScroll + listHeight));
     }
+
+    /// <summary>Releases the embedded editor. The supplied font remains owned by the caller.</summary>
+    public void Dispose() => editor.Dispose();
 }
