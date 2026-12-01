@@ -1,0 +1,90 @@
+using System.Globalization;
+using SkiaSharp;
+
+namespace CrystalSkia.net;
+
+/// <summary>Positions and UTF-16 mappings for one unwrapped line of grapheme clusters.</summary>
+public sealed class GlyphLine
+{
+    private readonly GlyphContext context;
+    private readonly int revision;
+    private readonly int[] offsets;
+    private readonly float[] positions;
+
+    public GlyphLine(string text, GlyphContext context)
+    {
+        this.context = context;
+        revision = context.Revision;
+        offsets = StringInfo.ParseCombiningCharacters(text).Append(text.Length).ToArray();
+        var glyphs = new GlyphInstance[offsets.Length - 1];
+        positions = new float[offsets.Length];
+        var metrics = context.GetFontMetrics();
+        Ascent = Math.Max(0, -metrics.Ascent);
+        Descent = Math.Max(0, metrics.Descent);
+        for (int i = 0; i < glyphs.Length; i++)
+        {
+            var glyph = glyphs[i] = context.Get(text[offsets[i]..offsets[i + 1]]);
+            var geometry = glyph.Metrics;
+            positions[i + 1] = positions[i] + geometry.AdvanceX;
+            if (glyph.Image != null)
+            {
+                Left = Math.Min(Left, positions[i] + geometry.BearingX);
+                Right = Math.Max(Right, positions[i] + geometry.BearingX + geometry.Width);
+            }
+            Ascent = Math.Max(Ascent, geometry.Ascent);
+            Descent = Math.Max(Descent, geometry.Descent);
+        }
+        Right = Math.Max(Right, Width);
+        Glyphs = Array.AsReadOnly(glyphs);
+    }
+
+    /// <summary>Borrowed realizations, valid until the context is invalidated or disposed.</summary>
+    public IReadOnlyList<GlyphInstance> Glyphs { get; }
+    public float Width => positions[^1];
+    public float Left { get; }
+    public float Right { get; }
+    public float Ascent { get; }
+    public float Descent { get; }
+    public int SourceLength => offsets[^1];
+    public float GetCaretX(int index) => positions[index];
+    public int GetSourceOffset(int index) => offsets[index];
+
+    /// <summary>Returns the first insertion index at or after a UTF-16 source offset.</summary>
+    public int GetInsertionIndex(int sourceOffset)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(sourceOffset);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(sourceOffset, SourceLength);
+        int index = Array.BinarySearch(offsets, sourceOffset);
+        return index >= 0 ? index : ~index;
+    }
+
+    /// <summary>Finds the nearest insertion. Ties, including coincident positions, go right.</summary>
+    public int HitTest(float x)
+    {
+        int low = 0;
+        int high = Glyphs.Count;
+        while (low < high)
+        {
+            int middle = low + (high - low) / 2;
+            float midpoint = positions[middle] + (positions[middle + 1] - positions[middle]) / 2;
+            if (x < midpoint) high = middle;
+            else low = middle + 1;
+        }
+        return low;
+    }
+
+    public void Draw(SKCanvas canvas, float x, float baseline)
+    {
+        if (revision != context.Revision)
+            throw new InvalidOperationException("Rebuild the line after its glyph context changes.");
+        for (int i = 0; i < Glyphs.Count; i++)
+        {
+            var glyph = Glyphs[i];
+            if (glyph.Image is not { } image) continue;
+            var metrics = glyph.Metrics;
+            float left = x + positions[i] + metrics.BearingX;
+            float top = baseline + metrics.BearingY;
+            canvas.DrawImage(image, new SKRect(left, top, left + metrics.Width, top + metrics.Height));
+        }
+    }
+}
