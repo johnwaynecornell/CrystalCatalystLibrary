@@ -28,6 +28,7 @@ public sealed class StripLayout : ILayoutStrategy
         for (int i = 0; i < options.Length; i++)
         {
             var child = children[i];
+            ArgumentNullException.ThrowIfNull(child);
             child.Validate();
             var margins = child.Margins;
             double width = (double)available.Width - margins.Left - margins.Right;

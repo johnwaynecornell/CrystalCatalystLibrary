@@ -8,7 +8,7 @@ namespace CrystalLayout.Benchmarks;
 
 internal static class Program
 {
-    private const int Warmup = 750;
+    private const int Warmup = 2_000;
     private const int Samples = 9;
     private const int Iterations = 1_000;
 
@@ -36,7 +36,7 @@ internal static class Program
         ILayoutStrategy spread = new StripLayout(2, StripDistribution.Spread);
         foreach (int count in new[] { 4, 32, 128 })
         {
-            Run(report, packed, new(count, 1, 1, LayoutOrientation.Horizontal, (3000, 3000)));
+            Run(report, packed, new(count, 1, 1, LayoutOrientation.Horizontal, (4000, 3000)));
             Run(report, packed, new(count, 1, 3, LayoutOrientation.Vertical, (3000, 3000)));
         }
         foreach (int depth in new[] { 1, 2, 4 })
@@ -55,7 +55,7 @@ internal static class Program
         var group = CreateGroup(strategy, workload);
         var accepted = Select(group, workload);
         if ((accepted is not null) != workload.ExpectFit)
-            throw new InvalidOperationException("Unexpected fit result for the workload.");
+            throw new InvalidOperationException($"Unexpected fit result for {workload}.");
 
         var counts = new Counts();
         var countedGroup = CreateGroup(new CountedStrategy(strategy, counts), workload, counts);

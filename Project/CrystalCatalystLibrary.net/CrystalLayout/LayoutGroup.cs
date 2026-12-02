@@ -38,9 +38,10 @@ public sealed class LayoutGroup : ILayoutParticipant
 
     private static void VisitLeaves(LayoutPlacement placement, bool commit)
     {
-        foreach (var slot in placement.Proposition.Children)
+        var slots = placement.Proposition.Children;
+        for (int i = 0; i < slots.Count; i++)
         {
-            var child = placement.At(slot);
+            var child = placement.At(slots[i]);
             var owner = child.Proposition.Participant;
             if (!commit) LayoutPlacement.Validate(child.Proposition, child.Location, owner);
 
