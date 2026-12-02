@@ -15,6 +15,7 @@ public sealed class LayoutProposition
     public double Area { get; }
     public double RecursiveArea { get; }
     public double ContentArea { get; }
+    public double PackingDensity => Area > 0 ? ContentArea / Area : 0;
 
     public LayoutProposition(ILayoutParticipant participant, LayoutSize size, string presentation,
         LayoutOrientation orientation = LayoutOrientation.Either, IEnumerable<LayoutSlot>? children = null)
