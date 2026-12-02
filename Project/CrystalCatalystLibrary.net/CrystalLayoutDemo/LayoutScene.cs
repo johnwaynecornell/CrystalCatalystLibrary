@@ -18,16 +18,16 @@ internal sealed class LayoutScene
     {
         shapes =
         [
-            new(this, "Circle", new SKColor(70, 204, 187), new(7, 7, 10, 7), (66, 66)),
+            new(this, "Circle", new SKColor(70, 204, 187), new(8, 7, 8, 7), (66, 66)),
             new(this, "Rectangle", new SKColor(248, 184, 98), new(6, 6, 6, 6), (128, 44), (72, 34), (48, 52)),
             new(this, "Triangle", new SKColor(168, 154, 251), new(8, 8, 8, 8), (92, 64), (60, 42)),
-            new(this, "Bar", new SKColor(237, 117, 153), new(6, 4, 6, 8), (110, 22), (62, 14)),
-            new(this, "Block", new SKColor(108, 170, 255), new(12, 7, 6, 7), (52, 72))
+            new(this, "Bar", new SKColor(237, 117, 153), new(6, 6, 6, 6), (110, 22), (62, 14)),
+            new(this, "Block", new SKColor(108, 170, 255), new(9, 7, 9, 7), (52, 72))
         ];
         inset = new LayoutGroup(new StripLayout(7),
         [
             shapes[2].Child(LayoutAlignment.Center),
-            shapes[3].Child(LayoutAlignment.End)
+            shapes[3].Child(LayoutAlignment.Center)
         ]);
     }
 
@@ -37,11 +37,11 @@ internal sealed class LayoutScene
         SuggestCalls = LeafCandidates = RootCandidates = 0;
         var group = new LayoutGroup(new StripLayout(spacing, distribution),
         [
-            shapes[0].Child(LayoutAlignment.Start, grouped ? LayoutAlignment.Start : null),
+            shapes[0].Child(LayoutAlignment.Center, grouped ? LayoutAlignment.Start : null),
             shapes[1].Child(LayoutAlignment.Center, grouped ? LayoutAlignment.Center : null),
             new LayoutChild(inset, new(8, 8, 8, 8), LayoutAlignment.Center,
                 grouped ? LayoutAlignment.Center : null),
-            shapes[4].Child(LayoutAlignment.End, grouped ? LayoutAlignment.End : null)
+            shapes[4].Child(LayoutAlignment.Center, grouped ? LayoutAlignment.End : null)
         ]);
 
         Accepted = group.Suggest(offer, orientation)

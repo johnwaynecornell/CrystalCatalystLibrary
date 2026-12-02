@@ -58,9 +58,50 @@ public class StripLayoutTests
         ]);
         var plan = Assert.Single(group.Suggest((100, 20), LayoutOrientation.Horizontal));
         Assert.Equal("Compact", plan.Presentation);
-        Assert.Equal([0f, 40f, 90f], plan.Children.Select(slot => slot.Offset.X));
+        Assert.Equal([0f, 52.5f, 90f], plan.Children.Select(slot => slot.Offset.X));
         Assert.Equal((100f, 12f), plan.Size);
-        Assert.Empty(group.Suggest((99, 20), LayoutOrientation.Horizontal));
+        Assert.Empty(group.Suggest((74.75f, 20), LayoutOrientation.Horizontal));
+    }
+
+    [Theory]
+    [InlineData(LayoutOrientation.Horizontal, 100f, 51.25f, 90f)]
+    [InlineData(LayoutOrientation.Vertical, 100f, 51.25f, 90f)]
+    [InlineData(LayoutOrientation.Vertical, 103f, 42f, 93f)]
+    public void AsymmetricAnchorsCenterInTheRemainingInterval(LayoutOrientation direction,
+        float main, float centerPosition, float endPosition)
+    {
+        bool horizontal = direction == LayoutOrientation.Horizontal;
+        var a = new TestLeaf("Start", horizontal ? (37.5f, 10f) : (10f, 37.5f));
+        var b = new TestLeaf("Center", horizontal ? (main == 100 ? 25 : 46.5f, 6) : (6, main == 100 ? 25 : 46.5f));
+        var c = new TestLeaf("End", (10, 10));
+        var group = new LayoutGroup(new StripLayout(4.5f),
+        [
+            new(a.Participant, CrossAlignment: LayoutAlignment.Center, MainAlignment: LayoutAlignment.Start),
+            new(b.Participant, CrossAlignment: LayoutAlignment.Center, MainAlignment: LayoutAlignment.Center),
+            new(c.Participant, CrossAlignment: LayoutAlignment.Center, MainAlignment: LayoutAlignment.End)
+        ]);
+        var plan = Assert.Single(group.Suggest(horizontal ? (main, 30) : (30, main), direction));
+        Assert.Equal((0f, 0f), plan.Children[0].Offset);
+        Assert.Equal(horizontal ? (centerPosition, 2f) : (2f, centerPosition), plan.Children[1].Offset);
+        Assert.Equal(horizontal ? (endPosition, 0f) : (0f, endPosition), plan.Children[2].Offset);
+    }
+
+    [Fact]
+    public void MissingGroupAnchorsAndReversedCuesHaveDeterministicBehavior()
+    {
+        var leaf = new TestLeaf("Item", (10, 10));
+        var strip = new StripLayout(5);
+        var centerOnly = new LayoutGroup(strip, [new(leaf.Participant, MainAlignment: LayoutAlignment.Center)]);
+        var centered = Assert.Single(centerOnly.Suggest((50, 10), LayoutOrientation.Horizontal));
+        Assert.Equal((20f, 0f), centered.Children[0].Offset);
+
+        var anchored = new LayoutGroup(strip, [new(leaf.Participant), new(leaf.Participant, MainAlignment: LayoutAlignment.End)]);
+        var plan = Assert.Single(anchored.Suggest((25, 10), LayoutOrientation.Horizontal));
+        Assert.Equal([0f, 15f], plan.Children.Select(child => child.Offset.X));
+        Assert.Empty(anchored.Suggest((24, 10), LayoutOrientation.Horizontal));
+
+        var reversed = new LayoutGroup(strip, [new(leaf.Participant, MainAlignment: LayoutAlignment.End), new(leaf.Participant)]);
+        Assert.Empty(reversed.Suggest((50, 50)));
     }
 
     [Fact]

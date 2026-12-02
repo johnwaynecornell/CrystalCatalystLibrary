@@ -96,21 +96,23 @@ public sealed class StripLayout : ILayoutStrategy
         var slots = new LayoutSlot[count];
         if (grouped)
         {
-            double previousEnd = -Spacing;
-            for (int start = 0; start < count;)
-            {
-                var alignment = MainAlignment(start);
-                int end = start + 1;
-                double extent = items[start].MainExtent;
-                while (end < count && MainAlignment(end) == alignment)
-                    extent += Spacing + items[end++].MainExtent;
+            int centerStart = 0;
+            while (centerStart < count && MainAlignment(centerStart) == LayoutAlignment.Start) centerStart++;
+            int endStart = centerStart;
+            while (endStart < count && MainAlignment(endStart) == LayoutAlignment.Center) endStart++;
+            for (int i = endStart; i < count; i++)
+                if (MainAlignment(i) != LayoutAlignment.End) return null;
 
-                double origin = Align(mainExtent - extent, alignment);
-                if (origin < previousEnd + Spacing) return null;
-                previousEnd = origin + extent;
-                PlaceRun(start, end, origin, Spacing);
-                start = end;
-            }
+            double startExtent = Extent(0, centerStart);
+            double centerExtent = Extent(centerStart, endStart);
+            double endOrigin = mainExtent - Extent(endStart, count);
+            double centerLeft = centerStart > 0 ? startExtent + Spacing : 0;
+            double centerRight = endStart < count ? endOrigin - Spacing : mainExtent;
+            double centerOrigin = centerLeft + (centerRight - centerLeft - centerExtent) / 2;
+
+            PlaceRun(0, centerStart, 0, Spacing);
+            PlaceRun(centerStart, endStart, centerOrigin, Spacing);
+            PlaceRun(endStart, count, endOrigin, Spacing);
         }
         else
         {
@@ -139,6 +141,14 @@ public sealed class StripLayout : ILayoutStrategy
             : null;
 
         LayoutAlignment MainAlignment(int index) => children[index].MainAlignment ?? LayoutAlignment.Start;
+
+        double Extent(int start, int end)
+        {
+            if (start == end) return 0;
+            double extent = Spacing * (double)(end - start - 1);
+            for (int i = start; i < end; i++) extent += items[i].MainExtent;
+            return extent;
+        }
 
         void PlaceRun(int start, int end, double origin, double gap)
         {
