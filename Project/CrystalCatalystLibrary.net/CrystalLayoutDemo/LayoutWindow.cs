@@ -14,7 +14,8 @@ internal sealed class LayoutWindow
     private readonly CrystalWindow window;
     private readonly LayoutScene scene = new();
     private readonly SKPaint paint = new() { IsAntialias = true };
-    private readonly SKFont font = new() { Size = 14 };
+    private readonly SKTypeface typeface;
+    private readonly SKFont font;
     private SKBitmap? frame;
     private SKCanvas? canvas;
     private LayoutOrientation orientation = LayoutOrientation.Either;
@@ -36,6 +37,8 @@ internal sealed class LayoutWindow
     public LayoutWindow()
     {
         const int width = 1080, height = 640;
+        typeface = SKTypeface.FromFamilyName("Arial");
+        font = new SKFont(typeface, 14);
         window = CrystalWindow.Create(width, height, "CrystalLayout Demo");
         window.ApplicationRetain();
         window.OnDraw = Draw;
@@ -47,6 +50,7 @@ internal sealed class LayoutWindow
             ReleaseFrame();
             paint.Dispose();
             font.Dispose();
+            typeface.Dispose();
             w.ApplicationRelease();
         };
         Resize(width, height);
