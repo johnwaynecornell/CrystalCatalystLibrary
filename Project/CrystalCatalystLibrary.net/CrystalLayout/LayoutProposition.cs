@@ -1,0 +1,70 @@
+namespace CrystalLayout;
+
+/// <summary>A selected child candidate and its offset inside the parent envelope.</summary>
+public sealed record LayoutSlot(LayoutProposition Proposition, LayoutPoint Offset);
+
+/// <summary>A snapshot of a possible presentation, independent of its eventual origin.</summary>
+public sealed class LayoutProposition
+{
+    internal long Revision { get; }
+    public ILayoutParticipant Participant { get; }
+    public LayoutSize Size { get; }
+    public string Presentation { get; }
+    public LayoutOrientation Orientation { get; }
+    public IReadOnlyList<LayoutSlot> Children { get; }
+    public double Area { get; }
+    public double RecursiveArea { get; }
+    public double ContentArea { get; }
+
+    public LayoutProposition(ILayoutParticipant participant, LayoutSize size, string presentation,
+        LayoutOrientation orientation = LayoutOrientation.Either, IEnumerable<LayoutSlot>? children = null)
+    {
+        ArgumentNullException.ThrowIfNull(participant);
+        ArgumentNullException.ThrowIfNull(presentation);
+        Geometry.ValidateSize(size, nameof(size));
+        Geometry.ValidateOrientation(orientation);
+
+        var slots = children?.ToArray() ?? [];
+        Area = (double)size.Width * size.Height;
+        double descendantArea = 0;
+        double leafArea = 0;
+        foreach (var slot in slots)
+        {
+            ArgumentNullException.ThrowIfNull(slot);
+            ArgumentNullException.ThrowIfNull(slot.Proposition);
+            var (x, y) = slot.Offset;
+            var child = slot.Proposition;
+            if (!Geometry.Dimension(x) || !Geometry.Dimension(y) ||
+                !Geometry.Fits((x + child.Size.Width, y + child.Size.Height), size))
+                throw new ArgumentException("Child lies outside the proposition envelope.", nameof(children));
+            descendantArea += child.RecursiveArea;
+            leafArea += child.ContentArea;
+        }
+
+        Participant = participant;
+        Revision = participant is LayoutParticipant leaf ? leaf.Revision : 0;
+        Size = size;
+        Presentation = presentation;
+        Orientation = orientation;
+        Children = Array.AsReadOnly(slots);
+        RecursiveArea = Area + descendantArea;
+        ContentArea = slots.Length == 0 ? Area : leafArea;
+    }
+
+    internal static bool IsFeasible(LayoutProposition candidate, ILayoutParticipant owner,
+        LayoutSize available, LayoutOrientation orientation)
+    {
+        candidate.CheckOwner(owner);
+        return Geometry.Fits(candidate.Size, available) &&
+            (orientation == LayoutOrientation.Either || candidate.Orientation == LayoutOrientation.Either ||
+             candidate.Orientation == orientation);
+    }
+
+    internal void CheckOwner(ILayoutParticipant owner)
+    {
+        if (!ReferenceEquals(owner, Participant))
+            throw new ArgumentException("The proposition belongs to a different participant.");
+        if (owner is LayoutParticipant leaf && Revision != leaf.Revision)
+            throw new InvalidOperationException("The proposition was invalidated. Request a new presentation.");
+    }
+}
