@@ -7,7 +7,7 @@ namespace CrystalLayoutDemo;
 internal sealed class LayoutWindow
 {
     private const int Padding = 24;
-    private const int SceneTop = 124;
+    private const int SceneTop = 132;
     private const int InspectorWidth = 302;
     private static readonly float[] Spacings = [4, 10, 20, 32];
 
@@ -21,6 +21,9 @@ internal sealed class LayoutWindow
     private LayoutOrientation orientation = LayoutOrientation.Either;
     private StripDistribution distribution;
     private int spacingIndex = 1;
+    private int runSpacingIndex = 2;
+    private bool flow;
+    private bool mixedCross;
     private bool grouped;
     private bool recursive;
     private bool guides = true;
@@ -36,7 +39,7 @@ internal sealed class LayoutWindow
 
     public LayoutWindow()
     {
-        const int width = 1080, height = 640;
+        const int width = 1080, height = 760;
         typeface = SKTypeface.FromFamilyName("Arial");
         font = new SKFont(typeface, 14);
         window = CrystalWindow.Create(width, height, "CrystalLayout Demo");
@@ -84,7 +87,10 @@ internal sealed class LayoutWindow
         var max = MaximumOffer;
         var requested = manualOffer ?? max;
         offer = (Math.Min(requested.Width, max.Width), Math.Min(requested.Height, max.Height));
-        scene.Negotiate(offer, orientation, distribution, Spacings[spacingIndex], grouped, recursive);
+        ILayoutStrategy strategy = flow
+            ? new FlowLayout(Spacings[spacingIndex], Spacings[runSpacingIndex], distribution)
+            : new StripLayout(Spacings[spacingIndex], distribution);
+        scene.Negotiate(offer, orientation, strategy, grouped, mixedCross, recursive);
         negotiations++;
         Place();
     }
@@ -108,11 +114,26 @@ internal sealed class LayoutWindow
         switch ((KeyCode)keyCode)
         {
             case KeyCode.F1: orientation = Next(orientation); break;
-            case KeyCode.F2: distribution = Next(distribution); grouped = false; break;
+            case KeyCode.F2: distribution = Next(distribution); break;
             case KeyCode.F3: grouped = !grouped; break;
             case KeyCode.F4: recursive = !recursive; break;
             case KeyCode.F5: spacingIndex = (spacingIndex + 1) % Spacings.Length; break;
             case KeyCode.F6: guides = !guides; w.QueueRedraw(); return;
+            case KeyCode.F7: flow = !flow; break;
+            case KeyCode.F8: mixedCross = !mixedCross; break;
+            case KeyCode.F9:
+                if (!flow) return;
+                runSpacingIndex = (runSpacingIndex + 1) % Spacings.Length;
+                break;
+            case KeyCode.F10:
+                if (scene.RestoreAutomatic()) Place();
+                return;
+            case KeyCode.PageUp:
+                if (scene.CycleAlternative(-1)) Place();
+                return;
+            case KeyCode.PageDown:
+                if (scene.CycleAlternative(1)) Place();
+                return;
             case KeyCode.Home: manualOffer = null; shift = default; break;
             case KeyCode.Left: ChangeOffer(-20, 0); break;
             case KeyCode.Right: ChangeOffer(20, 0); break;
@@ -151,10 +172,12 @@ internal sealed class LayoutWindow
         if (canvas == null || frame == null) return;
         canvas.Clear(new SKColor(16, 23, 37));
         Text("CrystalLayout", Padding, 39, 27, SKColors.White);
-        Text("F1 Orientation   F2 Distribution   F3 Groups   F4 Area metric   F5 Gap   F6 Guides",
+        Text("F1 Orientation   F2 Distribution   F3 Groups   F4 Area metric   F5 Item gap   F6 Guides",
             Padding, 67, 14, new SKColor(177, 198, 224));
+        Text("F7 Strip / Flow   F8 Cross cues   F9 Run gap   PgUp / PgDn Plans   F10 Auto",
+            Padding, 89, 14, new SKColor(177, 198, 224));
         Text("Resize, click or use arrows to change the offer · WASD moves the accepted plan · Home resets",
-            Padding, 90, 14, new SKColor(177, 198, 224));
+            Padding, 111, 14, new SKColor(177, 198, 224));
 
         var (x, y) = Origin;
         canvas.Save();
@@ -218,16 +241,20 @@ internal sealed class LayoutWindow
     {
         var light = new SKColor(215, 227, 244);
         Line($"Offer   {offer.Width:0.#} × {offer.Height:0.#}", 17, SKColors.White);
-        Line($"Orientation   {orientation}");
-        Line($"Alignment   {(grouped ? "Groups" : distribution)}  ·  Gap {Spacings[spacingIndex]}");
+        Line($"{(flow ? "Flow" : "Strip")}   ·   {orientation}   ·   {(mixedCross ? "Mixed cross cues" : "Centered cross")}");
+        string gap = flow ? $"{Spacings[spacingIndex]} / {Spacings[runSpacingIndex]}" : $"{Spacings[spacingIndex]}";
+        Line($"{(grouped ? $"Groups / {distribution}" : distribution)}   ·   Gap {gap}");
         Line($"Score   {(recursive ? "Recursive area" : "Leaf content area")}");
         Line($"Origin   ({Origin.X:0.#}, {Origin.Y:0.#})");
-        y += 10;
+        Line($"Leaf suggestions / candidates   {scene.SuggestCalls} / {scene.LeafCandidates}");
+        Line($"Negotiations / placements   {negotiations} / {scene.Placements}");
+        y += 6;
         if (scene.Accepted is { } accepted)
         {
-            Line("Accepted composition", 17, new SKColor(255, 218, 141));
+            Line($"Plan {scene.AlternativeNumber} / {scene.RootCandidates}   ·   {(scene.Automatic ? "Auto" : "Manual")}",
+                17, new SKColor(255, 218, 141));
             Line($"Envelope {accepted.Area:0.#}   Recursive {accepted.RecursiveArea:0.#}");
-            Line($"Content {accepted.ContentArea:0.#}");
+            Line($"Content {accepted.ContentArea:0.#}   Density {accepted.PackingDensity:P1}");
             y += 5;
             PrintTree(accepted, 0);
         }
@@ -236,23 +263,18 @@ internal sealed class LayoutWindow
             Line("No feasible composition", 17, new SKColor(248, 184, 98));
         }
 
-        y += 12;
-        Line($"Leaf suggestions / candidates   {scene.SuggestCalls} / {scene.LeafCandidates}");
-        Line($"Root candidates   {scene.RootCandidates}");
-        Line($"Negotiations / placements   {negotiations} / {scene.Placements}");
-
         void Line(string value, float size = 14, SKColor? color = null)
         {
             Text(value, x, y, size, color ?? light);
-            y += 22;
+            y += 20;
         }
 
         void PrintTree(LayoutProposition node, int depth)
         {
             string name = node.Orientation == LayoutOrientation.Either
                 ? node.Presentation : $"{node.Orientation} · {node.Presentation}";
-            Text($"{name}   {node.Size.Width:0.#} × {node.Size.Height:0.#}", x + depth * 12, y, 13, light);
-            y += 18;
+            Text($"{name}   {node.Size.Width:0.#} × {node.Size.Height:0.#}", x + depth * 12, y, 12, light);
+            y += 16;
             foreach (var child in node.Children) PrintTree(child.Proposition, depth + 1);
         }
     }
