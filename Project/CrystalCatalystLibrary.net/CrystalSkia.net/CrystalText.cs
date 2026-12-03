@@ -99,6 +99,13 @@ public sealed class CrystalText : IDisposable
         Invalidate();
     }
 
+    /// <summary>Measures this text at its natural font size without allocating glyph images.</summary>
+    public (float Width, float Height) MeasureNaturalSize()
+    {
+        Synchronize();
+        return GlyphLine.MeasureSize(text, context);
+    }
+
     private IEnumerable<LayoutProposition> Suggest(LayoutParticipant owner, (float Width, float Height) offer,
         LayoutOrientation orientation)
     {

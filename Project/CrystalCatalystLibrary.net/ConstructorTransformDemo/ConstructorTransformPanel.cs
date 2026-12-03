@@ -14,7 +14,12 @@ public sealed record ConstructorTransformAppearance
     public Color EditorText { get; init; } = Color.FromArgb(232, 239, 248);
     public Color EditorAccent { get; init; } = Color.FromArgb(77, 132, 195);
     public SKColor LabelText { get; init; } = new(224, 237, 255);
-    public SKColor ButtonBackground { get; init; } = new(36, 55, 78);
+    public SKColor? StatusText { get; init; }
+    public string FontFamily { get; init; } = "DejaVu Sans Mono";
+    public float SuggestedFontSize { get; init; } = 17;
+    public bool Bold { get; init; }
+    public bool Italic { get; init; }
+    public CrystalButtonStyle ButtonStyle { get; init; } = CrystalButtonStyle.Default;
     public SKColor PanelBackground { get; init; } = new(19, 30, 44);
     public SKColor PanelBorder { get; init; } = new(69, 91, 118);
 }
@@ -23,8 +28,6 @@ public sealed record ConstructorTransformAppearance
 public sealed class ConstructorTransformPanel : IDisposable
 {
     private const float Gap = 10;
-    private const float Header = 30;
-    private const float Footer = 26;
     private readonly AnsiSkiaRenderer renderer;
     private readonly GlyphContext statusGlyphs;
     private readonly CrystalText[] labels;
@@ -35,17 +38,20 @@ public sealed class ConstructorTransformPanel : IDisposable
     private readonly Func<string?>? readClipboard;
     private RectangleF statusBounds;
     private GlyphLine? statusLine;
+    private float statusHeight;
+    private float headingHeight;
     private bool pasting;
     private bool disposed;
     private ConstructorTransformAppearance appearance = new();
 
     public ConstructorTransformPanel(Func<string, string>? toConstructor = null,
         Func<string, string>? fromConstructor = null, Func<string?>? readClipboard = null,
-        Action<string>? writeClipboard = null)
+        Action<string>? writeClipboard = null, ConstructorTransformAppearance? appearance = null)
     {
         this.readClipboard = readClipboard;
         renderer = new AnsiSkiaRenderer { FontSize = 17, DefaultFg = appearance.LabelText };
-        statusGlyphs = renderer.CreateGlyphContext();
+        statusGlyphs = renderer.CreateGlyphContext((_, paint) =>
+            paint.Color = this.appearance.StatusText ?? this.appearance.LabelText);
         labels = [MakeLabel("To Constructor Transform"), MakeLabel("From Constructor Transform")];
         headings = [MakeLabel("Source"), MakeLabel("Constructor"), MakeLabel("Result")];
         buttons = labels.Select(label => new CrystalButton(label)
@@ -65,12 +71,16 @@ public sealed class ConstructorTransformPanel : IDisposable
         buttons[0].Activated += _ => Transform(0, 1, toConstructor, "Source → Constructor");
         buttons[1].Activated += _ => Transform(1, 2, fromConstructor, "Constructor → Result");
 
-        var status = new LayoutParticipant((owner, offer, _) => offer.Height >= Footer
-            ? [new LayoutProposition(owner, (offer.Width, Footer), "Status")] : [],
-            (plan, at) => statusBounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
+        var status = new LayoutParticipant((owner, offer, _) => offer.Height >= statusHeight
+            ? [new LayoutProposition(owner, (offer.Width, statusHeight), "Status")] : [],
+            (plan, at) =>
+            {
+                if (statusBounds.Width != plan.Size.Width) statusLine = null;
+                statusBounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height);
+            });
         var children = new[] { toolbar.Layout }.Concat(headings.Select(heading => heading.Layout))
             .Concat(editors.Select(editor => editor.Layout)).Append(status);
-        Host = new CrystalLayoutHost(new LayoutGroup(new PanelStrategy(), children.Select(child => new LayoutChild(child))))
+        Host = new CrystalLayoutHost(new LayoutGroup(new PanelStrategy(() => (headingHeight, statusHeight)), children.Select(child => new LayoutChild(child))))
         {
             Padding = new SizeF(14, 12), CornerRadius = 8, BorderThickness = 1
         };
@@ -78,7 +88,7 @@ public sealed class ConstructorTransformPanel : IDisposable
         foreach (var heading in headings) Host.Bind(heading);
         foreach (var editor in editors) Host.Bind(editor.Layout, editor.Editor.OnDraw, editor);
         Host.Bind(status, DrawStatus);
-        ApplyAppearance();
+        ApplyAppearance(appearance ?? this.appearance, initial: true);
         ShowStatus(toConstructor is null || fromConstructor is null
             ? "Transforms without a supplied delegate copy text as-is." : "Source → Constructor → Result");
     }
@@ -90,6 +100,12 @@ public sealed class ConstructorTransformPanel : IDisposable
     public string Status { get; private set; } = "";
     public bool CaretVisible => editors.Any(editor => editor.Editor.CaretVisible);
 
+    /// <summary>Raised after a change that requires a new layout offer.</summary>
+    public event Action? LayoutChanged;
+
+    /// <summary>Raised after any applied appearance change, including redraw-only changes.</summary>
+    public event Action? AppearanceChanged;
+
     public ConstructorTransformAppearance Appearance
     {
         get => appearance;
@@ -97,36 +113,94 @@ public sealed class ConstructorTransformPanel : IDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             ArgumentNullException.ThrowIfNull(value);
-            if (appearance == value) return;
-            bool glyphColorChanged = appearance.LabelText != value.LabelText;
-            appearance = value;
-            ApplyAppearance();
-            if (glyphColorChanged)
-            {
-                statusLine = null;
-                Host.InvalidateLayout();
-            }
+            if (appearance != value) ApplyAppearance(value);
         }
     }
 
-    private void ApplyAppearance()
+    private void ApplyAppearance(ConstructorTransformAppearance next, bool initial = false)
     {
-        renderer.DefaultFg = appearance.LabelText;
-        Host.Background = appearance.PanelBackground;
-        Host.Border = appearance.PanelBorder;
+        var previous = appearance;
+        var panelFont = new CrystalFontAppearance
+        {
+            Family = next.FontFamily, SuggestedFontSize = next.SuggestedFontSize,
+            Foreground = next.LabelText, Bold = next.Bold, Italic = next.Italic
+        };
+        ArgumentException.ThrowIfNullOrWhiteSpace(next.FontFamily);
+        var buttonStyle = EffectiveButtonStyle(next);
+        buttonStyle.Validate();
+        var oldButton = EffectiveButtonStyle(previous);
+        bool typography = initial || previous.FontFamily != next.FontFamily ||
+            previous.SuggestedFontSize != next.SuggestedFontSize || previous.Bold != next.Bold || previous.Italic != next.Italic;
+        bool labelPaint = previous.LabelText != next.LabelText;
+        bool buttonFont = initial || oldButton.Font != buttonStyle.Font;
+        bool buttonSpacing = oldButton.Padding != buttonStyle.Padding || oldButton.ContentSpacing != buttonStyle.ContentSpacing;
+        bool statusPaint = (previous.StatusText ?? previous.LabelText) != (next.StatusText ?? next.LabelText);
+        appearance = next;
+
+        renderer.FontFamily = panelFont.Family!;
+        renderer.FontSize = panelFont.SuggestedFontSize!.Value;
+        renderer.DefaultBold = panelFont.Bold!.Value;
+        renderer.DefaultItalic = panelFont.Italic!.Value;
+        renderer.DefaultFg = next.LabelText;
+        Host.Background = next.PanelBackground;
+        Host.Border = next.PanelBorder;
         foreach (var editor in editors)
         {
-            editor.Editor.BackgroundColor = appearance.EditorBackground;
-            editor.Editor.TextColor = appearance.EditorText;
-            editor.Editor.AccentColor = appearance.EditorAccent;
+            editor.Editor.BackgroundColor = next.EditorBackground;
+            editor.Editor.TextColor = next.EditorText;
+            editor.Editor.AccentColor = next.EditorAccent;
         }
-        foreach (var button in buttons) button.Background = appearance.ButtonBackground;
+        foreach (var button in buttons) button.Style = buttonStyle;
+
+        if (typography || labelPaint || statusPaint) statusLine = null;
+        if (statusPaint && !typography && !labelPaint) statusGlyphs.Invalidate();
+        if (typography)
+        {
+            headingHeight = MathF.Ceiling(GlyphLine.MeasureSize("Ag", statusGlyphs).Height) + 4;
+            statusHeight = MathF.Ceiling(GlyphLine.MeasureSize("Ag😀", statusGlyphs).Height) + 4;
+            foreach (var heading in headings) SetLabelRange(heading);
+        }
+        if (typography || buttonFont)
+            foreach (var label in labels) SetLabelRange(label);
+        if (typography || labelPaint)
+            foreach (var label in labels.Concat(headings)) label.RefreshGlyphPolicy();
+
+        if (!initial && (typography || labelPaint || buttonFont || buttonSpacing))
+        {
+            Host.InvalidateLayout();
+            LayoutChanged?.Invoke();
+        }
+        if (!initial) AppearanceChanged?.Invoke();
     }
 
-    private CrystalText MakeLabel(string text) => new(text, renderer)
+    private static CrystalButtonStyle EffectiveButtonStyle(ConstructorTransformAppearance panel)
     {
-        SizeRange = new CrystalSizeRange(new SizeF(0, 16), new SizeF(400, 25))
-    };
+        ArgumentNullException.ThrowIfNull(panel.ButtonStyle);
+        var font = panel.ButtonStyle.Font;
+        ArgumentNullException.ThrowIfNull(font);
+        return panel.ButtonStyle with
+        {
+            Font = font with
+            {
+                Family = font.Family ?? panel.FontFamily,
+                SuggestedFontSize = font.SuggestedFontSize ?? panel.SuggestedFontSize,
+                Foreground = font.Foreground ?? panel.LabelText,
+                Bold = font.Bold ?? panel.Bold,
+                Italic = font.Italic ?? panel.Italic
+            }
+        };
+    }
+
+    private static void SetLabelRange(CrystalText label)
+    {
+        float naturalHeight = label.MeasureNaturalSize().Height;
+        // The panel's compact toolbar policy leaves room for the content and a
+        // modest size variation. The font suggestion alone imposes no range.
+        label.SizeRange = new CrystalSizeRange(new SizeF(0, Math.Min(16, naturalHeight)),
+            new SizeF(float.MaxValue, MathF.Ceiling(naturalHeight * 1.15f)));
+    }
+
+    private CrystalText MakeLabel(string text) => new(text, renderer);
 
     public void ShowStatus(string message)
     {
@@ -136,9 +210,34 @@ public sealed class ConstructorTransformPanel : IDisposable
 
     private void DrawStatus(SKCanvas canvas)
     {
-        statusLine ??= new GlyphLine(Status, statusGlyphs);
+        statusLine ??= FitStatus();
         canvas.ClipRect(SKRect.Create(statusBounds.X, statusBounds.Y, statusBounds.Width, statusBounds.Height));
         statusLine.Draw(canvas, statusBounds.X - statusLine.Left, statusBounds.Y + statusLine.Ascent);
+    }
+
+    private GlyphLine FitStatus()
+    {
+        var full = new GlyphLine(Status, statusGlyphs);
+        if (Fits(full)) return full;
+        var ellipsis = new GlyphLine("…", statusGlyphs);
+        if (!Fits(ellipsis)) return new GlyphLine("", statusGlyphs);
+        var best = ellipsis;
+        int low = 1, high = full.Glyphs.Count - 1;
+        while (low <= high)
+        {
+            int middle = (low + high) / 2;
+            var candidate = new GlyphLine(Status[..full.GetSourceOffset(middle)] + "…", statusGlyphs);
+            if (Fits(candidate))
+            {
+                best = candidate;
+                low = middle + 1;
+            }
+            else high = middle - 1;
+        }
+        return best;
+
+        bool Fits(GlyphLine line) => line.Right - line.Left <= statusBounds.Width &&
+            line.Ascent + line.Descent <= statusBounds.Height;
     }
 
     private void Transform(int from, int to, Func<string, string>? operation, string description)
@@ -185,32 +284,37 @@ public sealed class ConstructorTransformPanel : IDisposable
         statusGlyphs.Dispose();
     }
 
-    private sealed class PanelStrategy : ILayoutStrategy
+    private sealed class PanelStrategy(Func<(float Heading, float Footer)> heights) : ILayoutStrategy
     {
         public IEnumerable<LayoutProposition> Compose(ILayoutParticipant owner, IReadOnlyList<LayoutChild> children,
             (float Width, float Height) offer, LayoutOrientation orientation)
         {
             float paneWidth = MathF.Floor((offer.Width - 2 * Gap) / 3);
-            float toolbarLimit = offer.Height - Header - 3 * Gap - Footer - 42;
-            if (paneWidth < 35 || toolbarLimit < 0) yield break;
+            var (headingHeight, footer) = heights();
+            float headingLimit = Math.Min(headingHeight, offer.Height - footer - 3 * Gap - 42);
+            if (paneWidth < 35 || headingLimit < 0) yield break;
+            var headingPlans = Enumerable.Range(1, 3).Select(index =>
+                children[index].Participant.Suggest((paneWidth, headingLimit)).FirstOrDefault()).ToArray();
+            float headingExtent = headingPlans.Max(plan => plan?.Size.Height ?? 0);
+            float toolbarLimit = offer.Height - headingExtent - 3 * Gap - footer - 42;
 
             var toolbarPlan = children[0].Participant.Suggest((offer.Width, toolbarLimit), LayoutOrientation.Horizontal)
                 .FirstOrDefault();
             if (toolbarPlan is null) yield break;
             float headingY = toolbarPlan.Size.Height + Gap;
-            float editorY = headingY + Header;
-            float editorHeight = offer.Height - editorY - Gap - Footer;
+            float editorY = headingY + headingExtent + Gap;
+            float editorHeight = offer.Height - editorY - Gap - footer;
             var slots = new List<LayoutSlot>(8) { new(toolbarPlan, (0, 0)) };
             for (int i = 0; i < 3; i++)
             {
                 float x = i * (paneWidth + Gap);
-                var heading = children[i + 1].Participant.Suggest((paneWidth, Header)).FirstOrDefault();
+                var heading = headingPlans[i];
                 var editor = children[i + 4].Participant.Suggest((paneWidth, editorHeight)).First();
                 if (heading is not null) slots.Add(new(heading, (x, headingY)));
                 slots.Add(new(editor, (x, editorY)));
             }
-            var status = children[7].Participant.Suggest((offer.Width, Footer)).First();
-            slots.Add(new(status, (0, offer.Height - Footer)));
+            var status = children[7].Participant.Suggest((offer.Width, footer)).First();
+            slots.Add(new(status, (0, offer.Height - footer)));
             yield return new LayoutProposition(owner, offer, "Constructor transform panel", orientation, slots);
         }
     }

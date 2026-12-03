@@ -16,6 +16,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     private LayoutProposition? accepted;
     private RectangleF bounds;
     private SizeF padding;
+    private float cornerRadius, borderThickness;
     private bool visible = true, enabled = true, disposed, focused;
     private ICrystal? previousFocus;
 
@@ -74,8 +75,17 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     public bool ClipContent { get; set; } = true;
     public SKColor Background { get; set; } = SKColors.Transparent;
     public SKColor Border { get; set; } = SKColors.Transparent;
-    public float CornerRadius { get; set; }
-    public float BorderThickness { get; set; }
+    public float CornerRadius
+    {
+        get => cornerRadius;
+        set { Measure(value, nameof(value)); cornerRadius = value; }
+    }
+
+    public float BorderThickness
+    {
+        get => borderThickness;
+        set { Measure(value, nameof(value)); borderThickness = value; }
+    }
 
     /// <summary>Draws in the containing surface using Bounds, before local content is drawn.</summary>
     public Action<SKCanvas, CrystalLayoutHost>? DrawFrame { get; set; }
@@ -113,7 +123,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     public void InvalidateLayout()
     {
         participant.Invalidate();
-        Unarrange();
+        Unarrange(rememberFocus: true);
     }
 
     private IEnumerable<LayoutProposition> Suggest(LayoutParticipant owner, (float Width, float Height) offer,
@@ -183,7 +193,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         RefreshInteraction();
     }
 
-    private void SetActive(Binding[] next)
+    private void SetActive(Binding[] next, bool rememberFocus = false)
     {
         var oldTargets = active.Where(b => b.Target is not null).Select(b => b.Target!);
         var nextTargets = next.Where(b => b.Target is not null).Select(b => b.Target!);
@@ -194,24 +204,24 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
             foreach (var target in nextTargets) interaction.Add(target);
             if (last is not null && nextTargets.Contains(last, ReferenceEqualityComparer.Instance) && Eligible(last))
                 interaction.SetFocus(last);
-            if (previousFocus is not null && !nextTargets.Contains(previousFocus, ReferenceEqualityComparer.Instance))
+            if (!rememberFocus && previousFocus is not null && !nextTargets.Contains(previousFocus, ReferenceEqualityComparer.Instance))
                 previousFocus = null;
         }
         active = next;
         interaction.Refresh();
     }
 
-    private void Unarrange()
+    private void Unarrange(bool rememberFocus = false)
     {
         accepted = null;
         bounds = RectangleF.Empty;
         ClearLocalFocus();
-        SetActive([]);
+        SetActive([], rememberFocus);
     }
 
     public void RefreshInteraction()
     {
-        if (accepted is not null && Accepted is null) Unarrange();
+        if (accepted is not null && Accepted is null) Unarrange(rememberFocus: true);
         if (!AcceptsInput)
         {
             ClearLocalFocus();
@@ -328,10 +338,10 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     {
         if (Background.Alpha == 0 && (Border.Alpha == 0 || BorderThickness <= 0)) return;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
-        float radius = float.IsFinite(CornerRadius) ? Math.Clamp(CornerRadius, 0, Math.Min(rect.Width, rect.Height) / 2) : 0;
+        float radius = Math.Min(CornerRadius, Math.Min(rect.Width, rect.Height) / 2);
         using var paint = new SKPaint { Color = Background, IsAntialias = true };
         if (Background.Alpha != 0) canvas.DrawRoundRect(rect, radius, radius, paint);
-        if (!float.IsFinite(BorderThickness) || BorderThickness <= 0 || Border.Alpha == 0) return;
+        if (BorderThickness <= 0 || Border.Alpha == 0) return;
         float inset = BorderThickness / 2;
         rect.Inflate(-inset, -inset);
         if (rect.IsEmpty) return;
