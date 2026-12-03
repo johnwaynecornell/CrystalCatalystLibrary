@@ -68,11 +68,9 @@ internal sealed class ButtonWindow
         buttons[1].BorderThickness = 2;
         buttons[2].CornerRadius = 18;
         buttons[2].FocusBorderThickness = 3;
+        // Record is frameless at rest and uses the default interaction cues.
         buttons[3].Background = SKColors.Transparent;
-        buttons[3].HoverBackground = SKColors.Transparent;
-        buttons[3].PressedBackground = SKColors.Transparent;
         buttons[3].BorderThickness = 0;
-        buttons[3].FocusBorderThickness = 0;
         buttons[4].DrawFrame = DrawAccentFrame;
 
         window.OnDraw = Draw;
