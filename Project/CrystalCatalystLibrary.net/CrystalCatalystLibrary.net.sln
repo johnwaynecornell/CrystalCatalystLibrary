@@ -48,6 +48,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalLayout.Tests", "Crys
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalButtonDemo", "CrystalButtonDemo\CrystalButtonDemo.csproj", "{BACEBA91-016B-4FDF-9A46-772B0E0E7556}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConstructorTransformDemo", "ConstructorTransformDemo\ConstructorTransformDemo.csproj", "{7CA256F3-5083-41BF-9D5C-D437F0C0878F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -298,6 +300,18 @@ Global
 		{BACEBA91-016B-4FDF-9A46-772B0E0E7556}.Release|x64.Build.0 = Release|Any CPU
 		{BACEBA91-016B-4FDF-9A46-772B0E0E7556}.Release|x86.ActiveCfg = Release|Any CPU
 		{BACEBA91-016B-4FDF-9A46-772B0E0E7556}.Release|x86.Build.0 = Release|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Debug|x64.Build.0 = Debug|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Debug|x86.Build.0 = Debug|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Release|x64.ActiveCfg = Release|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Release|x64.Build.0 = Release|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Release|x86.ActiveCfg = Release|Any CPU
+		{7CA256F3-5083-41BF-9D5C-D437F0C0878F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

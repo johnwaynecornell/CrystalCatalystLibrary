@@ -21,6 +21,20 @@ public class AnsiSkiaRenderer
     }
     private float fontSize = 20;
     private long glyphPolicy;
+    private bool defaultBold;
+    private bool defaultItalic;
+
+    public bool DefaultBold
+    {
+        get => defaultBold;
+        set { if (defaultBold != value) { defaultBold = value; glyphPolicy++; } }
+    }
+
+    public bool DefaultItalic
+    {
+        get => defaultItalic;
+        set { if (defaultItalic != value) { defaultItalic = value; glyphPolicy++; } }
+    }
     /// <summary>Font family name.</summary>
     public string FontFamily
     {
@@ -56,19 +70,55 @@ public class AnsiSkiaRenderer
     }
     private CrystalFontFileFallback? fontFileFallback;
 
-    /// <summary>Creates an owned glyph cache that borrows this renderer's font and fallback resources.</summary>
-    public GlyphContext CreateGlyphContext(Action<string, SKPaint>? suggestPaint = null)
+    /// <summary>Creates an owned glyph cache that borrows this renderer's typefaces and fallback resources.</summary>
+    public GlyphContext CreateGlyphContext(Action<string, SKPaint>? suggestPaint = null) =>
+        CreateGlyphContext(() => CrystalFontAppearance.Inherit, suggestPaint);
+
+    internal GlyphContext CreateGlyphContext(Func<CrystalFontAppearance> appearance, Action<string, SKPaint>? suggestPaint)
     {
-        var context = new GlyphContext(() => GetFont(GetTypeface(FontFamily), FontSize, false, false), TypefaceForGlyph)
+        var font = new ContextFont(this, appearance);
+        var context = new GlyphContext(font.Get, glyph =>
+        {
+            string? family = appearance().Family;
+            return FontFileFallback?.FindTypeface(glyph) ??
+                (family is not null && font.Get().ContainsGlyphs(glyph)
+                    ? font.Get().Typeface
+                    : GetTypeface(FontFamilyForGlyph(glyph)));
+        })
         {
             SuggestPaint = (glyph, paint) =>
             {
-                paint.Color = DefaultFg;
+                paint.Color = appearance().Foreground ?? DefaultFg;
                 suggestPaint?.Invoke(glyph, paint);
             }
         };
         context.TrackPolicy(() => glyphPolicy);
+        context.OwnFont(font);
         return context;
+    }
+
+    private sealed class ContextFont(AnsiSkiaRenderer renderer, Func<CrystalFontAppearance> appearance) : IDisposable
+    {
+        private SKFont? font;
+        private (string Family, float Size, bool Bold, bool Italic) settings;
+
+        internal SKFont Get()
+        {
+            var style = appearance();
+            var current = (style.Family ?? renderer.FontFamily, style.SuggestedFontSize ?? renderer.FontSize,
+                style.Bold ?? renderer.DefaultBold, style.Italic ?? renderer.DefaultItalic);
+            if (font is not null && current == settings) return font;
+            font?.Dispose();
+            settings = current;
+            font = new SKFont(renderer.GetTypeface(settings.Family), settings.Size)
+            {
+                Embolden = settings.Bold,
+                SkewX = settings.Italic ? -0.25f : 0
+            };
+            return font;
+        }
+
+        public void Dispose() => font?.Dispose();
     }
 
     /// <summary>Resolves text through configured font files, then installed font families.</summary>

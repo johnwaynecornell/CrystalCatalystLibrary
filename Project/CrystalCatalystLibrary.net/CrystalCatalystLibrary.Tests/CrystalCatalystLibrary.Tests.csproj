@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="../CrystalCatalystLibrary.net/CrystalCatalystLibrary.net.csproj" />
     <ProjectReference Include="../CrystalSkia.net/CrystalSkia.net.csproj" />
+    <ProjectReference Include="../ConstructorTransformDemo/ConstructorTransformDemo.csproj" />
     <ProjectReference Include="../CrystalOpenGL/CrystalOpenGL.csproj" />
   </ItemGroup>
 </Project>

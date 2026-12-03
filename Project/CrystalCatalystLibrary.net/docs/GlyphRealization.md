@@ -69,3 +69,18 @@ effective regular font, foreground and fallback. It observes renderer font and p
 changes before use. Explicit fonts and the renderer's font and typeface resources
 remain borrowed. [CrystalText](CrystalButton.md) uses the context to measure without
 raster allocation during negotiation and realizes glyphs at the selected font size.
+
+Renderer defaults for regular glyph contexts include synthetic bold and italic
+settings. A renderer-backed context owns its current effective SKFont and
+replaces it when the font settings change. It borrows typefaces and fallback
+resources from the renderer. Varying suggested sizes therefore does not populate
+the renderer's ANSI font cache. Typeface caches retain faces by family. Changing
+the default family clears family resolution results and advances the existing
+glyph policy revision. Changing size, style, foreground, or the fallback object
+advances that revision without disposing shared typefaces. Existing explicit
+SKFont and GlyphContext borrowing rules still apply.
+
+`GlyphLine.MeasureSize` uses the same bearings and descenders as rendering
+without allocating glyph images. Consumers holding a realized line should
+discard it after its glyph policy changes. Frame-only styling leaves these
+resources alone.

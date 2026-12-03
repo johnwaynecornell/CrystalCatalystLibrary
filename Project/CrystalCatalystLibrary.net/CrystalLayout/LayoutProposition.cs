@@ -17,6 +17,18 @@ public sealed class LayoutProposition
     public double ContentArea { get; }
     public double PackingDensity => Area > 0 ? ContentArea / Area : 0;
 
+    /// <summary>Whether this plan and its retained descendants still match their participant revisions.</summary>
+    public bool IsCurrent
+    {
+        get
+        {
+            if (Participant is LayoutParticipant leaf && Revision != leaf.Revision) return false;
+            foreach (var slot in Children)
+                if (!slot.Proposition.IsCurrent) return false;
+            return true;
+        }
+    }
+
     public LayoutProposition(ILayoutParticipant participant, LayoutSize size, string presentation,
         LayoutOrientation orientation = LayoutOrientation.Either, IEnumerable<LayoutSlot>? children = null)
     {

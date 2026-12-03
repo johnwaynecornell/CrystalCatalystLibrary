@@ -14,7 +14,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     private readonly GlyphContext glyphs;
     private SKFont? fontOverride;
     private SKFont? inheritedFont;
-    private (string Family, float Size) inheritedSettings;
+    private (string Family, float Size, bool Bold, bool Italic) inheritedSettings;
     private (SKFont Font, IntPtr Face, float Size, float Scale, float Skew, bool Bold,
         SKFontHinting Hinting, SKFontEdging Edging, bool Subpixel, bool LinearMetrics,
         bool Bitmaps, bool AutoHint, bool BaselineSnap) fontSettings;
@@ -95,10 +95,14 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (fontOverride != null) return fontOverride;
-            var settings = (renderer.FontFamily, renderer.FontSize);
+            var settings = (renderer.FontFamily, renderer.FontSize, renderer.DefaultBold, renderer.DefaultItalic);
             if (inheritedFont == null || inheritedSettings != settings)
             {
-                var replacement = new SKFont(renderer.GetTypeface(settings.FontFamily), settings.FontSize);
+                var replacement = new SKFont(renderer.GetTypeface(settings.FontFamily), settings.FontSize)
+                {
+                    Embolden = settings.DefaultBold,
+                    SkewX = settings.DefaultItalic ? -0.25f : 0
+                };
                 inheritedFont?.Dispose();
                 inheritedFont = replacement;
                 inheritedSettings = settings;
