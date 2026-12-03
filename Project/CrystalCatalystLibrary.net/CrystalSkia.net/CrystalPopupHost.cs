@@ -55,7 +55,7 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
     private ICrystalSkia? content;
     private bool visible;
     private PopupResult? result;
-    private bool captured;
+    private readonly CrystalInteraction input = new();
     private RectangleF windowBounds;
 
     // Styling
@@ -79,10 +79,10 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
     public void Show(ICrystalSkia content, RectangleF windowBounds)
     {
         ArgumentNullException.ThrowIfNull(content);
+        DetachContent();
         this.content = content;
         visible = true;
         result = null;
-        captured = false;
         this.windowBounds = windowBounds;
 
         // Center the popup within the window
@@ -102,7 +102,8 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
         content.Bounds = popupBounds;
 
         // Give focus to the content
-        content.SetFocus(true);
+        input.Add(content);
+        input.SetFocus(content);
     }
 
     /// <summary>Positions visible content within a resized window.</summary>
@@ -111,6 +112,7 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
         this.windowBounds = windowBounds;
         Bounds = contentBounds;
         if (content != null) content.Bounds = contentBounds;
+        input.Refresh();
     }
 
     /// <summary>
@@ -120,59 +122,54 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
     /// <param name="selectedIndex">The selected index.</param>
     public void Accept(string? resultText = null, int selectedIndex = -1)
     {
-        if (!visible) return;
-        visible = false;
-        Bounds = RectangleF.Empty;
-        captured = false;
-        this.result = new PopupResult(PopupResultType.Accepted, resultText, selectedIndex);
-        content?.SetFocus(false);
-        content = null;
-        Closed?.Invoke(this.result);
+        Finish(new PopupResult(PopupResultType.Accepted, resultText, selectedIndex));
     }
 
-    /// <summary>
-    /// Closes the popup with a cancelled result.
-    /// </summary>
-    public void Cancel()
+    /// <summary>Closes the popup with a cancelled result.</summary>
+    public void Cancel() => Finish(new PopupResult(PopupResultType.Cancelled));
+
+    /// <summary>Closes the popup without accepting or cancelling.</summary>
+    public void Close() => Finish(new PopupResult(PopupResultType.Closed));
+
+    private void Finish(PopupResult outcome)
     {
         if (!visible) return;
         visible = false;
         Bounds = RectangleF.Empty;
-        captured = false;
-        this.result = new PopupResult(PopupResultType.Cancelled);
-        content?.SetFocus(false);
-        content = null;
-        Closed?.Invoke(this.result);
+        result = outcome;
+        DetachContent();
+        Closed?.Invoke(outcome);
     }
 
-    /// <summary>
-    /// Closes the popup with a closed result (no explicit acceptance).
-    /// </summary>
-    public void Close()
+    private void DetachContent()
     {
-        if (!visible) return;
-        visible = false;
-        Bounds = RectangleF.Empty;
-        captured = false;
-        this.result = new PopupResult(PopupResultType.Closed);
-        content?.SetFocus(false);
-        content = null;
-        Closed?.Invoke(this.result);
+        input.PointerLeave();
+        if (content is { } child)
+        {
+            content = null;
+            input.Remove(child);
+        }
     }
 
     public RectangleF Bounds { get; set; }
 
+    bool ICrystalInteractionTarget.AcceptsInput => visible;
+
     public void SetFocus(bool focused)
     {
-        if (focused && visible)
+        if (!focused)
         {
-            content?.SetFocus(true);
+            input.CancelCapture();
+            input.PointerLeave();
         }
-        else if (!focused)
-        {
-            content?.SetFocus(false);
-        }
+        input.SetFocus(focused && visible ? content : null);
     }
+
+    /// <summary>Reconciles the content after its geometry or input eligibility changes.</summary>
+    public void RefreshInteraction() => input.Refresh();
+
+    /// <summary>Clears content hover when a manual dispatcher leaves the containing surface.</summary>
+    public void PointerLeave() => input.PointerLeave();
 
     public void OnIdle(double timeSeconds)
     {
@@ -214,23 +211,28 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
 
     void ICrystal.PointerDown(PointF position, CrystalMouseButton button)
     {
-        if (!visible || content is not { } child || !ContainsLocal(position)) return;
-        if (button == CrystalMouseButton.Left) captured = true;
-        child.PointerDown(ToChildLocal(position, child), button);
+        if (!visible) return;
+        if (!ContainsLocal(position))
+        {
+            input.PointerLeave();
+            return;
+        }
+        var point = ToContainingSurface(position);
+        input.PointerDown(point.X, point.Y, button);
     }
 
     void ICrystal.PointerMove(PointF position)
     {
-        if (visible && content is { } child && (captured || ContainsLocal(position)))
-            child.PointerMove(ToChildLocal(position, child));
+        if (!visible) return;
+        var point = ToContainingSurface(position);
+        input.PointerMove(point.X, point.Y, ContainsLocal(position));
     }
 
     void ICrystal.PointerUp(PointF position, CrystalMouseButton button)
     {
-        bool deliver = captured || ContainsLocal(position);
-        if (button == CrystalMouseButton.Left) captured = false;
-        if (visible && content is { } child && deliver)
-            child.PointerUp(ToChildLocal(position, child), button);
+        if (!visible) return;
+        var point = ToContainingSurface(position);
+        input.PointerUp(point.X, point.Y, button, ContainsLocal(position));
     }
 
     private bool ContainsLocal(PointF position) =>
@@ -238,24 +240,20 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
 
     private PointF ToHostLocal(PointF position) => new(position.X - Bounds.X, position.Y - Bounds.Y);
 
-    private PointF ToChildLocal(PointF position, ICrystal child) =>
-        new(position.X + (Bounds.X - child.Bounds.X), position.Y + (Bounds.Y - child.Bounds.Y));
+    private PointF ToContainingSurface(PointF position) => new(position.X + Bounds.X, position.Y + Bounds.Y);
 
-    void ICrystalInteractionTarget.CancelPointerCapture()
-    {
-        captured = false;
-        (content as ICrystalInteractionTarget)?.CancelPointerCapture();
-    }
+    void ICrystalInteractionTarget.CancelPointerCapture() => input.CancelCapture();
 
     void ICrystalInteractionTarget.SetPointerOver(bool over)
     {
-        if (!over) (content as ICrystalInteractionTarget)?.SetPointerOver(false);
+        if (!over) input.PointerLeave();
     }
 
-    void ICrystalInteractionTarget.KeyUp(KeyCode key)
-    {
-        if (visible && content is ICrystalInteractionTarget child && child.AcceptsInput) child.KeyUp(key);
-    }
+    void ICrystalInteractionTarget.UpdatePointerOver(PointF? position) =>
+        input.Refresh(visible && position is PointF point && ContainsLocal(point) ? ToContainingSurface(point) : null);
+
+    /// <summary>Forwards key release to focused and eligible popup content.</summary>
+    public void KeyUp(KeyCode key) => input.KeyUp(key);
 
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
@@ -268,12 +266,12 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
             return;
         }
         // Forward all other keys to content
-        content.KeyDown(key, shift, control);
+        input.KeyDown(key, shift, control);
     }
 
     public void TextInput(string text)
     {
         if (!visible || content == null) return;
-        content.TextInput(text);
+        input.TextInput(text);
     }
 }

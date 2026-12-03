@@ -131,7 +131,7 @@ public class CrystalButtonTests
     [InlineData(KeyCode.Enter)]
     public void KeyboardReleaseActivatesOnceAndFocusLossCancelsIt(KeyCode key)
     {
-        using var button = new CrystalButton();
+        using var button = new CrystalButton { Bounds = new RectangleF(0, 0, 100, 50) };
         int actions = 0;
         button.Activated += _ => actions++;
         var interaction = new CrystalInteraction();

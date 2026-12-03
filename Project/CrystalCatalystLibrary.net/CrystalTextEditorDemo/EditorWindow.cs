@@ -52,7 +52,6 @@ internal sealed class EditorWindow
         // CrystalInteraction owns focus and pointer capture and converts window coordinates
         // to coordinates local to the editor before it dispatches pointer events.
         interaction.Add(editor);
-        interaction.SetFocus(editor);
         window.OnMouseDown = PointerDown;
         window.OnMouseMove = (w, x, y) =>
         {
@@ -94,6 +93,7 @@ internal sealed class EditorWindow
             w.ApplicationRelease();
         };
         Resize(width, height);
+        interaction.SetFocus(editor);
     }
 
     public void Run()
