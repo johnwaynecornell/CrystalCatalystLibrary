@@ -26,6 +26,7 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     private LayoutOrientation contentOrientation = LayoutOrientation.Either;
     private SizeF padding = new(10, 6);
     private float gap = 6;
+    private float cornerRadius = 6, borderThickness = 1, focusBorderThickness = 2;
     private bool enabled = true;
     private bool pointerDown;
     private bool hovered;
@@ -60,6 +61,27 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     public SKColor DisabledBackground { get; set; } = new(38, 42, 49);
     public SKColor Border { get; set; } = new(118, 145, 177);
     public SKColor FocusBorder { get; set; } = new(114, 216, 231);
+
+    public float CornerRadius
+    {
+        get => cornerRadius;
+        set { ValidateDimension(value); cornerRadius = value; }
+    }
+
+    public float BorderThickness
+    {
+        get => borderThickness;
+        set { ValidateDimension(value); borderThickness = value; }
+    }
+
+    public float FocusBorderThickness
+    {
+        get => focusBorderThickness;
+        set { ValidateDimension(value); focusBorderThickness = value; }
+    }
+
+    /// <summary>Replaces the default frame. Draw in the coordinate system of Bounds.</summary>
+    public Action<SKCanvas, CrystalButton>? DrawFrame { get; set; }
 
     public bool Enabled
     {
@@ -257,23 +279,40 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
         if (disposed || bounds.IsEmpty) return;
         if (CurrentPresentation is ButtonPresentation.Text or ButtonPresentation.ImageAndText) Text?.Synchronize();
         if (bounds.IsEmpty) return;
+        if (DrawFrame is { } drawFrame)
+        {
+            int saved = canvas.Save();
+            try { drawFrame(canvas, this); }
+            finally { canvas.RestoreToCount(saved); }
+        }
+        else DrawDefaultFrame(canvas);
+
+        if (CurrentPresentation is ButtonPresentation.Text or ButtonPresentation.ImageAndText) Text?.Draw(canvas);
+        if (CurrentPresentation is ButtonPresentation.Image or ButtonPresentation.ImageAndText) Image?.Draw(canvas);
+    }
+
+    private void DrawDefaultFrame(SKCanvas canvas)
+    {
         var rect = new SKRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
+        float radius = Math.Min(CornerRadius, Math.Min(rect.Width, rect.Height) / 2);
         using var paint = new SKPaint
         {
             IsAntialias = true,
             Color = !Enabled ? DisabledBackground : IsPressed ? PressedBackground : IsHovered ? HoverBackground : Background
         };
-        canvas.DrawRoundRect(rect, 6, 6, paint);
-        rect.Inflate(-1, -1);
-        if (!rect.IsEmpty)
-        {
-            paint.Style = SKPaintStyle.Stroke;
-            paint.StrokeWidth = IsFocused && Enabled ? 2 : 1;
-            paint.Color = IsFocused && Enabled ? FocusBorder : Border;
-            canvas.DrawRoundRect(rect, 5, 5, paint);
-        }
-        if (CurrentPresentation is ButtonPresentation.Text or ButtonPresentation.ImageAndText) Text?.Draw(canvas);
-        if (CurrentPresentation is ButtonPresentation.Image or ButtonPresentation.ImageAndText) Image?.Draw(canvas);
+        canvas.DrawRoundRect(rect, radius, radius, paint);
+        bool focused = IsFocused && Enabled;
+        float stroke = Math.Min(focused ? FocusBorderThickness : BorderThickness, Math.Min(rect.Width, rect.Height));
+        if (stroke <= 0) return;
+        float inset = Math.Max(1, stroke / 2);
+        rect.Inflate(-inset, -inset);
+        if (rect.IsEmpty) return;
+
+        paint.Style = SKPaintStyle.Stroke;
+        paint.StrokeWidth = stroke;
+        paint.Color = focused ? FocusBorder : Border;
+        radius = Math.Max(0, radius - inset);
+        canvas.DrawRoundRect(rect, radius, radius, paint);
     }
 
     public void SetFocus(bool focused)
