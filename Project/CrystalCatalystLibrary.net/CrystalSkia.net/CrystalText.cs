@@ -83,13 +83,19 @@ public sealed class CrystalText : IDisposable
         if (text.Length == 0 || offer.Width <= 0 || offer.Height <= 0) yield break;
 
         var measures = new Dictionary<float, SizeF?>();
-        SizeF? natural = Measure(1);
-        if (natural is not { Width: > 0, Height: > 0 } size) yield break;
-        var (estimatedMin, estimatedMax) = sizeRange.ScaleLimits(size, offer);
+        float limit = context.MaximumVisualScale();
+        float reference = Math.Min(1, limit);
+        SizeF? referenceSize = Measure(reference);
+        for (int i = 0; i < 12 && referenceSize is null && reference > 0; i++)
+            referenceSize = Measure(reference /= 2);
+        if (referenceSize is not { Width: > 0, Height: > 0 } size) yield break;
+        var (minRatio, maxRatio) = sizeRange.ScaleLimits(size, offer);
+        float estimatedMin = minRatio * reference;
+        float estimatedMax = maxRatio * reference;
 
         // Hinted advances and raster padding are not linear in font size. Verify
         // actual metrics, using the proportional limits only as starting estimates.
-        float maximum = Boundary(0, Math.Min(32768, Math.Max(2, estimatedMax * 2)), UpperFit, wantLargest: true);
+        float maximum = Boundary(0, Math.Min(limit, Math.Max(reference * 2, estimatedMax * 2)), UpperFit, wantLargest: true);
         float minimum = Boundary(0, maximum, LowerFit, wantLargest: false);
         var seen = new HashSet<SizeF>();
         foreach (var (scale, label) in new[] { (1f, "Natural text"), (maximum, "Fitted text"),
@@ -104,7 +110,7 @@ public sealed class CrystalText : IDisposable
 
         SizeF? Measure(float scale)
         {
-            if (scale <= 0) return null;
+            if (scale <= 0 || scale > limit) return null;
             if (measures.TryGetValue(scale, out var measured)) return measured;
             using var probe = context.CreateScaled(scale);
             try

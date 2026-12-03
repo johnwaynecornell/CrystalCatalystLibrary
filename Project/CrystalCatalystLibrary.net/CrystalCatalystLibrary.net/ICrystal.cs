@@ -91,6 +91,8 @@ public sealed class CrystalInteraction
         if (button == CrystalMouseButton.Left) captured = null;
         SetHover(HitTest(x, y));
         if (target is not null && AcceptsInput(target)) target.PointerUp(Local(target, x, y), button);
+        else if (button == CrystalMouseButton.Left)
+            (target as ICrystalInteractionTarget)?.CancelPointerCapture();
     }
 
     public void PointerLeave() => SetHover(null);

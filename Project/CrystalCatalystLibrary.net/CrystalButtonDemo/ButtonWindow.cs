@@ -41,7 +41,7 @@ internal sealed class ButtonWindow
         font = new SKFont(typeface, 15);
         window = CrystalWindow.Create(width, height, "CrystalButton Demo");
         window.ApplicationRetain();
-        var renderer = new AnsiSkiaRenderer { FontFamily = "Arial", FontSize = 21, DefaultFg = new SKColor(238, 245, 255) };
+        var renderer = new AnsiSkiaRenderer { FontFamily = typeface.FamilyName, FontSize = 21, DefaultFg = new SKColor(238, 245, 255) };
         pictograph = Keep(new CrystalText("😀", renderer, (_, glyphPaint) => glyphPaint.Color = new SKColor(255, 210, 112))
         {
             SizeRange = new(new SizeF(8, 10), new SizeF(252, 194))
@@ -261,12 +261,17 @@ internal sealed class ButtonWindow
         paint.Style = SKPaintStyle.Fill;
         foreach (var button in buttons) button.OnDraw(canvas);
         string modes = string.Join("   ·   ", buttons.Where(b => b.Accepted is not null)
-            .Select(b => $"{b.CurrentPresentation} {b.Bounds.Width:0}×{b.Bounds.Height:0}"));
+            .Select(b => $"{Presentation(b)} {b.Bounds.Width:0}×{b.Bounds.Height:0}"));
         Label(modes, Margin, frame.Height - 41, 12);
         Label(lastAction, Margin, frame.Height - 17);
         canvas.Flush();
         w.PresentImage("rgba:int8", frame.GetPixels(), (IntPtr)frame.ByteCount, frame.Width, frame.Height);
     }
+
+    private static string Presentation(CrystalButton button) =>
+        button.CurrentPresentation == ButtonPresentation.ImageAndText
+            ? $"Image+Text ({(button.Accepted!.Orientation == LayoutOrientation.Horizontal ? "H" : "V")})"
+            : button.CurrentPresentation.ToString();
 
     private void Label(string text, float x, float y, float size = 14)
     {

@@ -69,6 +69,13 @@ public sealed class GlyphContext : IDisposable
         policyRevision = current;
     }
 
+    internal float MaximumVisualScale()
+    {
+        float natural = primaryFont().Size;
+        return float.IsFinite(natural) && natural > 0
+            ? (float)Math.Min(float.MaxValue, 16384d / natural / rasterScale) : 0;
+    }
+
     internal GlyphContext CreateScaled(float scale)
     {
         Synchronize();
@@ -105,7 +112,7 @@ public sealed class GlyphContext : IDisposable
     private GlyphInstance Realize(string glyph, bool rasterize)
     {
         var font = primaryFont();
-        if (limitRaster && font.Size * fontScale * rasterScale > 16384) throw new GlyphRasterLimitException();
+        if (limitRaster && (double)font.Size * fontScale * rasterScale > 16384) throw new GlyphRasterLimitException();
         var face = resolveTypeface?.Invoke(glyph) ?? font.Typeface;
         using var alternate = fontScale == 1 && face == font.Typeface ? null : DeriveFont(font, face);
         using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };

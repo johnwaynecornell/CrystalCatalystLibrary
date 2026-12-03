@@ -138,6 +138,7 @@ public sealed class GlyphLine
 
     public void Draw(SKCanvas canvas, float x, float baseline)
     {
+        context.Synchronize();
         if (revision != context.Revision)
             throw new InvalidOperationException("Rebuild the line after its glyph context changes.");
         for (int i = 0; i < Glyphs.Count; i++)

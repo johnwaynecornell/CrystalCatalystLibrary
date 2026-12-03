@@ -7,7 +7,13 @@ registration order, focuses on primary-button presses, and captures primary drag
 release. Its `PointerDown`, `PointerMove`, `PointerUp`, `KeyDown`, and `TextInput`
 methods are intended to be called by the host's window callbacks. The host tracks
 modifier keys and supplies the `shift` and `control` flags. An outside primary press
-clears focus. `SetFocus(null)` can also clear focus when the window loses focus.
+clears focus. `SetFocus(null)` clears focus and pending primary capture when the
+window loses focus. `PointerLeave()` clears hover while retaining capture during a drag.
+`CancelCapture()` cancels a primary press explicitly. Controls can implement the optional
+`ICrystalInteractionTarget` to receive hover, capture cancellation, and key-release
+notifications, and to opt out of input while disabled. Forward window key releases
+through `KeyUp` for these controls. The X11 dispatcher suppresses the synthetic
+release from an autorepeat release/press pair while retaining the repeated press. See [CrystalButton](CrystalButton.md).
 
 `CrystalTextEditor` lives in `CrystalSkia.net` and implements `ICrystalSkia`. Construct it
 with bounds and an optional `AnsiSkiaRenderer` to use the renderer's current font family,
