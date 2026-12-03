@@ -239,6 +239,16 @@ namespace NewAge {
     }
 
     void CrystalApplication_X11::DispatchEvent(XEvent &event) {
+        // X11 can send a synthetic release/press pair for autorepeat. Keep
+        // the repeated press, but only deliver a release when the key goes up.
+        if (event.type == KeyRelease && XPending(event.xkey.display)) {
+            XEvent next;
+            XPeekEvent(event.xkey.display, &next);
+            if (next.type == KeyPress && next.xkey.window == event.xkey.window &&
+                next.xkey.keycode == event.xkey.keycode && next.xkey.time == event.xkey.time)
+                return;
+        }
+
         P_INSTANCE(WindowHandle) window_handle = nullptr;
         if (XFindContext(event.xany.display, event.xany.window, windowContext, (P_INSTANCE(XPointer)) & window_handle) != 0) {
             return;
