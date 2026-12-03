@@ -146,7 +146,10 @@ popupHost.Show(control, new RectangleF(0, 0, 800f, 600f));
 
 The popup draws a semi-transparent backdrop and a border around the content. Register it
 with `CrystalInteraction` so pointer and keyboard events reach it, or route events
-manually when the popup is visible.
+manually when the popup is visible. Its public pointer methods accept window coordinates
+for manual dispatch (including SlideScramble). Its explicit `ICrystal` methods receive
+host-local coordinates from the router. Both paths dispatch child-local coordinates to
+the content, including during a captured drag outside the popup.
 
 ### OpenGL PixData presenter
 

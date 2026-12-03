@@ -201,50 +201,45 @@ public sealed class CrystalPopupHost : ICrystalSkia
 
     private static SKColor ToSkColor(Color color) => new(color.R, color.G, color.B, color.A);
 
-    public void PointerDown(PointF position, CrystalMouseButton button)
-    {
-        if (!visible || content == null) return;
+    /// <summary>Dispatches a window-coordinate press for hosts that route the modal manually.</summary>
+    public void PointerDown(PointF position, CrystalMouseButton button) =>
+        ((ICrystal)this).PointerDown(ToHostLocal(position), button);
 
-        // Check if click is within popup bounds
-        if (Bounds.Contains(position.X, position.Y))
-        {
-            captured = true;
-            // Convert to local coordinates for content
-            PointF local = new(position.X - Bounds.X, position.Y - Bounds.Y);
-            content.PointerDown(local, button);
-        }
-        else
-        {
-            // Click outside popup — do not close automatically; let the caller handle it
-        }
+    /// <summary>Dispatches a window-coordinate move for hosts that route the modal manually.</summary>
+    public void PointerMove(PointF position) => ((ICrystal)this).PointerMove(ToHostLocal(position));
+
+    /// <summary>Dispatches a window-coordinate release for hosts that route the modal manually.</summary>
+    public void PointerUp(PointF position, CrystalMouseButton button) =>
+        ((ICrystal)this).PointerUp(ToHostLocal(position), button);
+
+    void ICrystal.PointerDown(PointF position, CrystalMouseButton button)
+    {
+        if (!visible || content is not { } child || !ContainsLocal(position)) return;
+        if (button == CrystalMouseButton.Left) captured = true;
+        child.PointerDown(ToChildLocal(position, child), button);
     }
 
-    public void PointerMove(PointF position)
+    void ICrystal.PointerMove(PointF position)
     {
-        if (!visible || content == null) return;
-
-        if (captured || Bounds.Contains(position.X, position.Y))
-        {
-            PointF local = new(position.X - Bounds.X, position.Y - Bounds.Y);
-            content.PointerMove(local);
-        }
+        if (visible && content is { } child && (captured || ContainsLocal(position)))
+            child.PointerMove(ToChildLocal(position, child));
     }
 
-    public void PointerUp(PointF position, CrystalMouseButton button)
+    void ICrystal.PointerUp(PointF position, CrystalMouseButton button)
     {
-        if (!visible || content == null) return;
-
-        if (captured || Bounds.Contains(position.X, position.Y))
-        {
-            PointF local = new(position.X - Bounds.X, position.Y - Bounds.Y);
-            content.PointerUp(local, button);
-        }
-
-        if (button == CrystalMouseButton.Left)
-        {
-            captured = false;
-        }
+        bool deliver = captured || ContainsLocal(position);
+        if (button == CrystalMouseButton.Left) captured = false;
+        if (visible && content is { } child && deliver)
+            child.PointerUp(ToChildLocal(position, child), button);
     }
+
+    private bool ContainsLocal(PointF position) =>
+        new RectangleF(0, 0, Bounds.Width, Bounds.Height).Contains(position);
+
+    private PointF ToHostLocal(PointF position) => new(position.X - Bounds.X, position.Y - Bounds.Y);
+
+    private PointF ToChildLocal(PointF position, ICrystal child) =>
+        new(position.X + (Bounds.X - child.Bounds.X), position.Y + (Bounds.Y - child.Bounds.Y));
 
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
