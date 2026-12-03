@@ -1,0 +1,354 @@
+using System.Drawing;
+using CrystalCatalystLibrary.net;
+using CrystalLayout;
+using SkiaSharp;
+
+namespace CrystalSkia.net;
+
+/// <summary>Packages a layout plan, optional drawing bindings and a local input surface.</summary>
+public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget, IDisposable
+{
+    private readonly ILayoutParticipant content;
+    private readonly LayoutParticipant participant;
+    private readonly CrystalInteraction interaction = new();
+    private readonly Dictionary<ILayoutParticipant, Binding> bindings = new(ReferenceEqualityComparer.Instance);
+    private Binding[] active = [];
+    private LayoutProposition? accepted;
+    private RectangleF bounds;
+    private SizeF padding;
+    private bool visible = true, enabled = true, disposed, focused;
+    private ICrystal? previousFocus;
+
+    public CrystalLayoutHost(ILayoutParticipant content)
+    {
+        this.content = content ?? throw new ArgumentNullException(nameof(content));
+        participant = new LayoutParticipant(Suggest, Arrange);
+    }
+
+    public ILayoutParticipant Layout => participant;
+    public LayoutProposition? Accepted => accepted is { IsCurrent: true } ? accepted : null;
+    public ICrystal? FocusedChild => AcceptsInput && focused ? interaction.Focused : null;
+    public ICrystal? FocusedLeaf => FocusedChild is CrystalLayoutHost host ? host.FocusedLeaf : FocusedChild;
+    public bool AcceptsInput => !disposed && Visible && Enabled && Accepted is not null &&
+        active.Any(binding => binding.Target is { } target && Eligible(target));
+
+    public RectangleF Bounds
+    {
+        get => bounds;
+        set
+        {
+            if (bounds == value) return;
+            if (Accepted is { } plan && value.Size == bounds.Size)
+                Layout.Arrange(plan, (value.X, value.Y));
+            else
+                Unarrange();
+        }
+    }
+
+    public SizeF Padding
+    {
+        get => padding;
+        set
+        {
+            Measure(value.Width, nameof(value));
+            Measure(value.Height, nameof(value));
+            if (padding == value) return;
+            padding = value;
+            InvalidateLayout();
+        }
+    }
+
+    public bool Visible
+    {
+        get => visible;
+        set { if (visible == value) return; visible = value; RefreshInteraction(); }
+    }
+
+    public bool Enabled
+    {
+        get => enabled;
+        set { if (enabled == value) return; enabled = value; RefreshInteraction(); }
+    }
+
+    public bool ClipContent { get; set; } = true;
+    public SKColor Background { get; set; } = SKColors.Transparent;
+    public SKColor Border { get; set; } = SKColors.Transparent;
+    public float CornerRadius { get; set; }
+    public float BorderThickness { get; set; }
+
+    /// <summary>Draws in the containing surface using Bounds, before local content is drawn.</summary>
+    public Action<SKCanvas, CrystalLayoutHost>? DrawFrame { get; set; }
+
+    /// <summary>Registers borrowed visual and input capabilities at one plan node.</summary>
+    public void Bind(ILayoutParticipant item, Action<SKCanvas>? draw = null, ICrystal? target = null)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(item);
+        if (ReferenceEquals(item, Layout) || ReferenceEquals(target, this))
+            throw new ArgumentException("A host cannot bind itself.", nameof(item));
+        if (target is not null && bindings.Values.Any(binding => ReferenceEquals(binding.Target, target)))
+            throw new ArgumentException("The input target is already bound.", nameof(target));
+        bindings.Add(item, new Binding(draw, target));
+        try { Rebind(); }
+        catch { bindings.Remove(item); throw; }
+    }
+
+    public void Bind(ILayoutParticipant item, ICrystalSkia control) => Bind(item, control.OnDraw, control);
+    public void Bind(CrystalLayoutHost host) => Bind(host.Layout, host);
+    public void Bind(CrystalButton button) => Bind(button.Layout, button);
+    public void Bind(CrystalText text) => Bind(text.Layout, text.Draw);
+    public void Bind(CrystalImage image) => Bind(image.Layout, image.Draw);
+
+    public bool Unbind(ILayoutParticipant item)
+    {
+        if (!bindings.Remove(item, out var binding)) return false;
+        try { Rebind(); }
+        catch { bindings.Add(item, binding); throw; }
+        if (ReferenceEquals(previousFocus, binding.Target)) previousFocus = null;
+        return true;
+    }
+
+    /// <summary>Expires this host's plans when an application-owned sizing policy changes.</summary>
+    public void InvalidateLayout()
+    {
+        participant.Invalidate();
+        Unarrange();
+    }
+
+    private IEnumerable<LayoutProposition> Suggest(LayoutParticipant owner, (float Width, float Height) offer,
+        LayoutOrientation orientation)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        var inner = (offer.Width - 2 * padding.Width, offer.Height - 2 * padding.Height);
+        if (inner.Item1 < 0 || inner.Item2 < 0) yield break;
+        foreach (var plan in content.Suggest(inner, orientation))
+        {
+            var size = (Width: padding.Width + plan.Size.Width + padding.Width,
+                Height: padding.Height + plan.Size.Height + padding.Height);
+            if (size.Width <= offer.Width && size.Height <= offer.Height)
+                yield return new(owner, size, plan.Presentation, plan.Orientation,
+                    [new LayoutSlot(plan, (padding.Width, padding.Height))]);
+        }
+    }
+
+    private void Arrange(LayoutProposition plan, (float X, float Y) origin)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (plan.Children.Count != 1 || !ReferenceEquals(plan.Children[0].Proposition.Participant, content))
+            throw new ArgumentException("Expected a host plan with its content.", nameof(plan));
+        if (!plan.IsCurrent) throw new InvalidOperationException("The content plan has expired. Negotiate again.");
+        var slot = plan.Children[0];
+        var next = new RectangleF(origin.X, origin.Y, plan.Size.Width, plan.Size.Height);
+        if (!ReferenceEquals(accepted, plan))
+        {
+            var nextBindings = ResolveBindings(plan);
+            new LayoutPlacement(slot.Proposition, slot.Offset).Arrange();
+            accepted = plan;
+            SetActive(nextBindings);
+        }
+        if (bounds.Location != next.Location)
+        {
+            interaction.CancelCapture();
+            interaction.PointerLeave();
+        }
+        bounds = next;
+        RefreshInteraction();
+    }
+
+    private Binding[] ResolveBindings(LayoutProposition? plan)
+    {
+        if (plan is null) return [];
+        var result = new List<Binding>();
+        var seen = new HashSet<ILayoutParticipant>(ReferenceEqualityComparer.Instance);
+        Visit(plan.Children[0].Proposition);
+        return result.ToArray();
+
+        void Visit(LayoutProposition node)
+        {
+            if (bindings.TryGetValue(node.Participant, out var binding))
+            {
+                if (!seen.Add(node.Participant))
+                    throw new InvalidOperationException("A bound participant can only occur once in a host plan.");
+                result.Add(binding);
+                return;
+            }
+            foreach (var child in node.Children) Visit(child.Proposition);
+        }
+    }
+
+    private void Rebind() => SetActive(ResolveBindings(Accepted));
+
+    private void SetActive(Binding[] next)
+    {
+        var oldTargets = active.Where(b => b.Target is not null).Select(b => b.Target!);
+        var nextTargets = next.Where(b => b.Target is not null).Select(b => b.Target!);
+        if (!oldTargets.SequenceEqual(nextTargets, ReferenceEqualityComparer.Instance))
+        {
+            var last = interaction.Focused;
+            foreach (var target in oldTargets) interaction.Remove(target);
+            foreach (var target in nextTargets) interaction.Add(target);
+            if (last is not null && nextTargets.Contains(last, ReferenceEqualityComparer.Instance) && Eligible(last))
+                interaction.SetFocus(last);
+            if (previousFocus is not null && !nextTargets.Contains(previousFocus, ReferenceEqualityComparer.Instance))
+                previousFocus = null;
+        }
+        active = next;
+        interaction.Refresh();
+    }
+
+    private void Unarrange()
+    {
+        accepted = null;
+        bounds = RectangleF.Empty;
+        SetFocus(false);
+        SetActive([]);
+    }
+
+    public void RefreshInteraction()
+    {
+        if (accepted is not null && Accepted is null) Unarrange();
+        if (!AcceptsInput) SetFocus(false);
+        else interaction.Refresh();
+    }
+
+    public void SetFocus(bool value)
+    {
+        if (!value || !AcceptsInput)
+        {
+            previousFocus = interaction.Focused ?? previousFocus;
+            focused = false;
+            interaction.CancelCapture();
+            interaction.SetFocus(null);
+            interaction.PointerLeave();
+            return;
+        }
+        if (focused) return;
+        focused = true;
+        if (previousFocus is { } saved && FocusChild(saved)) return;
+        MoveFocus(backwards: false);
+    }
+
+    public bool FocusChild(ICrystal target)
+    {
+        if (!focused || !AcceptsInput || !Eligible(target) || !active.Any(b => ReferenceEquals(b.Target, target)))
+            return false;
+        interaction.SetFocus(target);
+        return true;
+    }
+
+    /// <summary>Moves inside this scope. A false result lets the parent continue traversal.</summary>
+    public bool MoveFocus(bool backwards, bool wrap = false)
+    {
+        if (!focused || !AcceptsInput) return false;
+        var current = interaction.Focused;
+        if (current is CrystalLayoutHost nested && nested.MoveFocus(backwards)) return true;
+        int step = backwards ? -1 : 1;
+        int edge = backwards ? active.Length - 1 : 0;
+        int start = current is null ? edge : Array.FindIndex(active, b => ReferenceEquals(b.Target, current)) + step;
+        if (TryFocusFrom(start)) return true;
+        return wrap && start != edge && TryFocusFrom(edge);
+
+        bool TryFocusFrom(int index)
+        {
+            for (; index >= 0 && index < active.Length; index += step)
+            {
+                if (active[index].Target is not { } target || !FocusChild(target)) continue;
+                if (target is CrystalLayoutHost scope) scope.FocusEdge(backwards);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    private void FocusEdge(bool backwards)
+    {
+        interaction.SetFocus(null);
+        MoveFocus(backwards);
+    }
+
+    public void UpdatePointerOver(PointF? position) =>
+        interaction.Refresh(AcceptsInput && position is PointF point && Contains(point) ? point : null);
+
+    public void SetPointerOver(bool over) { if (!over) interaction.PointerLeave(); }
+    public void CancelPointerCapture() => interaction.CancelCapture();
+    public void PointerDown(PointF position, CrystalMouseButton button)
+    {
+        if (AcceptsInput && Contains(position)) interaction.PointerDown(position.X, position.Y, button);
+    }
+    public void PointerMove(PointF position)
+    {
+        if (AcceptsInput) interaction.PointerMove(position.X, position.Y, Contains(position));
+        else RefreshInteraction();
+    }
+    public void PointerUp(PointF position, CrystalMouseButton button)
+    {
+        if (AcceptsInput) interaction.PointerUp(position.X, position.Y, button, Contains(position));
+        else RefreshInteraction();
+    }
+    public void KeyDown(KeyCode key, bool shift, bool control)
+    {
+        if (FocusedChild is not null) interaction.KeyDown(key, shift, control);
+    }
+    public void KeyUp(KeyCode key) { if (FocusedChild is not null) interaction.KeyUp(key); }
+    public void TextInput(string text) { if (FocusedChild is not null) interaction.TextInput(text); }
+    public void OnIdle(double timeSeconds) { if (Visible && Accepted is not null) interaction.OnIdle(timeSeconds); }
+
+    public void OnDraw(SKCanvas canvas)
+    {
+        if (disposed || !Visible || Accepted is null) return;
+        Isolate(canvas, () =>
+        {
+            if (DrawFrame is { } draw) Isolate(canvas, () => draw(canvas, this));
+            else PaintFrame(canvas);
+            canvas.Translate(bounds.X, bounds.Y);
+            if (ClipContent) canvas.ClipRect(SKRect.Create(bounds.Width, bounds.Height));
+            foreach (var binding in active)
+                if (binding.Draw is { } drawContent) Isolate(canvas, () => drawContent(canvas));
+        });
+    }
+
+    private void PaintFrame(SKCanvas canvas)
+    {
+        if (Background.Alpha == 0 && (Border.Alpha == 0 || BorderThickness <= 0)) return;
+        var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        float radius = float.IsFinite(CornerRadius) ? Math.Clamp(CornerRadius, 0, Math.Min(rect.Width, rect.Height) / 2) : 0;
+        using var paint = new SKPaint { Color = Background, IsAntialias = true };
+        if (Background.Alpha != 0) canvas.DrawRoundRect(rect, radius, radius, paint);
+        if (!float.IsFinite(BorderThickness) || BorderThickness <= 0 || Border.Alpha == 0) return;
+        float inset = BorderThickness / 2;
+        rect.Inflate(-inset, -inset);
+        if (rect.IsEmpty) return;
+        paint.Style = SKPaintStyle.Stroke;
+        paint.StrokeWidth = BorderThickness;
+        paint.Color = Border;
+        canvas.DrawRoundRect(rect, Math.Max(0, radius - inset), Math.Max(0, radius - inset), paint);
+    }
+
+    private static void Isolate(SKCanvas canvas, Action draw)
+    {
+        int saved = canvas.Save();
+        try { draw(); }
+        finally { canvas.RestoreToCount(saved); }
+    }
+
+    private bool Contains(PointF position) => new RectangleF(0, 0, bounds.Width, bounds.Height).Contains(position);
+
+    private static bool Eligible(ICrystal target) => target.Bounds.Width > 0 && target.Bounds.Height > 0 &&
+        (target is not ICrystalInteractionTarget advanced || advanced.AcceptsInput);
+
+    private static void Measure(float value, string parameter)
+    {
+        if (!float.IsFinite(value) || value < 0) throw new ArgumentOutOfRangeException(parameter);
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        InvalidateLayout();
+        bindings.Clear();
+        previousFocus = null;
+    }
+
+    private sealed record Binding(Action<SKCanvas>? Draw, ICrystal? Target);
+}
