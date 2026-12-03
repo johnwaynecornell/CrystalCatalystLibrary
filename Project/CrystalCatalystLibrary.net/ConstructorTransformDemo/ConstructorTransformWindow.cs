@@ -10,6 +10,40 @@ internal sealed class ConstructorTransformWindow
 {
     private const int Margin = 16;
     private const int Shift = 36;
+    private static readonly ConstructorTransformAppearance DefaultAppearance = new();
+    private static readonly (string Name, ConstructorTransformAppearance Appearance)[] Appearances =
+    [
+        ("Default", DefaultAppearance),
+        ("Contrast", DefaultAppearance with
+        {
+            EditorBackground = Color.FromArgb(40, 27, 52),
+            EditorAccent = Color.FromArgb(191, 130, 219),
+            PanelBackground = new SKColor(36, 25, 46),
+            PanelBorder = new SKColor(130, 90, 153),
+            ButtonStyle = CrystalButtonStyle.Default with
+            {
+                Background = new SKColor(104, 60, 121),
+                HoverBackground = new SKColor(129, 73, 148),
+                PressedBackground = new SKColor(80, 41, 95),
+                CornerRadius = 0,
+                BorderThickness = 2
+            }
+        }),
+        ("Large type", DefaultAppearance with
+        {
+            FontFamily = "DejaVu Sans",
+            SuggestedFontSize = 26,
+            Italic = true,
+            ButtonStyle = CrystalButtonStyle.Default with
+            {
+                CornerRadius = 13,
+                Font = new CrystalFontAppearance
+                {
+                    Family = "DejaVu Serif", SuggestedFontSize = 22, Bold = true, Italic = false
+                }
+            }
+        })
+    ];
     private readonly CrystalWindow window;
     private readonly CrystalTextClipboard clipboard;
     private readonly ConstructorTransformPanel panel;
@@ -25,6 +59,7 @@ internal sealed class ConstructorTransformWindow
     private SKCanvas? canvas;
     private LayoutProposition? plan;
     private bool shifted;
+    private int appearanceIndex;
 
     internal ConstructorTransformWindow()
     {
@@ -46,6 +81,8 @@ internal sealed class ConstructorTransformWindow
         root.Bind(moveButton);
         root.Bind(panel.Host);
         input.Add(root);
+        panel.LayoutChanged += NegotiateLayout;
+        panel.AppearanceChanged += window.QueueRedraw;
 
         window.OnResize = (_, width, height) => Resize(width, height);
         window.OnDraw = Draw;
@@ -81,6 +118,13 @@ internal sealed class ConstructorTransformWindow
             frame = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
             canvas = new SKCanvas(frame);
         }
+        NegotiateLayout();
+    }
+
+    private void NegotiateLayout()
+    {
+        int width = frame?.Width ?? 0;
+        int height = frame?.Height ?? 0;
         plan = root.Layout.Suggest((Math.Max(0, width - 2 * Margin - Shift), Math.Max(0, height - 2 * Margin - 24)))
             .FirstOrDefault();
         Place();
@@ -88,6 +132,11 @@ internal sealed class ConstructorTransformWindow
 
     private void Place()
     {
+        if (plan is { IsCurrent: false })
+        {
+            NegotiateLayout();
+            return;
+        }
         if (plan is null) root.Bounds = RectangleF.Empty;
         else
         {
@@ -115,7 +164,12 @@ internal sealed class ConstructorTransformWindow
 
         try
         {
-            if (key == KeyCode.Tab)
+            if (key == KeyCode.F2 && !control)
+            {
+                appearanceIndex = (appearanceIndex + 1) % Appearances.Length;
+                panel.Appearance = Appearances[appearanceIndex].Appearance;
+            }
+            else if (key == KeyCode.Tab)
             {
                 if (input.Focused is null) input.SetFocus(root);
                 root.MoveFocus(shift, wrap: true);
@@ -139,7 +193,7 @@ internal sealed class ConstructorTransformWindow
         canvas.Clear(new SKColor(13, 21, 33));
         root.OnDraw(canvas);
         string details = panel.Host.Accepted is { } accepted
-            ? $"Panel {accepted.Size.Width:0} × {accepted.Size.Height:0}   ·   Tab / Shift+Tab crosses the panel boundary"
+            ? $"F2 Appearance · {Appearances[appearanceIndex].Name}   |   Panel {accepted.Size.Width:0} × {accepted.Size.Height:0}   |   Tab / Shift+Tab"
             : "Increase window size to fit the panel.";
         canvas.DrawText(details, Margin, frame.Height - 12, font, ink);
         canvas.Flush();
@@ -156,6 +210,8 @@ internal sealed class ConstructorTransformWindow
 
     private void Close(CrystalWindow w)
     {
+        panel.LayoutChanged -= NegotiateLayout;
+        panel.AppearanceChanged -= window.QueueRedraw;
         input.Remove(root);
         root.Dispose();
         panel.Dispose();
