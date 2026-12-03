@@ -31,6 +31,8 @@ public sealed class LayoutGroup : ILayoutParticipant
     public void Arrange(LayoutProposition proposition, LayoutPoint location)
     {
         LayoutPlacement.Validate(proposition, location, this);
+        if (!proposition.IsCurrent)
+            throw new InvalidOperationException("A child presentation has expired. Request a new presentation.");
         var placement = new LayoutPlacement(proposition, location);
         VisitLeaves(placement, commit: false);
         VisitLeaves(placement, commit: true);

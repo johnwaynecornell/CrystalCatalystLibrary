@@ -27,7 +27,8 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
 
     public ILayoutParticipant Layout => participant;
     public LayoutProposition? Accepted => accepted is { IsCurrent: true } ? accepted : null;
-    public ICrystal? FocusedChild => AcceptsInput && focused ? interaction.Focused : null;
+    public ICrystal? FocusedChild => AcceptsInput && focused && interaction.Focused is { } child && Eligible(child)
+        ? child : null;
     public ICrystal? FocusedLeaf => FocusedChild is CrystalLayoutHost host ? host.FocusedLeaf : FocusedChild;
     public bool AcceptsInput => !disposed && Visible && Enabled && Accepted is not null &&
         active.Any(binding => binding.Target is { } target && Eligible(target));
@@ -176,7 +177,11 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         }
     }
 
-    private void Rebind() => SetActive(ResolveBindings(Accepted));
+    private void Rebind()
+    {
+        SetActive(ResolveBindings(Accepted));
+        RefreshInteraction();
+    }
 
     private void SetActive(Binding[] next)
     {
@@ -200,30 +205,39 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     {
         accepted = null;
         bounds = RectangleF.Empty;
-        SetFocus(false);
+        ClearLocalFocus();
         SetActive([]);
     }
 
     public void RefreshInteraction()
     {
         if (accepted is not null && Accepted is null) Unarrange();
-        if (!AcceptsInput) SetFocus(false);
-        else interaction.Refresh();
+        if (!AcceptsInput)
+        {
+            ClearLocalFocus();
+            return;
+        }
+        interaction.Refresh();
+        if (focused && interaction.Focused is null) RestoreFocus();
     }
 
     public void SetFocus(bool value)
     {
-        if (!value || !AcceptsInput)
-        {
-            previousFocus = interaction.Focused ?? previousFocus;
-            focused = false;
-            interaction.CancelCapture();
-            interaction.SetFocus(null);
-            interaction.PointerLeave();
-            return;
-        }
-        if (focused) return;
-        focused = true;
+        focused = value && !disposed;
+        if (!focused || !AcceptsInput) ClearLocalFocus();
+        else if (interaction.Focused is null) RestoreFocus();
+    }
+
+    private void ClearLocalFocus()
+    {
+        previousFocus = interaction.Focused ?? previousFocus;
+        interaction.CancelCapture();
+        interaction.SetFocus(null);
+        interaction.PointerLeave();
+    }
+
+    private void RestoreFocus()
+    {
         if (previousFocus is { } saved && FocusChild(saved)) return;
         MoveFocus(backwards: false);
     }
@@ -266,8 +280,11 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         MoveFocus(backwards);
     }
 
-    public void UpdatePointerOver(PointF? position) =>
-        interaction.Refresh(AcceptsInput && position is PointF point && Contains(point) ? point : null);
+    public void UpdatePointerOver(PointF? position)
+    {
+        if (AcceptsInput) interaction.Refresh(position is PointF point && Contains(point) ? point : null);
+        else RefreshInteraction();
+    }
 
     public void SetPointerOver(bool over) { if (!over) interaction.PointerLeave(); }
     public void CancelPointerCapture() => interaction.CancelCapture();
