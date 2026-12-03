@@ -136,8 +136,8 @@ internal static class ConstructorTransformWindow
             panel.Dispose();
             moveButton.Dispose();
             moveLabel.Dispose();
-            foreach (var typeface in buttonRenderer.TypefaceCache.Values) typeface.Dispose();
             buttonRenderer.TypefaceCache.Clear();
+            buttonRenderer.FamilyCache.Clear();
             font.Dispose();
             face.Dispose();
             ink.Dispose();

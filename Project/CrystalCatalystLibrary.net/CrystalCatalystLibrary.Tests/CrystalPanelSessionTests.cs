@@ -1,0 +1,291 @@
+using System.Drawing;
+using ConstructorTransformDemo;
+using CrystalCatalystLibrary.net;
+using CrystalLayout;
+using CrystalSkia.net;
+using SkiaSharp;
+using Xunit;
+
+namespace CrystalCatalystLibrary.Tests;
+
+public sealed class CrystalPanelSessionTests
+{
+    [Fact]
+    public void RedrawAndRelocateReuseThePlanAndResizeReplacesTheSurface()
+    {
+        using var panel = new ProbePanel();
+        int requests = 0;
+        int paints = 0;
+        SKBitmap? lastFrame = null;
+        float shift = 0;
+        using var session = new CrystalPanelSession(panel, false, new CrystalPanelWindowOptions
+        {
+            Margins = new LayoutMargins(4, 6, 4, 6),
+            PlaceRoot = (_, area) => new PointF(area.X + shift, area.Y),
+            BeforeDraw = (canvas, _) => canvas.Translate(500, 500),
+            AfterDraw = (canvas, size) => Assert.Equal(SKMatrix.Identity, canvas.TotalMatrix)
+        }, () => requests++, frame => { lastFrame = frame; paints++; });
+
+        session.Resize(60, 50);
+        var initial = session.Accepted;
+        Assert.NotNull(initial);
+        Assert.Equal((52f, 38f), panel.LastOffer);
+        Assert.Equal(new PointF(4, 6), panel.Host.Bounds.Location);
+        panel.Redraw();
+        panel.Redraw();
+        Assert.Equal(1, requests);
+        session.Draw();
+        var surface = lastFrame!;
+        Assert.Equal(SKColors.Red, surface.GetPixel(4, 6));
+        shift = 9;
+        session.Relocate();
+        session.Draw();
+        Assert.Equal(SKColors.Red, surface.GetPixel(13, 6));
+        Assert.Same(initial, session.Accepted);
+        Assert.Same(surface, lastFrame);
+        Assert.Equal(1, panel.Suggestions);
+
+        panel.ChangeLayout();
+        Assert.Same(initial, session.Accepted);
+        session.Draw();
+        Assert.NotSame(initial, session.Accepted);
+        Assert.False(initial.IsCurrent);
+        Assert.Same(surface, lastFrame);
+        Assert.Equal(2, panel.Suggestions);
+
+        session.Resize(60, 50);
+        Assert.Equal(2, panel.Suggestions);
+        session.Resize(64, 54);
+        session.Draw();
+        Assert.Equal(3, panel.Suggestions);
+        Assert.NotSame(surface, lastFrame);
+        Assert.Equal(IntPtr.Zero, surface.Handle);
+
+        session.Resize(10, 10);
+        Assert.Null(session.Accepted);
+        Assert.True(panel.Host.Bounds.IsEmpty);
+        session.Draw();
+        Assert.Equal(5, paints); // A positive surface still presents its background.
+        session.Resize(0, 0);
+        session.Draw();
+        Assert.Equal(5, paints);
+        Assert.Null(session.Accepted);
+    }
+
+    [Fact]
+    public void CommandsModifiersTraversalAndOutsideCaptureUseThePanelHost()
+    {
+        using var panel = new ProbePanel();
+        var commands = new List<CrystalPanelKey>();
+        using var session = new CrystalPanelSession(panel, false, new CrystalPanelWindowOptions
+        {
+            Margins = new LayoutMargins(11, 13, 0, 0),
+            HandleCommand = key =>
+            {
+                commands.Add(key);
+                return key.Key == KeyCode.F2;
+            }
+        }, () => { }, _ => { });
+
+        session.Resize(100, 80);
+        session.FocusRoot();
+        Assert.Same(panel.First, panel.Host.FocusedLeaf);
+        session.KeyDown(KeyCode.Tab);
+        Assert.Same(panel.Second, panel.Host.FocusedLeaf);
+        session.KeyDown(KeyCode.Shift_Left);
+        session.KeyDown(KeyCode.Tab);
+        session.KeyUp(KeyCode.Shift_Left);
+        Assert.Same(panel.First, panel.Host.FocusedLeaf);
+        session.KeyDown(KeyCode.F2);
+        Assert.Empty(panel.First.Keys);
+        session.KeyDown(KeyCode.Control_Left);
+        session.KeyDown((KeyCode)'C');
+        session.KeyUp(KeyCode.Control_Left);
+        Assert.Equal(((KeyCode)'c', false, true), Assert.Single(panel.First.Keys));
+        Assert.True(commands[^1].Control);
+        session.TextInput("λ😀");
+        Assert.Equal("λ😀", panel.First.Text);
+
+        session.PointerMove(14, 17);
+        Assert.Equal(new PointF(3, 4), panel.First.Move);
+        Assert.True(panel.First.Hovered);
+        Assert.True(session.PointerDown(14, 17, CrystalMouseButton.Left));
+        session.PointerMove(140, 170);
+        Assert.Equal(new PointF(129, 157), panel.First.Move);
+        Assert.False(panel.First.Hovered);
+        session.PointerUp(150, 180, CrystalMouseButton.Left);
+        Assert.Equal(new PointF(139, 167), panel.First.Up);
+        session.PointerDown(14, 17, CrystalMouseButton.Left);
+        session.KeyDown(KeyCode.Control_Left);
+        session.FocusLost();
+        Assert.Equal(1, panel.First.Cancellations);
+        Assert.Null(panel.Host.FocusedLeaf);
+        Assert.False(panel.First.Hovered);
+        session.KeyDown(KeyCode.Tab);
+        Assert.Same(panel.First, panel.Host.FocusedLeaf);
+        Assert.False(commands[^1].Control);
+    }
+
+    [Fact]
+    public void IdleDispatchesOnceThenLetsThePanelRequestOnlyNecessaryFrames()
+    {
+        using var nested = new ProbePanel();
+        using var owner = new EmbeddedPanel(nested);
+        int requests = 0;
+        using var session = new CrystalPanelSession(owner, false, new(), () => requests++, _ => { });
+        session.Resize(100, 80);
+        session.Draw();
+        Assert.Equal(1, requests);
+        session.Idle(1);
+        Assert.Equal(1, nested.First.Idles);
+        Assert.Equal(1, nested.Second.Idles);
+        Assert.Equal(1, nested.AfterIdleCalls);
+        Assert.Equal(2, requests);
+        session.Draw();
+        session.Idle(2);
+        Assert.Equal(2, nested.First.Idles);
+        Assert.Equal(2, nested.AfterIdleCalls);
+        Assert.Equal(2, requests);
+        var plan = session.Accepted;
+        nested.ChangeLayout();
+        session.Draw();
+        Assert.NotSame(plan, session.Accepted);
+        session.Status("Clipboard unavailable");
+        Assert.Equal("Clipboard unavailable", nested.Status);
+
+        session.Dispose();
+        int before = requests;
+        nested.ChangeLayout();
+        nested.Redraw();
+        Assert.Equal(before, requests);
+        Assert.Equal(0, nested.Disposals);
+    }
+
+    [Fact]
+    public void OwnedPanelIsDisposedOnceAfterCaptureAndFocusAreRemoved()
+    {
+        var panel = new ProbePanel();
+        var session = new CrystalPanelSession(panel, true, new(), () => { }, _ => { });
+        session.Resize(80, 60);
+        session.PointerDown(3, 4, CrystalMouseButton.Left);
+        Assert.True(panel.First.Focused);
+        session.Dispose();
+        session.Dispose();
+        Assert.Equal(1, panel.Disposals);
+        Assert.False(panel.First.Focused);
+        Assert.Equal(1, panel.First.Cancellations);
+        Assert.Null(panel.Host.FocusedLeaf);
+    }
+
+    [Fact]
+    public void TransformCaretBlinkRequestsRedrawWithoutNegotiating()
+    {
+        using var panel = new ConstructorTransformPanel();
+        int requests = 0;
+        using var session = new CrystalPanelSession(panel, false, new(), () => requests++, _ => { });
+        session.Resize(1000, 550);
+        var source = panel.Source.Bounds;
+        session.PointerDown((int)source.Left + 5, (int)source.Top + 5, CrystalMouseButton.Left);
+        session.PointerUp((int)source.Left + 5, (int)source.Top + 5, CrystalMouseButton.Left);
+        session.Draw();
+        var plan = session.Accepted;
+        Assert.True(panel.Source.IsFocused);
+        session.Idle(0);
+        session.Draw();
+        int before = requests;
+        session.Idle(0.1);
+        Assert.Equal(before, requests);
+        session.Idle(0.6);
+        Assert.Equal(before + 1, requests);
+        Assert.False(panel.Source.CaretVisible);
+        Assert.Same(plan, session.Accepted);
+    }
+
+    private sealed class EmbeddedPanel : ICrystalPanel
+    {
+        private readonly ProbePanel child;
+
+        internal EmbeddedPanel(ProbePanel child)
+        {
+            this.child = child;
+            Host = new CrystalLayoutHost(child.Host.Layout);
+            Host.Bind(child.Host);
+        }
+
+        public CrystalLayoutHost Host { get; }
+        public event Action? LayoutChanged { add => child.LayoutChanged += value; remove => child.LayoutChanged -= value; }
+        public event Action? RedrawRequested { add => child.RedrawRequested += value; remove => child.RedrawRequested -= value; }
+        public void ShowStatus(string message) => child.ShowStatus(message);
+        public void AfterIdle() => child.AfterIdle();
+        public void Dispose() => Host.Dispose();
+    }
+
+    private sealed class ProbePanel : ICrystalPanel
+    {
+        private readonly LayoutParticipant participant;
+        public ProbePanel()
+        {
+            var group = new LayoutGroup(new StripLayout(2), [new(First.Layout), new(Second.Layout)]);
+            participant = new LayoutParticipant((owner, offer, _) =>
+            {
+                Suggestions++;
+                LastOffer = offer;
+                return group.Suggest(offer, LayoutOrientation.Horizontal).Select(plan =>
+                    new LayoutProposition(owner, plan.Size, "Probe", children: [new(plan, (0, 0))]));
+            }, (plan, _) => new LayoutPlacement(plan.Children[0].Proposition, (0, 0)).Arrange());
+            Host = new CrystalLayoutHost(participant);
+            Host.Bind(First.Layout, First);
+            Host.Bind(Second.Layout, Second);
+        }
+
+        public CrystalLayoutHost Host { get; }
+        internal Target First { get; } = new();
+        internal Target Second { get; } = new();
+        internal int Suggestions { get; private set; }
+        internal (float Width, float Height) LastOffer { get; private set; }
+        internal int AfterIdleCalls { get; private set; }
+        internal int Disposals { get; private set; }
+        internal string? Status { get; private set; }
+        public event Action? LayoutChanged;
+        public event Action? RedrawRequested;
+        internal void ChangeLayout() { participant.Invalidate(); LayoutChanged?.Invoke(); }
+        internal void Redraw() => RedrawRequested?.Invoke();
+        public void ShowStatus(string message) => Status = message;
+        public void AfterIdle() { if (++AfterIdleCalls == 1) Redraw(); }
+        public void Dispose() { Disposals++; Host.Dispose(); }
+    }
+
+    private sealed class Target : ICrystalSkia, ICrystalInteractionTarget
+    {
+        public Target() => Layout = new LayoutParticipant(
+            (owner, _, _) => [new LayoutProposition(owner, (20, 20), "Target")],
+            (plan, at) => Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
+
+        internal LayoutParticipant Layout { get; }
+        public RectangleF Bounds { get; set; }
+        internal bool Focused { get; private set; }
+        internal bool Hovered { get; private set; }
+        internal int Cancellations { get; private set; }
+        internal int Idles { get; private set; }
+        internal PointF Move { get; private set; }
+        internal PointF Up { get; private set; }
+        internal List<(KeyCode, bool, bool)> Keys { get; } = [];
+        internal string? Text { get; private set; }
+
+        public void OnDraw(SKCanvas canvas)
+        {
+            using var paint = new SKPaint { Color = SKColors.Red };
+            canvas.DrawRect(Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, paint);
+        }
+
+        public void SetFocus(bool focused) => Focused = focused;
+        public void SetPointerOver(bool over) => Hovered = over;
+        public void CancelPointerCapture() => Cancellations++;
+        public void PointerDown(PointF p, CrystalMouseButton button) { }
+        public void PointerMove(PointF p) => Move = p;
+        public void PointerUp(PointF p, CrystalMouseButton button) => Up = p;
+        public void KeyDown(KeyCode key, bool shift, bool control) => Keys.Add((key, shift, control));
+        public void TextInput(string value) => Text = value;
+        public void OnIdle(double time) => Idles++;
+    }
+}

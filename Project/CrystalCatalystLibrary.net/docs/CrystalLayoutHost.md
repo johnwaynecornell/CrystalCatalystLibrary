@@ -139,3 +139,8 @@ Use **F2** to cycle Default, Contrast, and Large type in the demo. Contrast
 exercises the redraw-only path. Large type changes the family and suggestion,
 and gives the toolbar its own font settings. The Relocate button uses the
 current accepted plan after either change.
+
+For an ordinary native application, [CrystalPanelWindow](CrystalPanelWindow.md)
+can host this composition through ICrystalPanel. ConstructorTransformDemo uses
+the generic window and keeps its nested panel, appearance and relocation policies
+at the application level.

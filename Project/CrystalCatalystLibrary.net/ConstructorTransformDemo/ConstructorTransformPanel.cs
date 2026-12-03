@@ -304,9 +304,10 @@ public sealed class ConstructorTransformPanel : ICrystalPanel
         }
         foreach (var label in labels.Concat(headings)) label.Dispose();
         statusGlyphs.Dispose();
-        // Only the panel uses this renderer. All glyph consumers have released its faces.
-        foreach (var face in renderer.TypefaceCache.Values) face.Dispose();
+        // Drop this renderer's cache references after its consumers are gone.
+        // A cached face may also be held by another Skia consumer.
         renderer.TypefaceCache.Clear();
+        renderer.FamilyCache.Clear();
     }
 
     private sealed class PanelStrategy(Func<(float Heading, float Footer)> heights) : ILayoutStrategy
