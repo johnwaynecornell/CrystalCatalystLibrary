@@ -9,7 +9,8 @@ Call `Refresh()` after arranging targets, changing visibility or input eligibili
 or invalidating a layout. It re-hit-tests the last known in-surface pointer position
 and reapplies hover even if the hit target has not changed. It drops focus for empty
 or ineligible targets and cancels capture if the target moved, was resized, or became
-ineligible. It sends no pointer down, move, up, or key events. Remove disposed targets
+ineligible. Explicit focus can be set before initial arrangement. Refresh after the
+arrangement to reconcile the resulting bounds. It sends no pointer down, move, up, or key events. Remove disposed targets
 from the router when their lifetime ends. After a same-bounds change that should end
 a gesture, call `CancelCapture()` explicitly.
 
@@ -17,7 +18,10 @@ On surface exit, call `PointerLeave()` to clear the known position while retaini
 capture. A later refresh will leave hover clear until an in-surface position is
 known. Use the `insideSurface` overloads of `PointerMove` and `PointerUp` when a
 host can deliver coordinates outside its surface during capture. On window focus
-loss, clear focus with `SetFocus(null)` and clear hover with `PointerLeave()`.
+loss, clear focus with `SetFocus(null)` and clear hover with `PointerLeave()`. If a host
+receives a platform-specific capture-loss notification, forward it to `CancelCapture()`.
+CrystalWindow exposes pointer-leave and focus callbacks on X11 and Win32. It does not
+currently expose a separate capture-loss callback.
 
 Targets can opt into `ICrystalInteractionTarget` to report input eligibility and
 receive hover, capture-cancellation, and key-release notifications. Forward window

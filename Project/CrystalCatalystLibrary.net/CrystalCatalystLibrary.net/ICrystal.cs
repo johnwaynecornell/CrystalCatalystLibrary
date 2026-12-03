@@ -58,7 +58,7 @@ public sealed class CrystalInteraction
     public void SetFocus(ICrystal? target)
     {
         if (target != null && !targets.Contains(target)) throw new ArgumentException("Target is not registered.", nameof(target));
-        if (target is not null && !IsEligible(target)) target = null;
+        if (target is not null && !AcceptsInput(target)) target = null;
         if (focused == target) return;
         if (captured != target) EndCapture();
         var old = focused;
@@ -175,8 +175,11 @@ public sealed class CrystalInteraction
         return null;
     }
 
-    private static bool IsEligible(ICrystal target) => target.Bounds.Width > 0 && target.Bounds.Height > 0 &&
-        (target is not ICrystalInteractionTarget advanced || advanced.AcceptsInput);
+    private static bool IsEligible(ICrystal target) =>
+        target.Bounds.Width > 0 && target.Bounds.Height > 0 && AcceptsInput(target);
+
+    private static bool AcceptsInput(ICrystal target) =>
+        target is not ICrystalInteractionTarget advanced || advanced.AcceptsInput;
 
     private void UpdateHover(bool refresh = false)
     {
