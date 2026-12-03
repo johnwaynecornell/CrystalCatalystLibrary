@@ -264,3 +264,9 @@ reusable component rather than a self-contained demo.
 - The GL context must be current on the calling thread.
 - A non-GL window cannot be converted to a GL window after creation; call
   `GLInitVersioned` before the first draw.
+### Reusable layout hosts
+
+[CrystalLayoutHost](CrystalLayoutHost.md) packages a local interaction router
+with a layout participant and optional drawing bindings. It can be registered
+as one target in another router. The host forwards input using the same local
+coordinate and capture contract described above.
