@@ -11,7 +11,11 @@ public sealed class CrystalPanelWindowOptions
 {
     public LayoutMargins Margins { get; init; }
     public SKColor Background { get; init; } = new(13, 21, 33);
-    public bool GLPresent { get; init; }
+    /// <summary>Present a borrowed RGBA8 frame synchronously. Return false for CPU presentation.</summary>
+    public Func<CrystalWindow, SKBitmap, bool>? PresentOverride { get; init; }
+
+    /// <summary>Release presentation resources during close, before the native window is destroyed.</summary>
+    public Action? ReleasePresenter { get; init; }
     public Func<IReadOnlyList<LayoutProposition>, LayoutProposition?>? SelectProposition { get; init; }
     public Func<LayoutProposition, RectangleF, PointF>? PlaceRoot { get; init; }
     public Func<CrystalPanelKey, bool>? HandleCommand { get; init; }

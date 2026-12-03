@@ -1,6 +1,5 @@
 using CrystalCatalystLibrary.net;
 using CrystalLayout;
-using CrystalOpenGL;
 using SkiaSharp;
 
 namespace CrystalSkia.net;
@@ -10,7 +9,7 @@ public sealed class CrystalPanelWindow : IDisposable
 {
     private CrystalPanelSession? session;
     private CrystalTextClipboard? clipboard;
-    private GLWindowPixDataPresenter? gl;
+    private readonly CrystalPanelWindowOptions options;
     private bool retained, closed, nativeCapture;
     private int clipboardCalls;
 
@@ -32,7 +31,7 @@ public sealed class CrystalPanelWindow : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         options ??= new CrystalPanelWindowOptions();
         options.Validate();
-        GLPresent = options.GLPresent;
+        this.options = options;
         Window = CrystalWindow.Create(width, height, title);
         ICrystalPanel? panel = null;
         try
@@ -50,15 +49,6 @@ public sealed class CrystalPanelWindow : IDisposable
                 { ReadClipboard = ReadClipboard, WriteClipboard = WriteClipboard } : new())
                 ?? throw new InvalidOperationException("The panel factory returned null.");
             session = new CrystalPanelSession(panel, ownsPanel, options, Window.QueueRedraw, Present);
-            if (GLPresent)
-            {
-                try { gl = new GLWindowPixDataPresenter(Window); }
-                catch (Exception error) when (CanFallback(error))
-                {
-                    ReportStatus($"OpenGL unavailable: {error.Message}");
-                }
-            }
-
             AttachCallbacks();
             session.Resize(width, height);
             session.FocusRoot();
@@ -72,9 +62,6 @@ public sealed class CrystalPanelWindow : IDisposable
     }
 
     public CrystalWindow Window { get; }
-    /// <summary>Whether OpenGL presentation was requested at construction.</summary>
-    public bool GLPresent { get; }
-    public bool IsGLPresentActive => gl is not null;
     public LayoutProposition? Accepted => session?.Accepted is { IsCurrent: true } plan ? plan : null;
 
     public int Run()
@@ -131,26 +118,10 @@ public sealed class CrystalPanelWindow : IDisposable
     private void Present(SKBitmap bitmap)
     {
         if (closed) return;
-        var pixels = bitmap.GetPixels();
-        var bytes = (IntPtr)bitmap.ByteCount;
-        if (gl is { } presenter)
-        {
-            string? error;
-            try
-            {
-                if (presenter.Present(pixels, bytes, bitmap.Width, bitmap.Height)) return;
-                error = presenter.LastError;
-            }
-            catch (Exception exception) when (CanFallback(exception)) { error = exception.Message; }
-            gl = null;
-            presenter.Dispose();
-            ReportStatus($"OpenGL presentation failed: {error ?? "unknown error"}");
-        }
-        if (!closed) Window.PresentImage("rgba:int8", pixels, bytes, bitmap.Width, bitmap.Height);
+        if (options.PresentOverride?.Invoke(Window, bitmap) == true || closed) return;
+        Window.PresentImage("rgba:int8", bitmap.GetPixels(), (IntPtr)bitmap.ByteCount,
+            bitmap.Width, bitmap.Height);
     }
-
-    private static bool CanFallback(Exception error) =>
-        error is not (OutOfMemoryException or AccessViolationException);
 
     private string? ReadClipboard() => WithClipboard(clipboard => clipboard.ReadText());
 
@@ -210,10 +181,9 @@ public sealed class CrystalPanelWindow : IDisposable
         finally
         {
             session = null;
-            try { gl?.Dispose(); }
+            try { options.ReleasePresenter?.Invoke(); }
             finally
             {
-                gl = null;
                 try
                 {
                     if (retained)

@@ -1,6 +1,7 @@
 using System.Drawing;
 using CrystalCatalystLibrary.net;
 using CrystalLayout;
+using CrystalOpenGL;
 using CrystalSkia.net;
 using SkiaSharp;
 
@@ -47,19 +48,57 @@ internal static class ConstructorTransformWindow
     internal static int Run(bool glPresent)
     {
         DemoPanel? demo = null;
-        CrystalPanelWindow? shell = null;
-        using var window = shell = new CrystalPanelWindow(services => demo = new DemoPanel(services),
+        GLWindowPixDataPresenter? presenter = null;
+        using var window = new CrystalPanelWindow(services => demo = new DemoPanel(services),
             "Constructor Transform", 1080, 630, new CrystalPanelWindowOptions
             {
                 Margins = new LayoutMargins(Margin, Margin, Margin + Shift, Margin + 24),
-                GLPresent = glPresent,
+                PresentOverride = glPresent ? PresentWithOpenGL : null,
+                ReleasePresenter = glPresent ? ReleasePresenter : null,
                 PlaceRoot = (_, area) => new PointF(area.X + (demo!.Shifted ? Shift : 0), area.Y),
                 HandleCommand = key => demo!.HandleCommand(key),
-                AfterDraw = (canvas, size) => demo!.DrawFooter(canvas, size, shell?.IsGLPresentActive == true)
+                AfterDraw = (canvas, size) => demo!.DrawFooter(canvas, size, presenter is not null)
             });
+        if (glPresent)
+        {
+            try { presenter = new GLWindowPixDataPresenter(window.Window); }
+            catch (Exception error) when (CanFallback(error))
+            {
+                demo!.ShowStatus($"OpenGL unavailable: {error.Message}");
+            }
+        }
+
         demo!.RelocationRequested += window.Relocate;
         try { return window.Run(); }
         finally { demo.RelocationRequested -= window.Relocate; }
+
+        bool PresentWithOpenGL(CrystalWindow _, SKBitmap frame)
+        {
+            if (presenter is not { } active) return false;
+
+            string? error;
+            try
+            {
+                if (active.Present(frame.GetPixels(), (IntPtr)frame.ByteCount, frame.Width, frame.Height))
+                    return true;
+                error = active.LastError;
+            }
+            catch (Exception exception) when (CanFallback(exception)) { error = exception.Message; }
+
+            ReleasePresenter();
+            demo!.ShowStatus($"OpenGL presentation failed: {error ?? "unknown error"}");
+            return false;
+        }
+
+        void ReleasePresenter()
+        {
+            var active = presenter;
+            presenter = null;
+            active?.Dispose();
+        }
+
+        static bool CanFallback(Exception error) =>
+            error is not (OutOfMemoryException or AccessViolationException);
     }
 
     // The outer panel owns the independent relocation button and embeds the app panel.

@@ -12,8 +12,7 @@ using var window = new CrystalPanelWindow(
     services => new ConstructorTransformPanel(
         readClipboard: services.ReadClipboard,
         writeClipboard: services.WriteClipboard),
-    "Constructor Transform", 1080, 630,
-    new CrystalPanelWindowOptions { GLPresent = args.Contains("--gl") });
+    "Constructor Transform", 1080, 630);
 return window.Run();
 ```
 
@@ -84,12 +83,19 @@ Use `CancelCapture()` when a host has an additional capture-loss signal.
 `Background` controls frame clearing. `BeforeDraw` and `AfterDraw` paint in
 window coordinates, each with isolated canvas state. Keep those callbacks
 limited to drawing. CPU presentation uses packed RGBA8 pixels from the Skia
-bitmap. `GLPresent` requests an OpenGL 3.3 context at initialization and presents
-the same bitmap through CrystalOpenGL's GLPixDataPresenter. The adapter borrows
-the pixels for the upload and releases its GPU resources before native close.
-When OpenGL initialization or upload fails, the window reports it and uses CPU
-presentation. Query `IsGLPresentActive` for the effective path. This option
-changes presentation only. Skia still rasterizes the frame into the CPU bitmap.
+bitmap. Set `PresentOverride` to receive the native window and completed
+bitmap synchronously on the window thread. Return true if the frame was
+presented, or false to use CPU presentation for that frame. The bitmap and
+pixels remain window-owned and must not be retained or disposed by the callback.
+Use `ReleasePresenter` to release any custom presentation resources during close,
+while the native context is still available. The callback should tolerate
+partial initialization. Exceptions from the override propagate to the caller.
+
+ConstructorTransformDemo supplies this override for `--gl`, using CrystalOpenGL's
+GLPixDataPresenter to upload the same CPU-rasterized frame. The demo initializes
+OpenGL 3.3 and reports initialization or presentation failures before falling
+back to CPU presentation. The CrystalSkia assembly remains independent of
+CrystalOpenGL.
 
 ## ConstructorTransformDemo
 
