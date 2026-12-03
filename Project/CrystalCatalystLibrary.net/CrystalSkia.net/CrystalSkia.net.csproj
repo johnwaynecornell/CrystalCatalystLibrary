@@ -20,6 +20,7 @@
     </ItemGroup>
     <ItemGroup>
       <ProjectReference Include="../CrystalLayout/CrystalLayout.csproj" />
+      <ProjectReference Include="../CrystalOpenGL/CrystalOpenGL.csproj" />
       <ProjectReference Include="..\CrystalCatalystLibrary.net\CrystalCatalystLibrary.net.csproj" />
     </ItemGroup>
 

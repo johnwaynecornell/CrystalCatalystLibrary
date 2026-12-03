@@ -1,0 +1,29 @@
+using System.Drawing;
+using CrystalCatalystLibrary.net;
+using CrystalLayout;
+using SkiaSharp;
+
+namespace CrystalSkia.net;
+
+public readonly record struct CrystalPanelKey(KeyCode Key, bool Shift, bool Control, bool OtherModifiers);
+
+public sealed class CrystalPanelWindowOptions
+{
+    public LayoutMargins Margins { get; init; }
+    public SKColor Background { get; init; } = new(13, 21, 33);
+    public bool GLPresent { get; init; }
+    public Func<IReadOnlyList<LayoutProposition>, LayoutProposition?>? SelectProposition { get; init; }
+    public Func<LayoutProposition, RectangleF, PointF>? PlaceRoot { get; init; }
+    public Func<CrystalPanelKey, bool>? HandleCommand { get; init; }
+    public Action<SKCanvas, Size>? BeforeDraw { get; init; }
+    public Action<SKCanvas, Size>? AfterDraw { get; init; }
+
+    internal void Validate()
+    {
+        var m = Margins;
+        if (!Valid(m.Left) || !Valid(m.Top) || !Valid(m.Right) || !Valid(m.Bottom))
+            throw new ArgumentOutOfRangeException(nameof(Margins));
+
+        static bool Valid(float value) => float.IsFinite(value) && value >= 0;
+    }
+}

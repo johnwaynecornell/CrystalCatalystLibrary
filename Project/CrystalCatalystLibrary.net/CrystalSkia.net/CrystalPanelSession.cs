@@ -1,0 +1,278 @@
+using System.Drawing;
+using CrystalCatalystLibrary.net;
+using CrystalLayout;
+using SkiaSharp;
+
+namespace CrystalSkia.net;
+
+/// <summary>Managed hosting state. Native callbacks supply client geometry, input, redraw scheduling and presentation.</summary>
+internal sealed class CrystalPanelSession : IDisposable
+{
+    private readonly ICrystalPanel panel;
+    private readonly CrystalLayoutHost root;
+    private readonly CrystalPanelWindowOptions options;
+    private readonly bool ownsPanel;
+    private readonly Action queueFrame;
+    private readonly Action<SKBitmap> present;
+    private readonly CrystalInteraction input = new();
+    private readonly HashSet<KeyCode> modifiers = [];
+    private SKBitmap? frame;
+    private SKCanvas? canvas;
+    private bool layoutPending = true;
+    private bool frameQueued;
+    private bool disposed;
+    internal LayoutProposition? Accepted { get; private set; }
+
+    internal CrystalPanelSession(ICrystalPanel panel, bool ownsPanel, CrystalPanelWindowOptions options,
+        Action queueFrame, Action<SKBitmap> present)
+    {
+        this.panel = panel;
+        this.options = options;
+        this.ownsPanel = ownsPanel;
+        this.queueFrame = queueFrame;
+        this.present = present;
+        root = panel.Host;
+        input.Add(root);
+        panel.LayoutChanged += RequestLayout;
+        panel.RedrawRequested += RequestRedraw;
+    }
+
+    internal void Resize(int width, int height)
+    {
+        if (disposed || (frame is { } old && old.Width == width && old.Height == height)) return;
+        ReleaseFrame();
+        frameQueued = false;
+        if (width > 0 && height > 0)
+        {
+            frame = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+            canvas = new SKCanvas(frame);
+        }
+        else input.PointerLeave();
+        Negotiate();
+        RequestRedraw();
+    }
+
+    internal void RequestLayout()
+    {
+        layoutPending = true;
+        RequestRedraw();
+    }
+
+    internal void RequestRedraw()
+    {
+        if (disposed || frame is null || frameQueued) return;
+        frameQueued = true;
+        queueFrame();
+    }
+
+    internal void Relocate()
+    {
+        if (disposed) return;
+        if (layoutPending || Accepted is { IsCurrent: false }) Negotiate();
+        else Place();
+        RequestRedraw();
+    }
+
+    internal void FocusRoot()
+    {
+        if (!disposed) input.SetFocus(root);
+    }
+
+    private RectangleF Offer()
+    {
+        var margins = options.Margins;
+        return new RectangleF(margins.Left, margins.Top,
+            Math.Max(0, (frame?.Width ?? 0) - margins.Left - margins.Right),
+            Math.Max(0, (frame?.Height ?? 0) - margins.Top - margins.Bottom));
+    }
+
+    private void Negotiate()
+    {
+        layoutPending = false;
+        Accepted = null;
+        var offer = Offer();
+        if (frame is not null && offer.Width > 0 && offer.Height > 0)
+        {
+            var candidates = root.Layout.Suggest((offer.Width, offer.Height)).Where(plan => plan.IsCurrent);
+            if (options.SelectProposition is { } select)
+            {
+                var offered = candidates.ToArray();
+                var selected = select(Array.AsReadOnly(offered));
+                if (selected is not null && (!offered.Contains(selected) || !selected.IsCurrent))
+                    throw new InvalidOperationException("SelectProposition must return a current proposition from the offer.");
+                Accepted = selected;
+            }
+            else Accepted = candidates.FirstOrDefault();
+        }
+        Place();
+    }
+
+    private void Place()
+    {
+        if (Accepted is not { } plan) root.Bounds = RectangleF.Empty;
+        else
+        {
+            var offer = Offer();
+            var origin = options.PlaceRoot?.Invoke(plan, offer) ?? offer.Location;
+            new LayoutPlacement(plan, (origin.X, origin.Y)).Arrange();
+        }
+        input.Refresh();
+    }
+
+    internal void Draw()
+    {
+        frameQueued = false;
+        if (disposed || canvas is not { } drawing || frame is not { } bitmap) return;
+        if (layoutPending || Accepted is { IsCurrent: false }) Negotiate();
+        drawing.Clear(options.Background);
+        var size = new Size(bitmap.Width, bitmap.Height);
+        InvokeDraw(options.BeforeDraw);
+        root.OnDraw(drawing);
+        InvokeDraw(options.AfterDraw);
+        drawing.Flush();
+        present(bitmap);
+
+        void InvokeDraw(Action<SKCanvas, Size>? callback)
+        {
+            if (callback is null) return;
+            int saved = drawing.Save();
+            try { callback(drawing, size); }
+            finally { drawing.RestoreToCount(saved); }
+        }
+    }
+
+    internal bool PointerDown(int x, int y, CrystalMouseButton button)
+    {
+        if (disposed || !Inside(x, y)) return false;
+        input.PointerDown(x, y, button);
+        RequestRedraw();
+        return button == CrystalMouseButton.Left && input.Focused == root && root.Bounds.Contains(x, y);
+    }
+
+    internal void PointerMove(int x, int y)
+    {
+        if (disposed) return;
+        input.PointerMove(x, y, Inside(x, y));
+        RequestRedraw();
+    }
+
+    internal void PointerUp(int x, int y, CrystalMouseButton button)
+    {
+        if (disposed) return;
+        input.PointerUp(x, y, button, Inside(x, y));
+        RequestRedraw();
+    }
+
+    internal void PointerLeave()
+    {
+        if (disposed) return;
+        input.PointerLeave();
+        RequestRedraw();
+    }
+
+    internal void FocusLost()
+    {
+        if (disposed) return;
+        modifiers.Clear();
+        input.SetFocus(null);
+        PointerLeave();
+    }
+
+    internal void CancelCapture()
+    {
+        if (disposed) return;
+        input.CancelCapture();
+        RequestRedraw();
+    }
+
+    internal void KeyDown(KeyCode key)
+    {
+        if (disposed) return;
+        if (IsModifier(key))
+        {
+            modifiers.Add(key);
+            return;
+        }
+
+        bool shift = modifiers.Contains(KeyCode.Shift_Left) || modifiers.Contains(KeyCode.Shift_Right);
+        bool control = modifiers.Contains(KeyCode.Control_Left) || modifiers.Contains(KeyCode.Control_Right);
+        bool other = modifiers.Any(k => k is not (KeyCode.Shift_Left or KeyCode.Shift_Right or KeyCode.Control_Left or KeyCode.Control_Right));
+        if (options.HandleCommand?.Invoke(new(key, shift, control, other)) != true && !other && !disposed)
+        {
+            if (key == KeyCode.Tab && !control)
+            {
+                if (input.Focused is null)
+                {
+                    input.SetFocus(root);
+                    if (shift) root.MoveFocus(backwards: true, wrap: true);
+                }
+                else root.MoveFocus(shift, wrap: true);
+            }
+            else
+            {
+                if (control && (int)key is >= 'A' and <= 'Z') key = (KeyCode)((int)key + 'a' - 'A');
+                input.KeyDown(key, shift, control);
+            }
+        }
+        RequestRedraw();
+    }
+
+    internal void KeyUp(KeyCode key)
+    {
+        if (disposed) return;
+        modifiers.Remove(key);
+        input.KeyUp(key);
+        RequestRedraw();
+    }
+
+    internal void TextInput(string value)
+    {
+        if (disposed) return;
+        input.TextInput(value);
+        RequestRedraw();
+    }
+
+    internal void Idle(double time)
+    {
+        if (disposed) return;
+        input.OnIdle(time);
+        if (!disposed) panel.AfterIdle();
+    }
+
+    internal void Status(string message)
+    {
+        if (disposed) return;
+        panel.ShowStatus(message);
+        RequestRedraw();
+    }
+
+    private bool Inside(int x, int y) => frame is { } bitmap &&
+        x >= 0 && y >= 0 && x < bitmap.Width && y < bitmap.Height;
+
+    private static bool IsModifier(KeyCode key) => key is KeyCode.Shift_Left or KeyCode.Shift_Right
+        or KeyCode.Control_Left or KeyCode.Control_Right or KeyCode.Alt_Left or KeyCode.Alt_Right
+        or KeyCode.Super_Left or KeyCode.Super_Right or KeyCode.Meta_Left or KeyCode.Meta_Right;
+
+    private void ReleaseFrame()
+    {
+        canvas?.Dispose();
+        frame?.Dispose();
+        canvas = null;
+        frame = null;
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        panel.LayoutChanged -= RequestLayout;
+        panel.RedrawRequested -= RequestRedraw;
+        try { input.Remove(root); }
+        finally
+        {
+            Accepted = null;
+            ReleaseFrame();
+            if (ownsPanel) panel.Dispose();
+        }
+    }
+}
