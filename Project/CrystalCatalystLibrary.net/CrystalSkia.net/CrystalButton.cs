@@ -1,0 +1,350 @@
+using System.Drawing;
+using CrystalCatalystLibrary.net;
+using CrystalLayout;
+using SkiaSharp;
+
+namespace CrystalSkia.net;
+
+[Flags]
+public enum ButtonPresentation
+{
+    None = 0,
+    Text = 1,
+    Image = 2,
+    ImageAndText = 4,
+    All = Text | Image | ImageAndText
+}
+
+/// <summary>An interaction target with borrowed, independently arranged visual content.</summary>
+public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDisposable
+{
+    private readonly LayoutParticipant participant;
+    private LayoutGroup? combined;
+    private LayoutProposition? accepted;
+    private RectangleF bounds;
+    private ButtonPresentation permitted = ButtonPresentation.All;
+    private LayoutOrientation contentOrientation = LayoutOrientation.Either;
+    private SizeF padding = new(10, 6);
+    private float gap = 6;
+    private bool enabled = true;
+    private bool pointerDown;
+    private bool hovered;
+    private KeyCode? keyDown;
+    private bool disposed;
+
+    public CrystalButton(CrystalText? text = null, CrystalImage? image = null)
+    {
+        Text = text;
+        Image = image;
+        participant = new LayoutParticipant(Suggest, Arrange);
+        if (Text is not null) Text.Changed += ContentChanged;
+        if (Image is not null) Image.Changed += ContentChanged;
+    }
+
+    public CrystalText? Text { get; }
+    public CrystalImage? Image { get; }
+    public ILayoutParticipant Layout => participant;
+    public LayoutProposition? Accepted => accepted;
+    public ButtonPresentation CurrentPresentation { get; private set; }
+    public bool IsFocused { get; private set; }
+    public bool IsHovered => Enabled && hovered;
+    public bool IsPressed => Enabled && ((pointerDown && hovered) || keyDown.HasValue);
+    public event Action<CrystalButton>? Activated;
+
+    /// <summary>Raised when configuration or content invalidates a saved layout.</summary>
+    public event Action? LayoutChanged;
+
+    public SKColor Background { get; set; } = new(36, 55, 78);
+    public SKColor HoverBackground { get; set; } = new(48, 75, 103);
+    public SKColor PressedBackground { get; set; } = new(27, 43, 65);
+    public SKColor DisabledBackground { get; set; } = new(38, 42, 49);
+    public SKColor Border { get; set; } = new(118, 145, 177);
+    public SKColor FocusBorder { get; set; } = new(114, 216, 231);
+
+    public bool Enabled
+    {
+        get => enabled;
+        set
+        {
+            if (enabled == value) return;
+            enabled = value;
+            if (!value) { hovered = false; ResetPress(); }
+        }
+    }
+
+    bool ICrystalInteractionTarget.AcceptsInput => Enabled && !disposed;
+
+    public RectangleF Bounds
+    {
+        get => bounds;
+        set
+        {
+            if (bounds == value) return;
+            if (accepted is { } plan && bounds.Size == value.Size)
+                Layout.Arrange(plan, (value.X, value.Y));
+            else
+            {
+                accepted = null;
+                CurrentPresentation = ButtonPresentation.None;
+                bounds = value;
+                ResetPress();
+            }
+        }
+    }
+
+    /// <summary>Allowed content modes, independent of the selected arrangement.</summary>
+    public ButtonPresentation PermittedPresentations
+    {
+        get => permitted;
+        set
+        {
+            if ((value & ~ButtonPresentation.All) != 0) throw new ArgumentOutOfRangeException(nameof(value));
+            if (permitted == value) return;
+            permitted = value;
+            ContentChanged();
+        }
+    }
+
+    /// <summary>Orientation constraint for combined content, independent of its parent layout.</summary>
+    public LayoutOrientation ContentOrientation
+    {
+        get => contentOrientation;
+        set
+        {
+            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
+            if (contentOrientation == value) return;
+            contentOrientation = value;
+            ContentChanged();
+        }
+    }
+
+    /// <summary>Horizontal and vertical padding on each side, including room for the frame.</summary>
+    public SizeF Padding
+    {
+        get => padding;
+        set
+        {
+            ValidateDimension(value.Width);
+            ValidateDimension(value.Height);
+            if (padding == value) return;
+            padding = value;
+            ContentChanged();
+        }
+    }
+
+    public float ContentSpacing
+    {
+        get => gap;
+        set
+        {
+            ValidateDimension(value);
+            if (gap == value) return;
+            gap = value;
+            combined = null;
+            ContentChanged();
+        }
+    }
+
+    private IEnumerable<LayoutProposition> Suggest(LayoutParticipant owner, (float Width, float Height) offer,
+        LayoutOrientation orientation)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        Text?.Synchronize();
+        var inner = (Width: offer.Width - 2 * padding.Width, Height: offer.Height - 2 * padding.Height);
+        if (inner.Width < 0 || inner.Height < 0) yield break;
+
+        if (permitted.HasFlag(ButtonPresentation.ImageAndText) && Text is not null && Image is not null &&
+            (orientation == LayoutOrientation.Either || contentOrientation == LayoutOrientation.Either || orientation == contentOrientation))
+        {
+            combined ??= new LayoutGroup(new StripLayout(gap),
+            [
+                new LayoutChild(Image.Layout, CrossAlignment: LayoutAlignment.Center),
+                new LayoutChild(Text.Layout, CrossAlignment: LayoutAlignment.Center)
+            ]);
+            var direction = contentOrientation == LayoutOrientation.Either ? orientation : contentOrientation;
+            var options = combined.Suggest(inner, direction).ToArray();
+            foreach (var child in options)
+                if (Wrap(child, ButtonPresentation.ImageAndText) is { } plan) yield return plan;
+
+            foreach (var axis in new[] { LayoutOrientation.Horizontal, LayoutOrientation.Vertical })
+            {
+                if (direction != LayoutOrientation.Either && direction != axis) continue;
+                var fitted = FitCombined(combined, Image.Layout, Text.Layout, inner, axis);
+                if (fitted is not null && !options.Any(option => SameContent(option, fitted)) &&
+                    Wrap(fitted, ButtonPresentation.ImageAndText) is { } plan)
+                    yield return plan;
+            }
+        }
+
+        if (permitted.HasFlag(ButtonPresentation.Text) && Text is not null)
+            foreach (var child in Text.Layout.Suggest(inner))
+                if (Wrap(child, ButtonPresentation.Text) is { } plan) yield return plan;
+
+        if (permitted.HasFlag(ButtonPresentation.Image) && Image is not null)
+            foreach (var child in Image.Layout.Suggest(inner))
+                if (Wrap(child, ButtonPresentation.Image) is { } plan) yield return plan;
+
+        LayoutProposition? Wrap(LayoutProposition child, ButtonPresentation mode)
+        {
+            var size = (Width: (padding.Width + child.Size.Width) + padding.Width,
+                Height: (padding.Height + child.Size.Height) + padding.Height);
+            return size.Width <= offer.Width && size.Height <= offer.Height
+                ? new LayoutProposition(owner, size, mode.ToString(), child.Orientation,
+                    [new LayoutSlot(child, (padding.Width, padding.Height))])
+                : null;
+        }
+    }
+
+    // A bounded balanced alternative supplements the regular strip's preferred and
+    // compact choices. Keep the actual leaf plans as slots of the same group.
+    private LayoutProposition? FitCombined(LayoutGroup group, ILayoutParticipant image, ILayoutParticipant text,
+        (float Width, float Height) offer, LayoutOrientation axis)
+    {
+        bool horizontal = axis == LayoutOrientation.Horizontal;
+        var (main, cross) = Axes(offer.Width, offer.Height);
+        if (main <= gap) return null;
+
+        float half = (main - gap) / 2;
+        var first = Largest(image, half);
+        if (first is null) return null;
+        var firstSize = Axes(first.Size.Width, first.Size.Height);
+        var second = Largest(text, main - gap - firstSize.Main);
+        if (second is null) return null;
+        var secondSize = Axes(second.Size.Width, second.Size.Height);
+
+        float next = firstSize.Main + gap;
+        float crossExtent = Math.Max(firstSize.Cross, secondSize.Cross);
+        var size = Axes(next + secondSize.Main, crossExtent);
+        if (size.Main > offer.Width || size.Cross > offer.Height) return null;
+        return new LayoutProposition(group, size, "Balanced fitted content", axis,
+        [
+            new LayoutSlot(first, Axes(0, (crossExtent - firstSize.Cross) / 2)),
+            new LayoutSlot(second, Axes(next, (crossExtent - secondSize.Cross) / 2))
+        ]);
+
+        (float Main, float Cross) Axes(float a, float b) => horizontal ? (a, b) : (b, a);
+        LayoutProposition? Largest(ILayoutParticipant participant, float extent) =>
+            participant.Suggest(Axes(Math.Max(0, extent), cross)).MaxBy(plan => plan.Area);
+    }
+
+    private static bool SameContent(LayoutProposition first, LayoutProposition second) =>
+        first.Orientation == second.Orientation && first.Size == second.Size &&
+        first.Children.Zip(second.Children).All(pair => pair.First.Offset == pair.Second.Offset &&
+            pair.First.Proposition.Size == pair.Second.Proposition.Size);
+
+    private void Arrange(LayoutProposition plan, (float X, float Y) origin)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (plan.Children.Count != 1) throw new ArgumentException("A button plan must contain its content.", nameof(plan));
+        var slot = plan.Children[0];
+        var child = slot.Proposition;
+        ButtonPresentation mode = ReferenceEquals(child.Participant, Text?.Layout) ? ButtonPresentation.Text
+            : ReferenceEquals(child.Participant, Image?.Layout) ? ButtonPresentation.Image
+            : ReferenceEquals(child.Participant, combined) ? ButtonPresentation.ImageAndText
+            : throw new ArgumentException("The plan does not contain this button's content.", nameof(plan));
+        if (mode != ButtonPresentation.Image) Text?.Synchronize();
+        new LayoutPlacement(child, (origin.X + slot.Offset.X, origin.Y + slot.Offset.Y)).Arrange();
+
+        var next = new RectangleF(origin.X, origin.Y, plan.Size.Width, plan.Size.Height);
+        if (bounds != next) ResetPress();
+        bounds = next;
+        accepted = plan;
+        CurrentPresentation = mode;
+    }
+
+    public void OnDraw(SKCanvas canvas)
+    {
+        if (disposed || bounds.IsEmpty) return;
+        if (CurrentPresentation is ButtonPresentation.Text or ButtonPresentation.ImageAndText) Text?.Synchronize();
+        if (bounds.IsEmpty) return;
+        var rect = new SKRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
+        using var paint = new SKPaint
+        {
+            IsAntialias = true,
+            Color = !Enabled ? DisabledBackground : IsPressed ? PressedBackground : IsHovered ? HoverBackground : Background
+        };
+        canvas.DrawRoundRect(rect, 6, 6, paint);
+        rect.Inflate(-1, -1);
+        if (!rect.IsEmpty)
+        {
+            paint.Style = SKPaintStyle.Stroke;
+            paint.StrokeWidth = IsFocused && Enabled ? 2 : 1;
+            paint.Color = IsFocused && Enabled ? FocusBorder : Border;
+            canvas.DrawRoundRect(rect, 5, 5, paint);
+        }
+        if (CurrentPresentation is ButtonPresentation.Text or ButtonPresentation.ImageAndText) Text?.Draw(canvas);
+        if (CurrentPresentation is ButtonPresentation.Image or ButtonPresentation.ImageAndText) Image?.Draw(canvas);
+    }
+
+    public void SetFocus(bool focused)
+    {
+        IsFocused = focused;
+        if (!focused) ResetPress();
+    }
+
+    public void SetPointerOver(bool over) => hovered = over;
+    public void CancelPointerCapture() => pointerDown = false;
+
+    public void PointerDown(PointF position, CrystalMouseButton button)
+    {
+        if (disposed || !Enabled || button != CrystalMouseButton.Left) return;
+        hovered = Contains(position);
+        pointerDown = hovered;
+    }
+
+    public void PointerMove(PointF position) => hovered = Enabled && Contains(position);
+
+    public void PointerUp(PointF position, CrystalMouseButton button)
+    {
+        if (button != CrystalMouseButton.Left) return;
+        bool activate = !disposed && Enabled && pointerDown && Contains(position);
+        pointerDown = false;
+        if (activate) Activated?.Invoke(this);
+    }
+
+    public void KeyDown(KeyCode key, bool shift, bool control)
+    {
+        if (key == KeyCode.Escape) { ResetPress(); return; }
+        if (!disposed && Enabled && IsFocused && !control && !shift &&
+            key is KeyCode.Space or KeyCode.Enter or KeyCode.KP_Enter)
+            keyDown ??= key;
+    }
+
+    public void KeyUp(KeyCode key)
+    {
+        if (keyDown != key) return;
+        keyDown = null;
+        if (!disposed && Enabled && IsFocused) Activated?.Invoke(this);
+    }
+
+    public void OnIdle(double timeSeconds) { }
+    public void TextInput(string text) { }
+
+    private bool Contains(PointF point) => new RectangleF(0, 0, bounds.Width, bounds.Height).Contains(point);
+    private void ResetPress() { pointerDown = false; keyDown = null; }
+
+    private void ContentChanged()
+    {
+        participant.Invalidate();
+        accepted = null;
+        CurrentPresentation = ButtonPresentation.None;
+        bounds = RectangleF.Empty;
+        hovered = false;
+        ResetPress();
+        LayoutChanged?.Invoke();
+    }
+
+    private static void ValidateDimension(float value)
+    {
+        if (!float.IsFinite(value) || value < 0) throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        if (Text is not null) Text.Changed -= ContentChanged;
+        if (Image is not null) Image.Changed -= ContentChanged;
+        ContentChanged();
+    }
+}

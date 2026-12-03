@@ -16,12 +16,22 @@ public interface ICrystal
 }
 
 
+/// <summary>Optional input state notifications for targets that need them.</summary>
+public interface ICrystalInteractionTarget : ICrystal
+{
+    bool AcceptsInput => true;
+    void SetPointerOver(bool over) { }
+    void CancelPointerCapture() { }
+    void KeyUp(KeyCode key) { }
+}
+
 /// <summary>Routes window coordinates to targets, with focus and primary-button capture.</summary>
 public sealed class CrystalInteraction
 {
     private readonly List<ICrystal> targets = new();
     private ICrystal? focused;
     private ICrystal? captured;
+    private ICrystal? hovered;
 
     public ICrystal? Focused => focused;
 
@@ -35,7 +45,8 @@ public sealed class CrystalInteraction
     public bool Remove(ICrystal target)
     {
         if (!targets.Remove(target)) return false;
-        if (captured == target) captured = null;
+        if (captured == target) CancelCapture();
+        if (hovered == target) SetHover(null);
         if (focused == target) SetFocus(null);
         return true;
     }
@@ -43,7 +54,9 @@ public sealed class CrystalInteraction
     public void SetFocus(ICrystal? target)
     {
         if (target != null && !targets.Contains(target)) throw new ArgumentException("Target is not registered.", nameof(target));
+        if (target is not null && !AcceptsInput(target)) target = null;
         if (focused == target) return;
+        if (captured != target) CancelCapture();
         var old = focused;
         focused = target;
         old?.SetFocus(false);
@@ -53,8 +66,10 @@ public sealed class CrystalInteraction
     public void PointerDown(float x, float y, CrystalMouseButton button)
     {
         var target = HitTest(x, y);
+        SetHover(target);
         if (button == CrystalMouseButton.Left)
         {
+            CancelCapture();
             SetFocus(target);
             captured = target;
         }
@@ -63,7 +78,10 @@ public sealed class CrystalInteraction
 
     public void PointerMove(float x, float y)
     {
-        var target = captured ?? HitTest(x, y);
+        if (captured is { } holder && !AcceptsInput(holder)) CancelCapture();
+        var hit = HitTest(x, y);
+        SetHover(captured is null || captured == hit ? hit : null);
+        var target = captured ?? hit;
         target?.PointerMove(Local(target, x, y));
     }
 
@@ -71,11 +89,33 @@ public sealed class CrystalInteraction
     {
         var target = button == CrystalMouseButton.Left ? captured : HitTest(x, y);
         if (button == CrystalMouseButton.Left) captured = null;
-        target?.PointerUp(Local(target, x, y), button);
+        SetHover(HitTest(x, y));
+        if (target is not null && AcceptsInput(target)) target.PointerUp(Local(target, x, y), button);
     }
 
-    public void KeyDown(KeyCode key, bool shift = false, bool control = false) => focused?.KeyDown(key, shift, control);
-    public void TextInput(string text) => focused?.TextInput(text);
+    public void PointerLeave() => SetHover(null);
+
+    public void CancelCapture()
+    {
+        var target = captured;
+        captured = null;
+        (target as ICrystalInteractionTarget)?.CancelPointerCapture();
+    }
+
+    public void KeyDown(KeyCode key, bool shift = false, bool control = false)
+    {
+        if (focused is { } target && AcceptsInput(target)) target.KeyDown(key, shift, control);
+    }
+
+    public void KeyUp(KeyCode key)
+    {
+        if (focused is ICrystalInteractionTarget target && target.AcceptsInput) target.KeyUp(key);
+    }
+
+    public void TextInput(string text)
+    {
+        if (focused is { } target && AcceptsInput(target)) target.TextInput(text);
+    }
     public void OnIdle(double timeSeconds)
     {
         foreach (var target in targets) target.OnIdle(timeSeconds);
@@ -84,8 +124,19 @@ public sealed class CrystalInteraction
     private ICrystal? HitTest(float x, float y)
     {
         for (int i = targets.Count - 1; i >= 0; i--)
-            if (targets[i].Bounds.Contains(x, y)) return targets[i];
+            if (AcceptsInput(targets[i]) && targets[i].Bounds.Contains(x, y)) return targets[i];
         return null;
+    }
+
+    private static bool AcceptsInput(ICrystal target) => target is not ICrystalInteractionTarget advanced || advanced.AcceptsInput;
+
+    private void SetHover(ICrystal? target)
+    {
+        if (hovered == target) return;
+        var old = hovered;
+        hovered = target;
+        (old as ICrystalInteractionTarget)?.SetPointerOver(false);
+        (hovered as ICrystalInteractionTarget)?.SetPointerOver(true);
     }
 
     private static PointF Local(ICrystal target, float x, float y) => new(x - target.Bounds.X, y - target.Bounds.Y);

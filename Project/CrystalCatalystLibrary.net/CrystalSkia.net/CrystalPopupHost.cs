@@ -50,7 +50,7 @@ public sealed class PopupResult
 /// Use <see cref="Show"/> to display the popup, then read <see cref="Result"/> after <see cref="IsVisible"/>
 /// becomes false.
 /// </summary>
-public sealed class CrystalPopupHost : ICrystalSkia
+public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
 {
     private ICrystalSkia? content;
     private bool visible;
@@ -240,6 +240,22 @@ public sealed class CrystalPopupHost : ICrystalSkia
 
     private PointF ToChildLocal(PointF position, ICrystal child) =>
         new(position.X + (Bounds.X - child.Bounds.X), position.Y + (Bounds.Y - child.Bounds.Y));
+
+    void ICrystalInteractionTarget.CancelPointerCapture()
+    {
+        captured = false;
+        (content as ICrystalInteractionTarget)?.CancelPointerCapture();
+    }
+
+    void ICrystalInteractionTarget.SetPointerOver(bool over)
+    {
+        if (!over) (content as ICrystalInteractionTarget)?.SetPointerOver(false);
+    }
+
+    void ICrystalInteractionTarget.KeyUp(KeyCode key)
+    {
+        if (visible && content is ICrystalInteractionTarget child && child.AcceptsInput) child.KeyUp(key);
+    }
 
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
