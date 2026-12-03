@@ -19,6 +19,14 @@ public sealed class GlyphLine
     {
     }
 
+    /// <summary>Measures line bounds including bearings and descenders without rasterizing glyphs.</summary>
+    public static (float Width, float Height) MeasureSize(string text, GlyphContext context)
+    {
+        context.Synchronize();
+        var line = Measure(text, context);
+        return (line.Right - line.Left, line.Ascent + line.Descent);
+    }
+
     internal static GlyphLine Measure(string text, GlyphContext context) =>
         new(Realize(text, context, false), context);
 

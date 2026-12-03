@@ -10,6 +10,8 @@ public sealed class CrystalText : IDisposable
 {
     private readonly GlyphContext context;
     private readonly bool ownsContext;
+    private readonly bool rendererBacked;
+    private CrystalFontAppearance appearance = CrystalFontAppearance.Inherit;
     private readonly LayoutParticipant participant;
     private readonly ConditionalWeakTable<LayoutProposition, Presentation> presentations = new();
     private GlyphContext? scaledContext;
@@ -21,7 +23,14 @@ public sealed class CrystalText : IDisposable
     private CrystalSizeRange sizeRange = CrystalSizeRange.Adaptive;
 
     public CrystalText(string text, AnsiSkiaRenderer renderer, Action<string, SKPaint>? suggestPaint = null)
-        : this(ValidateText(text), renderer.CreateGlyphContext(suggestPaint), ownsContext: true) { }
+    {
+        this.text = ValidateText(text);
+        ArgumentNullException.ThrowIfNull(renderer);
+        rendererBacked = ownsContext = true;
+        context = renderer.CreateGlyphContext(() => appearance, suggestPaint);
+        revision = context.Revision;
+        participant = new LayoutParticipant(Suggest, Arrange);
+    }
 
     public CrystalText(string text, SKFont font, Func<string, SKTypeface?>? fallback = null)
         : this(ValidateText(text), new GlyphContext(() => font, fallback), ownsContext: true)
@@ -67,6 +76,20 @@ public sealed class CrystalText : IDisposable
         }
     }
 
+    internal bool ApplyFontAppearance(CrystalFontAppearance value)
+    {
+        if (!rendererBacked || appearance == value) return false;
+        ObjectDisposedException.ThrowIf(disposed, this);
+        appearance = value;
+        context.Synchronize();
+        context.Invalidate();
+        Synchronize();
+        return true;
+    }
+
+    /// <summary>Adopts changes to a borrowed renderer or glyph policy before reusing a saved plan.</summary>
+    public void RefreshGlyphPolicy() => Synchronize();
+
     internal void Synchronize()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -98,8 +121,16 @@ public sealed class CrystalText : IDisposable
         float maximum = Boundary(0, Math.Min(limit, Math.Max(reference * 2, estimatedMax * 2)), UpperFit, wantLargest: true);
         float minimum = Boundary(0, maximum, LowerFit, wantLargest: false);
         var seen = new HashSet<SizeF>();
-        foreach (var (scale, label) in new[] { (1f, "Natural text"), (maximum, "Fitted text"),
-                     (minimum, "Minimum text"), (minimum + (maximum - minimum) / 2, "Intermediate text") })
+        (float Scale, string Label) natural = (1f, "Natural text");
+        (float Scale, string Label) fitted = (maximum, "Fitted text");
+        (float Scale, string Label) smallest = (minimum, "Minimum text");
+        (float Scale, string Label) intermediate = (minimum + (maximum - minimum) / 2, "Intermediate text");
+        // A styled suggested size establishes the measurement baseline. The fitted
+        // candidate leads that stream regardless of whether the baseline fits.
+        var options = appearance.SuggestedFontSize.HasValue
+            ? new[] { fitted, intermediate, smallest, natural }
+            : new[] { natural, fitted, smallest, intermediate };
+        foreach (var (scale, label) in options)
         {
             if (scale <= 0 || Measure(scale) is not { } dimensions ||
                 !sizeRange.Fits(dimensions, offer) || !seen.Add(dimensions)) continue;

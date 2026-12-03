@@ -18,6 +18,7 @@ public sealed class GlyphContext : IDisposable
     private long policyRevision;
     private float fontScale = 1;
     private bool limitRaster;
+    private IDisposable? ownedFont;
     internal int Revision { get; private set; }
 
     /// <param name="primaryFont">Supplies the font whose settings and line metrics are used.</param>
@@ -52,6 +53,8 @@ public sealed class GlyphContext : IDisposable
             rasterScale = value;
         }
     }
+
+    internal void OwnFont(IDisposable font) => ownedFont = font;
 
     internal void TrackPolicy(Func<long> source)
     {
@@ -147,5 +150,6 @@ public sealed class GlyphContext : IDisposable
         if (disposed) return;
         Invalidate();
         disposed = true;
+        ownedFont?.Dispose();
     }
 }

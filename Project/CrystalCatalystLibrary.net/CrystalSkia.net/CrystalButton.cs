@@ -24,9 +24,9 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     private RectangleF bounds;
     private ButtonPresentation permitted = ButtonPresentation.All;
     private LayoutOrientation contentOrientation = LayoutOrientation.Either;
-    private SizeF padding = new(10, 6);
-    private float gap = 6;
-    private float cornerRadius = 6, borderThickness = 1, focusBorderThickness = 2;
+    private CrystalButtonStyle style = CrystalButtonStyle.Default;
+    private SizeF padding => style.Padding;
+    private float gap => style.ContentSpacing;
     private bool enabled = true;
     private bool pointerDown;
     private bool hovered;
@@ -55,30 +55,33 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     /// <summary>Raised when configuration or content invalidates a saved layout.</summary>
     public event Action? LayoutChanged;
 
-    public SKColor Background { get; set; } = new(36, 55, 78);
-    public SKColor HoverBackground { get; set; } = new(48, 75, 103);
-    public SKColor PressedBackground { get; set; } = new(27, 43, 65);
-    public SKColor DisabledBackground { get; set; } = new(38, 42, 49);
-    public SKColor Border { get; set; } = new(118, 145, 177);
-    public SKColor FocusBorder { get; set; } = new(114, 216, 231);
-
-    public float CornerRadius
+    public CrystalButtonStyle Style
     {
-        get => cornerRadius;
-        set { ValidateDimension(value); cornerRadius = value; }
+        get => style;
+        set
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            ArgumentNullException.ThrowIfNull(value);
+            if (style == value) return;
+            value.Validate();
+            bool spacingChanged = gap != value.ContentSpacing;
+            bool geometryChanged = padding != value.Padding || spacingChanged;
+            style = value;
+            if (spacingChanged) combined = null;
+            // Applying a text override raises the existing content invalidation.
+            if (Text?.ApplyFontAppearance(value.Font) != true && geometryChanged) ContentChanged();
+        }
     }
 
-    public float BorderThickness
-    {
-        get => borderThickness;
-        set { ValidateDimension(value); borderThickness = value; }
-    }
-
-    public float FocusBorderThickness
-    {
-        get => focusBorderThickness;
-        set { ValidateDimension(value); focusBorderThickness = value; }
-    }
+    public SKColor Background { get => style.Background; set => Style = style with { Background = value }; }
+    public SKColor HoverBackground { get => style.HoverBackground; set => Style = style with { HoverBackground = value }; }
+    public SKColor PressedBackground { get => style.PressedBackground; set => Style = style with { PressedBackground = value }; }
+    public SKColor DisabledBackground { get => style.DisabledBackground; set => Style = style with { DisabledBackground = value }; }
+    public SKColor Border { get => style.Border; set => Style = style with { Border = value }; }
+    public SKColor FocusBorder { get => style.FocusBorder; set => Style = style with { FocusBorder = value }; }
+    public float CornerRadius { get => style.CornerRadius; set => Style = style with { CornerRadius = value }; }
+    public float BorderThickness { get => style.BorderThickness; set => Style = style with { BorderThickness = value }; }
+    public float FocusBorderThickness { get => style.FocusBorderThickness; set => Style = style with { FocusBorderThickness = value }; }
 
     /// <summary>Replaces the default frame. Draw in the coordinate system of Bounds.</summary>
     public Action<SKCanvas, CrystalButton>? DrawFrame { get; set; }
@@ -141,31 +144,9 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     }
 
     /// <summary>Horizontal and vertical padding on each side, including room for the frame.</summary>
-    public SizeF Padding
-    {
-        get => padding;
-        set
-        {
-            ValidateDimension(value.Width);
-            ValidateDimension(value.Height);
-            if (padding == value) return;
-            padding = value;
-            ContentChanged();
-        }
-    }
+    public SizeF Padding { get => padding; set => Style = style with { Padding = value }; }
 
-    public float ContentSpacing
-    {
-        get => gap;
-        set
-        {
-            ValidateDimension(value);
-            if (gap == value) return;
-            gap = value;
-            combined = null;
-            ContentChanged();
-        }
-    }
+    public float ContentSpacing { get => gap; set => Style = style with { ContentSpacing = value }; }
 
     private IEnumerable<LayoutProposition> Suggest(LayoutParticipant owner, (float Width, float Height) offer,
         LayoutOrientation orientation)
@@ -371,11 +352,6 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
         hovered = false;
         ResetPress();
         LayoutChanged?.Invoke();
-    }
-
-    private static void ValidateDimension(float value)
-    {
-        if (!float.IsFinite(value) || value < 0) throw new ArgumentOutOfRangeException(nameof(value));
     }
 
     public void Dispose()
