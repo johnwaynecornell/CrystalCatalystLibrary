@@ -443,9 +443,22 @@ public partial class Window
             modifiers.Release(keycode);
             controlPressed = modifiers.Control;
             if (keycode == (int)KeyCode.Space) spaceHeld = false;
+            if (popupHost.IsVisible) popupHost.KeyUp((KeyCode)keycode);
+        };
+        wnd.OnMouseLeave = handle =>
+        {
+            interaction.PointerLeave();
+            popupHost.PointerLeave();
+            handle.QueueRedraw();
+        };
+        wnd.OnFocusIn = handle =>
+        {
+            if (popupHost.IsVisible) popupHost.SetFocus(true);
+            handle.QueueRedraw();
         };
         wnd.OnFocusOut = handle =>
         {
+            popupHost.SetFocus(false);
             modifiers.Clear();
             cancelFilenamePaste = true;
             controlPressed = false;

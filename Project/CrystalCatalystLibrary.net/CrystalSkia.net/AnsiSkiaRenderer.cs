@@ -14,7 +14,13 @@ namespace CrystalSkia.net;
 public class AnsiSkiaRenderer
 {
     /// <summary>Font size in pixels.</summary>
-    public float FontSize { get; set; } = 20;
+    public float FontSize
+    {
+        get => fontSize;
+        set { if (fontSize != value) { fontSize = value; glyphPolicy++; } }
+    }
+    private float fontSize = 20;
+    private long glyphPolicy;
     /// <summary>Font family name.</summary>
     public string FontFamily
     {
@@ -25,19 +31,45 @@ public class AnsiSkiaRenderer
             if (fontFamily == value) return;
             fontFamily = value;
             FamilyCache.Clear();
+            glyphPolicy++;
         }
     }
 
     private string fontFamily = "DejaVu Sans Mono";
     /// <summary>Default foreground color.</summary>
-    public SKColor DefaultFg { get; set; } = SKColors.White;
+    public SKColor DefaultFg
+    {
+        get => defaultFg;
+        set { if (defaultFg != value) { defaultFg = value; glyphPolicy++; } }
+    }
+    private SKColor defaultFg = SKColors.White;
     /// <summary>Default background color.</summary>
     public SKColor DefaultBg { get; set; } = SKColors.Transparent;
 
     public Dictionary<String, SKTypeface> TypefaceCache = new();
 
     /// <summary>Optional ordered font-file fallback. The caller owns its lifetime.</summary>
-    public CrystalFontFileFallback? FontFileFallback { get; set; }
+    public CrystalFontFileFallback? FontFileFallback
+    {
+        get => fontFileFallback;
+        set { if (fontFileFallback != value) { fontFileFallback = value; glyphPolicy++; } }
+    }
+    private CrystalFontFileFallback? fontFileFallback;
+
+    /// <summary>Creates an owned glyph cache that borrows this renderer's font and fallback resources.</summary>
+    public GlyphContext CreateGlyphContext(Action<string, SKPaint>? suggestPaint = null)
+    {
+        var context = new GlyphContext(() => GetFont(GetTypeface(FontFamily), FontSize, false, false), TypefaceForGlyph)
+        {
+            SuggestPaint = (glyph, paint) =>
+            {
+                paint.Color = DefaultFg;
+                suggestPaint?.Invoke(glyph, paint);
+            }
+        };
+        context.TrackPolicy(() => glyphPolicy);
+        return context;
+    }
 
     /// <summary>Resolves text through configured font files, then installed font families.</summary>
     public SKTypeface TypefaceForGlyph(string glyph) =>

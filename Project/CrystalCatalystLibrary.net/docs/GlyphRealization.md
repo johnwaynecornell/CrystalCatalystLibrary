@@ -60,3 +60,12 @@ the editor color, the custom resolver, the paint callback or the raster scale ch
 Call `InvalidateGlyphs` when captured callback or resolver state changes. Dispose the
 editor when its host removes it permanently. Dispose any caller-owned fonts and
 fallbacks after their last consumer.
+
+
+### Renderer-created contexts
+
+`AnsiSkiaRenderer.CreateGlyphContext()` creates an owned cache using the renderer's
+effective regular font, foreground and fallback. It observes renderer font and policy
+changes before use. Explicit fonts and the renderer's font and typeface resources
+remain borrowed. [CrystalText](CrystalButton.md) uses the context to measure without
+raster allocation during negotiation and realizes glyphs at the selected font size.

@@ -2,7 +2,7 @@ using System.Drawing;
 
 namespace CrystalCatalystLibrary.net;
 
-/// <summary>A rectangular interaction target. Pointer coordinates passed to it are local to Bounds.</summary>
+/// <summary>A target with bounds in its containing surface and pointer coordinates local to those bounds.</summary>
 public interface ICrystal
 {
     RectangleF Bounds { get; set; }
@@ -15,13 +15,27 @@ public interface ICrystal
     void TextInput(string text);
 }
 
+/// <summary>Optional input state notifications for targets that need them.</summary>
+public interface ICrystalInteractionTarget : ICrystal
+{
+    bool AcceptsInput => true;
+    void SetPointerOver(bool over) { }
 
-/// <summary>Routes window coordinates to targets, with focus and primary-button capture.</summary>
+    /// <summary>Reports hover in target-local coordinates, or null on exit.</summary>
+    void UpdatePointerOver(PointF? position) => SetPointerOver(position.HasValue);
+    void CancelPointerCapture() { }
+    void KeyUp(KeyCode key) { }
+}
+
+/// <summary>Routes containing-surface coordinates to targets, with focus and primary-button capture.</summary>
 public sealed class CrystalInteraction
 {
     private readonly List<ICrystal> targets = new();
     private ICrystal? focused;
     private ICrystal? captured;
+    private RectangleF captureBounds;
+    private ICrystal? hovered;
+    private PointF? pointer;
 
     public ICrystal? Focused => focused;
 
@@ -35,47 +49,120 @@ public sealed class CrystalInteraction
     public bool Remove(ICrystal target)
     {
         if (!targets.Remove(target)) return false;
-        if (captured == target) captured = null;
+        if (captured == target) EndCapture();
         if (focused == target) SetFocus(null);
+        UpdateHover();
         return true;
     }
 
     public void SetFocus(ICrystal? target)
     {
         if (target != null && !targets.Contains(target)) throw new ArgumentException("Target is not registered.", nameof(target));
+        if (target is not null && !AcceptsInput(target)) target = null;
         if (focused == target) return;
+        if (captured != target) EndCapture();
         var old = focused;
         focused = target;
         old?.SetFocus(false);
         focused?.SetFocus(true);
     }
 
+    /// <summary>Reconciles eligibility and hover after layout or target state changes.</summary>
+    public void Refresh()
+    {
+        ValidateCapture();
+        if (focused is { } target && !IsEligible(target)) SetFocus(null);
+        UpdateHover(refresh: true);
+    }
+
+    /// <summary>Reconciles hover at a supplied containing-surface position, or clears it on exit.</summary>
+    public void Refresh(PointF? position)
+    {
+        pointer = position;
+        Refresh();
+    }
+
     public void PointerDown(float x, float y, CrystalMouseButton button)
     {
+        pointer = new PointF(x, y);
+        if (button == CrystalMouseButton.Left) EndCapture();
         var target = HitTest(x, y);
         if (button == CrystalMouseButton.Left)
         {
             SetFocus(target);
-            captured = target;
+            captured = focused == target ? target : null;
+            captureBounds = captured?.Bounds ?? RectangleF.Empty;
         }
-        target?.PointerDown(Local(target, x, y), button);
+        UpdateHover();
+        if (target is not null && targets.Contains(target) && IsEligible(target))
+            target.PointerDown(Local(target, x, y), button);
     }
 
-    public void PointerMove(float x, float y)
+    public void PointerMove(float x, float y) => PointerMove(x, y, insideSurface: true);
+
+    /// <summary>Routes captured motion even when the position is outside the containing surface.</summary>
+    public void PointerMove(float x, float y, bool insideSurface)
     {
-        var target = captured ?? HitTest(x, y);
+        pointer = insideSurface ? new PointF(x, y) : null;
+        ValidateCapture();
+        UpdateHover();
+        var target = captured ?? hovered;
         target?.PointerMove(Local(target, x, y));
     }
 
-    public void PointerUp(float x, float y, CrystalMouseButton button)
+    public void PointerUp(float x, float y, CrystalMouseButton button) => PointerUp(x, y, button, insideSurface: true);
+
+    public void PointerUp(float x, float y, CrystalMouseButton button, bool insideSurface)
     {
-        var target = button == CrystalMouseButton.Left ? captured : HitTest(x, y);
+        pointer = insideSurface ? new PointF(x, y) : null;
+        ValidateCapture();
+        var target = button == CrystalMouseButton.Left ? captured : insideSurface ? HitTest(x, y) : null;
         if (button == CrystalMouseButton.Left) captured = null;
-        target?.PointerUp(Local(target, x, y), button);
+        UpdateHover();
+        if (target is not null && targets.Contains(target) && IsEligible(target))
+            target.PointerUp(Local(target, x, y), button);
     }
 
-    public void KeyDown(KeyCode key, bool shift = false, bool control = false) => focused?.KeyDown(key, shift, control);
-    public void TextInput(string text) => focused?.TextInput(text);
+    public void PointerLeave()
+    {
+        pointer = null;
+        UpdateHover();
+    }
+
+    public void CancelCapture()
+    {
+        EndCapture();
+        UpdateHover();
+    }
+
+    private void ValidateCapture()
+    {
+        if (captured is { } target && (!IsEligible(target) || target.Bounds != captureBounds))
+            EndCapture();
+    }
+
+    private void EndCapture()
+    {
+        var target = captured;
+        captured = null;
+        (target as ICrystalInteractionTarget)?.CancelPointerCapture();
+    }
+
+    public void KeyDown(KeyCode key, bool shift = false, bool control = false)
+    {
+        if (focused is { } target && IsEligible(target)) target.KeyDown(key, shift, control);
+    }
+
+    public void KeyUp(KeyCode key)
+    {
+        if (focused is ICrystalInteractionTarget target && IsEligible(target)) target.KeyUp(key);
+    }
+
+    public void TextInput(string text)
+    {
+        if (focused is { } target && IsEligible(target)) target.TextInput(text);
+    }
+
     public void OnIdle(double timeSeconds)
     {
         foreach (var target in targets) target.OnIdle(timeSeconds);
@@ -84,8 +171,28 @@ public sealed class CrystalInteraction
     private ICrystal? HitTest(float x, float y)
     {
         for (int i = targets.Count - 1; i >= 0; i--)
-            if (targets[i].Bounds.Contains(x, y)) return targets[i];
+            if (IsEligible(targets[i]) && targets[i].Bounds.Contains(x, y)) return targets[i];
         return null;
+    }
+
+    private static bool IsEligible(ICrystal target) =>
+        target.Bounds.Width > 0 && target.Bounds.Height > 0 && AcceptsInput(target);
+
+    private static bool AcceptsInput(ICrystal target) =>
+        target is not ICrystalInteractionTarget advanced || advanced.AcceptsInput;
+
+    private void UpdateHover(bool refresh = false)
+    {
+        ICrystal? target = null;
+        if (pointer is PointF point)
+            target = captured is { } holder ? (holder.Bounds.Contains(point) ? holder : null) : HitTest(point.X, point.Y);
+
+        if (hovered == target && !refresh) return;
+        var old = hovered;
+        hovered = target;
+        if (old != target) (old as ICrystalInteractionTarget)?.UpdatePointerOver(null);
+        if (hovered is ICrystalInteractionTarget current && pointer is PointF position)
+            current.UpdatePointerOver(Local(current, position.X, position.Y));
     }
 
     private static PointF Local(ICrystal target, float x, float y) => new(x - target.Bounds.X, y - target.Bounds.Y);

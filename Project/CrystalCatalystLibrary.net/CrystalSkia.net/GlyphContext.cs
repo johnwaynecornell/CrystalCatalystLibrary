@@ -14,6 +14,10 @@ public sealed class GlyphContext : IDisposable
     private Action<string, SKPaint>? suggestPaint;
     private float rasterScale = 1;
     private bool disposed;
+    private Func<long>? policy;
+    private long policyRevision;
+    private float fontScale = 1;
+    private bool limitRaster;
     internal int Revision { get; private set; }
 
     /// <param name="primaryFont">Supplies the font whose settings and line metrics are used.</param>
@@ -49,34 +53,84 @@ public sealed class GlyphContext : IDisposable
         }
     }
 
-    internal SKFontMetrics GetFontMetrics()
+    internal void TrackPolicy(Func<long> source)
+    {
+        policy = source;
+        policyRevision = source();
+    }
+
+    internal void Synchronize()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        return primaryFont().Metrics;
+        if (policy is null) return;
+        long current = policy();
+        if (current == policyRevision) return;
+        Invalidate();
+        policyRevision = current;
+    }
+
+    internal float MaximumVisualScale()
+    {
+        float natural = primaryFont().Size;
+        return float.IsFinite(natural) && natural > 0
+            ? (float)Math.Min(float.MaxValue, 16384d / natural / rasterScale) : 0;
+    }
+
+    internal GlyphContext CreateScaled(float scale)
+    {
+        Synchronize();
+        return new GlyphContext(primaryFont, resolveTypeface)
+        {
+            fontScale = scale,
+            limitRaster = true,
+            rasterScale = rasterScale,
+            suggestPaint = suggestPaint
+        };
+    }
+
+    internal SKFontMetrics GetFontMetrics()
+    {
+        Synchronize();
+        var font = primaryFont();
+        using var scaled = fontScale == 1 ? null : DeriveFont(font, font.Typeface);
+        return (scaled ?? font).Metrics;
     }
 
     /// <summary>The returned instance and its image are valid until invalidation or disposal.</summary>
     public GlyphInstance Get(string glyph)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        Synchronize();
         ArgumentException.ThrowIfNullOrEmpty(glyph);
         if (cache.TryGetValue(glyph, out var instance)) return instance;
-
-        var font = primaryFont();
-        var face = resolveTypeface?.Invoke(glyph);
-        using var alternate = face == null || face == font.Typeface ? null :
-            new SKFont(face, font.Size, font.ScaleX, font.SkewX)
-            {
-                Embolden = font.Embolden, Hinting = font.Hinting, Edging = font.Edging,
-                Subpixel = font.Subpixel, LinearMetrics = font.LinearMetrics,
-                EmbeddedBitmaps = font.EmbeddedBitmaps, ForceAutoHinting = font.ForceAutoHinting,
-                BaselineSnap = font.BaselineSnap
-            };
-        using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
-        suggestPaint?.Invoke(glyph, paint);
-        instance = GlyphInstanceRenderer.Render(glyph, alternate ?? font, paint, rasterScale);
+        instance = Realize(glyph, rasterize: true);
         cache.Add(glyph, instance);
         return instance;
+    }
+
+    internal GlyphInstance Measure(string glyph) => Realize(glyph, rasterize: false);
+
+    private GlyphInstance Realize(string glyph, bool rasterize)
+    {
+        var font = primaryFont();
+        if (limitRaster && (double)font.Size * fontScale * rasterScale > 16384) throw new GlyphRasterLimitException();
+        var face = resolveTypeface?.Invoke(glyph) ?? font.Typeface;
+        using var alternate = fontScale == 1 && face == font.Typeface ? null : DeriveFont(font, face);
+        using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
+        suggestPaint?.Invoke(glyph, paint);
+        return GlyphInstanceRenderer.Render(glyph, alternate ?? font, paint, rasterScale, rasterize, limitRaster);
+    }
+
+    private SKFont DeriveFont(SKFont font, SKTypeface face)
+    {
+        float size = font.Size * fontScale;
+        if (limitRaster && (!float.IsFinite(size) || size * rasterScale > 16384)) throw new GlyphRasterLimitException();
+        return new SKFont(face, size, font.ScaleX, font.SkewX)
+        {
+            Embolden = font.Embolden, Hinting = font.Hinting, Edging = font.Edging,
+            Subpixel = font.Subpixel, LinearMetrics = font.LinearMetrics,
+            EmbeddedBitmaps = font.EmbeddedBitmaps, ForceAutoHinting = font.ForceAutoHinting,
+            BaselineSnap = font.BaselineSnap
+        };
     }
 
     /// <summary>Releases all cached images. Discard borrowed realizations before using the new policy.</summary>

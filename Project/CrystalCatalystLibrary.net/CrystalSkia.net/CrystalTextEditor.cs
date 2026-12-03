@@ -7,7 +7,7 @@ using SkiaSharp;
 namespace CrystalCatalystLibrary.net;
 
 /// <summary>A text editor whose caret and selection use UTF-16 offsets.</summary>
-public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
+public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget, IDisposable
 {
     private readonly AnsiSkiaRenderer renderer;
     private readonly bool ownsRenderer;
@@ -246,14 +246,18 @@ public sealed class CrystalTextEditor : ICrystalSkia, IDisposable
     {
         if (IsFocused == focused) return;
         IsFocused = focused;
-        if (!focused)
-        {
-            dragging = false;
-            capturedBar?.PointerUp(PointF.Empty, CrystalMouseButton.Left);
-            capturedBar = null;
-        }
+        if (!focused) CancelPointerCapture();
         ResetInteraction();
     }
+
+    internal void CancelPointerCapture()
+    {
+        dragging = false;
+        capturedBar?.PointerUp(PointF.Empty, CrystalMouseButton.Left);
+        capturedBar = null;
+    }
+
+    void ICrystalInteractionTarget.CancelPointerCapture() => CancelPointerCapture();
 
     /// <summary>Updates the caret blink using the host's monotonic time in seconds.</summary>
     public void OnIdle(double timeSeconds)

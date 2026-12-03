@@ -30,7 +30,7 @@ public sealed class SelectionButtonEventArgs
 /// Reusable string-selection control with an embedded text editor, scrollable list, and action buttons.
 /// Implements <see cref="ICrystalSkia"/> so it can be drawn and interacted with via <see cref="CrystalInteraction"/>.
 /// </summary>
-public sealed class CrystalSelectionControl : ICrystalSkia, IDisposable
+public sealed class CrystalSelectionControl : ICrystalSkia, ICrystalInteractionTarget, IDisposable
 {
     private readonly List<string> items;
     private readonly List<string> buttonLabels;
@@ -257,6 +257,20 @@ public sealed class CrystalSelectionControl : ICrystalSkia, IDisposable
     {
         focusedButton = -1;
         editor.SetFocus(focused);
+    }
+
+    void ICrystalInteractionTarget.CancelPointerCapture()
+    {
+        if (scrollBarPointerDown) scrollBar.PointerUp(PointF.Empty, CrystalMouseButton.Left);
+        scrollBarPointerDown = false;
+        editor.CancelPointerCapture();
+    }
+
+    void ICrystalInteractionTarget.SetPointerOver(bool over)
+    {
+        if (over) return;
+        hoveredIndex = -1;
+        hoveredButton = -1;
     }
 
     public void OnIdle(double timeSeconds)
