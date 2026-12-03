@@ -85,13 +85,32 @@ Content or layout-policy changes expire saved plans. Setting Bounds directly wit
 same accepted size relocates that content. Setting a different size clears the accepted
 content and allows the caller to negotiate a replacement.
 
+### Frame styling
+
+`CornerRadius` defaults to 6, `BorderThickness` to 1, and
+`FocusBorderThickness` to 2, in logical pixels. Set the radius to zero for
+square corners. Set both border widths to zero and use transparent backgrounds
+for a frameless button. The default renderer keeps strokes within the bounds and
+clamps radii to fit small presentations.
+
+Assign `DrawFrame` to replace the default background and border. The delegate
+receives the canvas and button and can inspect `Bounds`, `Enabled`, `IsFocused`,
+`IsHovered`, and `IsPressed`. Draw in the containing-surface coordinates used by
+`Bounds`. The button restores the canvas state before drawing its content. Treat
+the supplied button and canvas as borrowed during the call. Frame properties are
+visual and leave layout and glyph realization intact. Change `Padding` if a
+different frame needs more space for content.
+
+CrystalText uses its existing renderer, explicit font, or injected GlyphContext for
+styling. Paint policy and sizing remain independent of the button frame.
+
 Register the button with CrystalInteraction and route the window's pointer events,
 `KeyDown` and `KeyUp`. Primary press captures and activates once on a matching
 release inside the button. An outside release cancels. Space and Enter arm on key
 down and activate on key up while focused. Focus loss, removal, explicit capture
 cancellation, and disabling clear the corresponding pressed state. Call
 `PointerLeave()` for window hover exit. Disabled buttons are skipped for hit testing
-and key dispatch. The caller remains responsible for keyboard focus traversal and
+and key dispatch. Call `Refresh()` on the router after layout or eligibility changes. The caller remains responsible for keyboard focus traversal and
 requesting redraws after input. See [CrystalInteraction](CrystalInteraction.md).
 
 ## Demo
@@ -99,7 +118,7 @@ requesting redraws after input. See [CrystalInteraction](CrystalInteraction.md).
 Run `dotnet run --project CrystalButtonDemo` from the managed solution directory
 with the native CrystalCatalyst library available. The demo shows a standalone
 adaptive pictograph, independent image and text participants in a group, and
-Text, Image, horizontal and vertical ImageAndText, and adaptive buttons.
+Text, Image, horizontal and vertical ImageAndText, and adaptive buttons. The five buttons show default, square, rounded, frameless, and custom frames.
 
 | Control | Action |
 | --- | --- |
@@ -110,4 +129,5 @@ Text, Image, horizontal and vertical ImageAndText, and adaptive buttons.
 | Page Up / Page Down | Select an advertised root plan |
 | Tab, click, Space, Enter | Focus or activate a button |
 
+Hover the custom Adaptive button and press F4 twice to see hover return without moving the pointer.
 The footer lists accepted button modes and dimensions and shows the activation count.

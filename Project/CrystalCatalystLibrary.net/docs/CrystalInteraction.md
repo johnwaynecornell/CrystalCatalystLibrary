@@ -1,19 +1,37 @@
 ### Localized interaction and text editing
 
-`ICrystal` describes a rectangular interaction target. `Bounds` is in window coordinates;
-pointer positions delivered to the target are relative to its top-left corner.
-`CrystalInteraction` registers targets with `Add` and `Remove`, hit-tests in reverse
-registration order, focuses on primary-button presses, and captures primary drags until
-release. Its `PointerDown`, `PointerMove`, `PointerUp`, `KeyDown`, and `TextInput`
-methods are intended to be called by the host's window callbacks. The host tracks
-modifier keys and supplies the `shift` and `control` flags. An outside primary press
-clears focus. `SetFocus(null)` clears focus and pending primary capture when the
-window loses focus. `PointerLeave()` clears hover while retaining capture during a drag.
-`CancelCapture()` cancels a primary press explicitly. Controls can implement the optional
-`ICrystalInteractionTarget` to receive hover, capture cancellation, and key-release
-notifications, and to opt out of input while disabled. Forward window key releases
-through `KeyUp` for these controls. The X11 dispatcher suppresses the synthetic
-release from an autorepeat release/press pair while retaining the repeated press. See [CrystalButton](CrystalButton.md).
+`ICrystal.Bounds` is relative to the target's containing surface. Each
+`CrystalInteraction` accepts positions in that surface and subtracts the target's
+origin once before dispatch. The router hit-tests in reverse registration order and
+captures primary drags until release or cancellation.
+
+Call `Refresh()` after arranging targets, changing visibility or input eligibility,
+or invalidating a layout. It re-hit-tests the last known in-surface pointer position
+and reapplies hover even if the hit target has not changed. It drops focus for empty
+or ineligible targets and cancels capture if the target moved, was resized, or became
+ineligible. It sends no pointer down, move, up, or key events. Remove disposed targets
+from the router when their lifetime ends. After a same-bounds change that should end
+a gesture, call `CancelCapture()` explicitly.
+
+On surface exit, call `PointerLeave()` to clear the known position while retaining
+capture. A later refresh will leave hover clear until an in-surface position is
+known. Use the `insideSurface` overloads of `PointerMove` and `PointerUp` when a
+host can deliver coordinates outside its surface during capture. On window focus
+loss, clear focus with `SetFocus(null)` and clear hover with `PointerLeave()`.
+
+Targets can opt into `ICrystalInteractionTarget` to report input eligibility and
+receive hover, capture-cancellation, and key-release notifications. Forward window
+key releases through `KeyUp`. The X11 dispatcher preserves repeated key presses
+and suppresses the synthetic release from an autorepeat pair. See
+[CrystalButton](CrystalButton.md).
+
+A composite can use its own router with child bounds relative to the composite.
+Pass the composite-local positions supplied by the outer router directly to the
+inner router. The inner router converts to the child's coordinates. For stationary
+hover updates, implement `UpdatePointerOver(PointF?)` and call the inner router's
+`Refresh(position)` overload. A null position means exit. Propagate capture
+cancellation and focus loss explicitly. The routers do not automatically coordinate
+child lifetimes or focus traversal.
 
 `CrystalTextEditor` lives in `CrystalSkia.net` and implements `ICrystalSkia`. Construct it
 with bounds and an optional `AnsiSkiaRenderer` to use the renderer's current font family,
@@ -155,7 +173,14 @@ with `CrystalInteraction` so pointer and keyboard events reach it, or route even
 manually when the popup is visible. Its public pointer methods accept window coordinates
 for manual dispatch (including SlideScramble). Its explicit `ICrystal` methods receive
 host-local coordinates from the router. Both paths dispatch child-local coordinates to
-the content, including during a captured drag outside the popup.
+the content, including during a captured drag outside the popup. The popup's
+internal router works in the same containing surface as its content, whose bounds
+are already positioned for drawing. Manual dispatchers should also forward
+`PointerLeave()`, `KeyUp`, and window focus changes. Call `RefreshInteraction()`
+after changing the child's eligibility during manual dispatch. Routed callers can
+refresh the popup and its outer router after such changes. Closing or replacing a
+popup clears the old child's hover, capture, and focus. Escape remains available
+while the visible popup's content is disabled.
 
 ### OpenGL PixData presenter
 

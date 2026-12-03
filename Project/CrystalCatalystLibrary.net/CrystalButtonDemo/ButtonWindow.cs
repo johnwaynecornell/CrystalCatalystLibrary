@@ -64,6 +64,17 @@ internal sealed class ButtonWindow
             MakeButton("Adaptive", "Library 📚", ButtonPresentation.All, LayoutOrientation.Either)
         ];
 
+        buttons[1].CornerRadius = 0;
+        buttons[1].BorderThickness = 2;
+        buttons[2].CornerRadius = 18;
+        buttons[2].FocusBorderThickness = 3;
+        buttons[3].Background = SKColors.Transparent;
+        buttons[3].HoverBackground = SKColors.Transparent;
+        buttons[3].PressedBackground = SKColors.Transparent;
+        buttons[3].BorderThickness = 0;
+        buttons[3].FocusBorderThickness = 0;
+        buttons[4].DrawFrame = DrawAccentFrame;
+
         window.OnDraw = Draw;
         window.OnResize = (_, w, h) => Resize(w, h);
         window.OnMouseDown = (w, button, x, y) =>
@@ -71,10 +82,10 @@ internal sealed class ButtonWindow
             interaction.PointerDown(x, y, (CrystalMouseButton)button);
             w.QueueRedraw();
         };
-        window.OnMouseMove = (w, x, y) => { interaction.PointerMove(x, y); w.QueueRedraw(); };
+        window.OnMouseMove = (w, x, y) => { interaction.PointerMove(x, y, InsideFrame(x, y)); w.QueueRedraw(); };
         window.OnMouseUp = (w, button, x, y) =>
         {
-            interaction.PointerUp(x, y, (CrystalMouseButton)button);
+            interaction.PointerUp(x, y, (CrystalMouseButton)button, InsideFrame(x, y));
             w.QueueRedraw();
         };
         window.OnMouseLeave = w => { interaction.PointerLeave(); w.QueueRedraw(); };
@@ -184,14 +195,13 @@ internal sealed class ButtonWindow
 
     private void Place()
     {
-        interaction.CancelCapture();
-        interaction.PointerLeave();
         if (plans.Length == 0)
         {
             foreach (var button in buttons) button.Bounds = RectangleF.Empty;
             interaction.SetFocus(null);
         }
         else new LayoutPlacement(plans[selected], (Margin, ButtonTop)).Arrange();
+        interaction.Refresh();
         window.QueueRedraw();
     }
 
@@ -202,7 +212,11 @@ internal sealed class ButtonWindow
             case KeyCode.F1: flow = !flow; break;
             case KeyCode.F2: orientation = (LayoutOrientation)(((int)orientation + 1) % 3); break;
             case KeyCode.F3: glyphSize = (glyphSize + 1) % 3; break;
-            case KeyCode.F4: buttons[^1].Enabled = !buttons[^1].Enabled; window.QueueRedraw(); return;
+            case KeyCode.F4:
+                buttons[^1].Enabled = !buttons[^1].Enabled;
+                interaction.Refresh();
+                window.QueueRedraw();
+                return;
             case KeyCode.F5:
                 var button = buttons[^1];
                 button.PermittedPresentations = button.PermittedPresentations switch
@@ -242,7 +256,7 @@ internal sealed class ButtonWindow
         if (canvas is null || frame is null) return;
         canvas.Clear(new SKColor(18, 28, 42));
         Label("CrystalButton", Margin, 37, 26);
-        Label("F1 Strip / Flow   F2 Axis   F3 Glyph size   F4 Enable   F5 Modes   PgUp / PgDn Plans", Margin, 64);
+        Label("F1 Strip / Flow   F2 Axis   F3 Glyph size   F4 Adaptive enabled   F5 Modes   PgUp / PgDn Plans", Margin, 64);
         Label("Resize or use ← / → to adjust width. Click or Tab to focus a button.", Margin, 88);
         Label($"Standalone glyph · {new[] { "Natural", "Minimum", "Fitted" }[glyphSize]}", Margin, 111);
         Label("Image and text composed independently", 318, 135);
@@ -266,6 +280,25 @@ internal sealed class ButtonWindow
         Label(lastAction, Margin, frame.Height - 17);
         canvas.Flush();
         w.PresentImage("rgba:int8", frame.GetPixels(), (IntPtr)frame.ByteCount, frame.Width, frame.Height);
+    }
+
+    private bool InsideFrame(int x, int y) =>
+        frame is { } bitmap && x >= 0 && y >= 0 && x < bitmap.Width && y < bitmap.Height;
+
+    private static void DrawAccentFrame(SKCanvas canvas, CrystalButton button)
+    {
+        var b = button.Bounds;
+        using var brush = new SKPaint
+        {
+            IsAntialias = true,
+            Color = !button.Enabled ? new SKColor(44, 44, 53)
+                : button.IsPressed ? new SKColor(77, 47, 91)
+                : button.IsHovered ? new SKColor(118, 69, 135)
+                : new SKColor(81, 54, 102)
+        };
+        canvas.DrawRoundRect(new SKRect(b.Left, b.Top, b.Right, b.Bottom), 5, 5, brush);
+        brush.Color = button.IsFocused && button.Enabled ? new SKColor(255, 218, 150) : new SKColor(183, 135, 206);
+        canvas.DrawRect(b.Left + 4, b.Top + 3, Math.Max(0, b.Width - 8), 2, brush);
     }
 
     private static string Presentation(CrystalButton button) =>
