@@ -19,6 +19,7 @@
         <PackageReference Include="Svg.Skia" Version="5.0.0" />
     </ItemGroup>
     <ItemGroup>
+      <ProjectReference Include="../CrystalLayout/CrystalLayout.csproj" />
       <ProjectReference Include="..\CrystalCatalystLibrary.net\CrystalCatalystLibrary.net.csproj" />
     </ItemGroup>
 

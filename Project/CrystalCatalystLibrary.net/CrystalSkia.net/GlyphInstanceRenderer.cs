@@ -5,7 +5,7 @@ namespace CrystalSkia.net;
 
 internal static class GlyphInstanceRenderer
 {
-    public static GlyphInstance Render(string glyph, SKFont font, SKPaint suggestion, float scale)
+    public static GlyphInstance Render(string glyph, SKFont font, SKPaint suggestion, float scale, bool rasterize = true, bool limitRaster = false)
     {
         // Isolated images support color, antialiasing and bounded strokes. Filters, shaders,
         // path effects and destination-dependent blending have no effect here.
@@ -31,16 +31,21 @@ internal static class GlyphInstanceRenderer
         float top = MathF.Floor(bounds.Top * scale - padding);
         int width = checked((int)(MathF.Ceiling(bounds.Right * scale + padding) - left));
         int height = checked((int)(MathF.Ceiling(bounds.Bottom * scale + padding) - top));
+        float bearingY = top / scale;
+        float logicalHeight = height / scale;
+        var metrics = new GlyphMetrics(advance, left / scale, bearingY, width / scale, logicalHeight,
+            Math.Max(ascent, -bearingY), Math.Max(descent, bearingY + logicalHeight));
+        if (limitRaster && (width > 4096 || height > 4096 || (long)width * height > 4_194_304))
+            throw new GlyphRasterLimitException();
+        if (!rasterize) return new GlyphInstance(glyph, null, metrics);
         using var surface = SKSurface.Create(new SKImageInfo(width, height, SKImageInfo.PlatformColorType, SKAlphaType.Premul))
             ?? throw new InvalidOperationException("Could not allocate a glyph image.");
         surface.Canvas.Clear(SKColors.Transparent);
         surface.Canvas.Translate(-left, -top);
         surface.Canvas.Scale(scale);
         surface.Canvas.DrawText(glyph, 0, 0, font, paint);
-        float bearingY = top / scale;
-        float logicalHeight = height / scale;
-        var metrics = new GlyphMetrics(advance, left / scale, bearingY, width / scale, logicalHeight,
-            Math.Max(ascent, -bearingY), Math.Max(descent, bearingY + logicalHeight));
         return new GlyphInstance(glyph, surface.Snapshot(), metrics);
     }
 }
+
+internal sealed class GlyphRasterLimitException : InvalidOperationException;

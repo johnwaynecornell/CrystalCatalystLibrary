@@ -15,16 +15,22 @@ public sealed class GlyphLine
     private readonly GlyphInstance[] glyphs;
 
     public GlyphLine(string text, GlyphContext context)
-        : this(Realize(text, context), context)
+        : this(Realize(text, context, true), context)
     {
     }
 
-    private static GlyphInstance[] Realize(string text, GlyphContext context)
+    internal static GlyphLine Measure(string text, GlyphContext context) =>
+        new(Realize(text, context, false), context);
+
+    private static GlyphInstance[] Realize(string text, GlyphContext context, bool rasterize)
     {
         var offsets = StringInfo.ParseCombiningCharacters(text).Append(text.Length).ToArray();
         var glyphs = new GlyphInstance[offsets.Length - 1];
         for (int i = 0; i < glyphs.Length; i++)
-            glyphs[i] = context.Get(text[offsets[i]..offsets[i + 1]]);
+        {
+            var glyph = text[offsets[i]..offsets[i + 1]];
+            glyphs[i] = rasterize ? context.Get(glyph) : context.Measure(glyph);
+        }
         return glyphs;
     }
 
@@ -45,7 +51,7 @@ public sealed class GlyphLine
             offsets[i + 1] = offsets[i] + glyph.Glyph.Length;
             var geometry = glyph.Metrics;
             positions[i + 1] = positions[i] + geometry.AdvanceX;
-            if (glyph.Image != null)
+            if (geometry.Width > 0 && geometry.Height > 0)
             {
                 Left = Math.Min(Left, positions[i] + geometry.BearingX);
                 Right = Math.Max(Right, positions[i] + geometry.BearingX + geometry.Width);
