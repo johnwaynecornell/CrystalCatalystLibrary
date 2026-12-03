@@ -131,3 +131,35 @@ Text, Image, horizontal and vertical ImageAndText, and adaptive buttons. The fiv
 
 Hover the custom Adaptive button and press F4 twice to see hover return without moving the pointer.
 The footer lists accepted button modes and dimensions and shows the activation count.
+
+### Reusable button styles
+
+Share a `CrystalButtonStyle` across a group of buttons and use `with` to customize
+it. `CrystalButtonStyle.Default` matches the default frame, padding and spacing.
+The individual properties on CrystalButton update the same style record.
+`DrawFrame` remains an independent per-button callback. Frame colors, radii and
+border widths leave the current presentation and glyphs intact. Padding and
+content spacing expire saved plans.
+
+```csharp
+button.Style = CrystalButtonStyle.Default with
+{
+    CornerRadius = 0,
+    Font = new CrystalFontAppearance { SuggestedFontSize = 23, Bold = true }
+};
+```
+
+Unset font fields inherit from the renderer. Style overrides are local to text
+created with the renderer constructor. Text supplied with an explicit SKFont or
+GlyphContext keeps its own font and paint policy. Image-only buttons have no
+font work. Paint suggestions supplied to renderer-backed text still run after
+the style's foreground is set. Give separately styled buttons separate
+CrystalText elements, even when they share a renderer.
+
+SuggestedFontSize supplies the natural measurement size. It leaves available
+space, CrystalSizeRange, and accepted dimensions independent. Renderer-backed
+text with an explicit suggestion advertises the fitted alternative before the
+natural alternative, when both fit. Layout strategies still select among the
+offered alternatives. Updating an effective glyph policy expires the old text
+presentation. After changing a shared renderer outside style application, call
+`CrystalText.RefreshGlyphPolicy()` on affected labels before reusing saved plans.

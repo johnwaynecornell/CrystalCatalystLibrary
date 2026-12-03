@@ -38,6 +38,20 @@ public sealed class CrystalLayoutHostTests
     }
 
     [Fact]
+    public void FrameDimensionsValidateWithoutExpiringLayout()
+    {
+        var leaf = new Probe();
+        using var host = new CrystalLayoutHost(leaf.Layout);
+        var plan = host.Layout.Suggest((100, 100)).First();
+        host.Layout.Arrange(plan, (0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => host.CornerRadius = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => host.BorderThickness = float.PositiveInfinity);
+        host.BorderThickness = 3;
+        host.CornerRadius = 4;
+        Assert.Same(plan, host.Accepted);
+    }
+
+    [Fact]
     public void StaleDescendantCannotPartiallyCommitAnOuterGroup()
     {
         var sibling = new Probe();

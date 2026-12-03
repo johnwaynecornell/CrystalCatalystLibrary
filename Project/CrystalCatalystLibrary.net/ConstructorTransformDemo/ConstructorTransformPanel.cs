@@ -49,7 +49,7 @@ public sealed class ConstructorTransformPanel : IDisposable
         Action<string>? writeClipboard = null, ConstructorTransformAppearance? appearance = null)
     {
         this.readClipboard = readClipboard;
-        renderer = new AnsiSkiaRenderer { FontSize = 17, DefaultFg = appearance.LabelText };
+        renderer = new AnsiSkiaRenderer { FontSize = 17, DefaultFg = this.appearance.LabelText };
         statusGlyphs = renderer.CreateGlyphContext((_, paint) =>
             paint.Color = this.appearance.StatusText ?? this.appearance.LabelText);
         labels = [MakeLabel("To Constructor Transform"), MakeLabel("From Constructor Transform")];
@@ -120,12 +120,9 @@ public sealed class ConstructorTransformPanel : IDisposable
     private void ApplyAppearance(ConstructorTransformAppearance next, bool initial = false)
     {
         var previous = appearance;
-        var panelFont = new CrystalFontAppearance
-        {
-            Family = next.FontFamily, SuggestedFontSize = next.SuggestedFontSize,
-            Foreground = next.LabelText, Bold = next.Bold, Italic = next.Italic
-        };
         ArgumentException.ThrowIfNullOrWhiteSpace(next.FontFamily);
+        if (!float.IsFinite(next.SuggestedFontSize) || next.SuggestedFontSize <= 0)
+            throw new ArgumentOutOfRangeException(nameof(next.SuggestedFontSize));
         var buttonStyle = EffectiveButtonStyle(next);
         buttonStyle.Validate();
         var oldButton = EffectiveButtonStyle(previous);
@@ -133,14 +130,16 @@ public sealed class ConstructorTransformPanel : IDisposable
             previous.SuggestedFontSize != next.SuggestedFontSize || previous.Bold != next.Bold || previous.Italic != next.Italic;
         bool labelPaint = previous.LabelText != next.LabelText;
         bool buttonFont = initial || oldButton.Font != buttonStyle.Font;
+        bool buttonMetrics = initial ||
+            (oldButton.Font with { Foreground = null }) != (buttonStyle.Font with { Foreground = null });
         bool buttonSpacing = oldButton.Padding != buttonStyle.Padding || oldButton.ContentSpacing != buttonStyle.ContentSpacing;
         bool statusPaint = (previous.StatusText ?? previous.LabelText) != (next.StatusText ?? next.LabelText);
         appearance = next;
 
-        renderer.FontFamily = panelFont.Family!;
-        renderer.FontSize = panelFont.SuggestedFontSize!.Value;
-        renderer.DefaultBold = panelFont.Bold!.Value;
-        renderer.DefaultItalic = panelFont.Italic!.Value;
+        renderer.FontFamily = next.FontFamily;
+        renderer.FontSize = next.SuggestedFontSize;
+        renderer.DefaultBold = next.Bold;
+        renderer.DefaultItalic = next.Italic;
         renderer.DefaultFg = next.LabelText;
         Host.Background = next.PanelBackground;
         Host.Border = next.PanelBorder;
@@ -160,7 +159,7 @@ public sealed class ConstructorTransformPanel : IDisposable
             statusHeight = MathF.Ceiling(GlyphLine.MeasureSize("Ag😀", statusGlyphs).Height) + 4;
             foreach (var heading in headings) SetLabelRange(heading);
         }
-        if (typography || buttonFont)
+        if (buttonMetrics)
             foreach (var label in labels) SetLabelRange(label);
         if (typography || labelPaint)
             foreach (var label in labels.Concat(headings)) label.RefreshGlyphPolicy();
@@ -294,7 +293,7 @@ public sealed class ConstructorTransformPanel : IDisposable
             float headingLimit = Math.Min(headingHeight, offer.Height - footer - 3 * Gap - 42);
             if (paneWidth < 35 || headingLimit < 0) yield break;
             var headingPlans = Enumerable.Range(1, 3).Select(index =>
-                children[index].Participant.Suggest((paneWidth, headingLimit)).FirstOrDefault()).ToArray();
+                children[index].Participant.Suggest((paneWidth, headingLimit)).MaxBy(plan => plan.Area)).ToArray();
             float headingExtent = headingPlans.Max(plan => plan?.Size.Height ?? 0);
             float toolbarLimit = offer.Height - headingExtent - 3 * Gap - footer - 42;
 

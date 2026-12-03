@@ -105,3 +105,37 @@ and root layout offer. It registers only the root host. A **Relocate panel**
 button sits outside the panel's input and layout scope and reuses the accepted
 root plan to move it horizontally. Tab and Shift+Tab cross the outer, panel,
 and toolbar focus boundaries. Resize the window to watch the toolbar wrap.
+
+### Live panel appearance
+
+Pass an optional `ConstructorTransformAppearance` on construction or assign
+`panel.Appearance` later using `with`. Family, `SuggestedFontSize`, bold and italic
+supply the editor and heading defaults. Unspecified button font fields inherit
+those defaults; override `ButtonStyle.Font` to change buttons independently.
+The panel can keep a separate status foreground.
+
+```csharp
+panel.Appearance = panel.Appearance with
+{
+    FontFamily = "DejaVu Sans",
+    SuggestedFontSize = 24,
+    ButtonStyle = panel.Appearance.ButtonStyle with { CornerRadius = 0 }
+};
+```
+
+The panel's application path updates the renderer and affected glyph policy
+without flushing borrowed fonts or typefaces. Heading and status geometry use
+measured line extents. The panel offers compact toolbar presentations to leave
+space for editors and uses an ellipsis for a long status on a narrow window.
+Editor colors, frame colors and widths, and an independent status foreground
+allow a redraw with the same accepted plan. Changing heading or button glyph
+policy, typography, or button spacing raises `LayoutChanged` and expires the
+saved plan. `AppearanceChanged` requests a redraw. A consumer can negotiate a new
+root proposition in `LayoutChanged`, then refresh its outer router. A host
+remembers its previous eligible child across temporary layout invalidation.
+Editor scrolling can adjust to reveal the caret when glyph geometry changes.
+
+Use **F2** to cycle Default, Contrast, and Large type in the demo. Contrast
+exercises the redraw-only path. Large type changes the family and suggestion,
+and gives the toolbar its own font settings. The Relocate button uses the
+current accepted plan after either change.

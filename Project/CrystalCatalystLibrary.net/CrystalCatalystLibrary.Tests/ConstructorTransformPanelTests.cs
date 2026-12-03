@@ -3,12 +3,92 @@ using ConstructorTransformDemo;
 using CrystalCatalystLibrary.net;
 using CrystalLayout;
 using CrystalSkia.net;
+using SkiaSharp;
 using Xunit;
 
 namespace CrystalCatalystLibrary.Tests;
 
 public sealed class ConstructorTransformPanelTests
 {
+    [Fact]
+    public void LiveAppearancePreservesEditingAndSeparatesPaintFromLayout()
+    {
+        var originalStyle = new ConstructorTransformAppearance { SuggestedFontSize = 19 };
+        using var panel = new ConstructorTransformPanel(s => $"ctor({s})", appearance: originalStyle);
+        var window = new CrystalInteraction();
+        window.Add(panel.Host);
+        var plan = panel.Host.Layout.Suggest((1000, 520)).First();
+        panel.Host.Layout.Arrange(plan, (25, 30));
+        var bounds = panel.Source.Bounds;
+        window.PointerDown(25 + bounds.Left + 5, 30 + bounds.Top + 5, CrystalMouseButton.Left);
+        window.PointerUp(25 + bounds.Left + 5, 30 + bounds.Top + 5, CrystalMouseButton.Left);
+        panel.Source.Text = "gyp 😀";
+        window.KeyDown((KeyCode)'a', control: true);
+        var selection = (panel.Source.Caret, panel.Source.SelectionStart, panel.Source.SelectionLength);
+        var status = panel.Status;
+
+        int layouts = 0;
+        int appearances = 0;
+        panel.LayoutChanged += () => layouts++;
+        panel.AppearanceChanged += () => appearances++;
+        using var bitmap = new SKBitmap(1050, 580);
+        using var canvas = new SKCanvas(bitmap);
+        panel.Host.OnDraw(canvas);
+
+        panel.Appearance = originalStyle with
+        {
+            StatusText = SKColors.Magenta,
+            EditorBackground = Color.MidnightBlue,
+            ButtonStyle = originalStyle.ButtonStyle with { CornerRadius = 0, Background = SKColors.Navy }
+        };
+        Assert.Same(plan, panel.Host.Accepted);
+        Assert.Equal(0, layouts);
+        Assert.Equal(1, appearances);
+        Assert.True(panel.Source.IsFocused);
+        canvas.Clear(SKColors.Transparent);
+        panel.Host.OnDraw(canvas);
+        Assert.Contains(bitmap.Pixels, pixel => pixel == SKColors.Magenta);
+
+        panel.Appearance = panel.Appearance with
+        {
+            FontFamily = "DejaVu Serif", SuggestedFontSize = 32, Bold = true, Italic = true,
+            ButtonStyle = panel.Appearance.ButtonStyle with
+                { Font = new CrystalFontAppearance { SuggestedFontSize = 26, Italic = false } }
+        };
+        Assert.Equal(1, layouts);
+        Assert.Equal(2, appearances);
+        Assert.False(plan.IsCurrent);
+        var updated = panel.Host.Layout.Suggest((1000, 520)).First();
+        panel.Host.Layout.Arrange(updated, (25, 30));
+        window.Refresh();
+        Assert.True(panel.Source.IsFocused);
+        Assert.Equal("gyp 😀", panel.Source.Text);
+        Assert.Equal(selection, (panel.Source.Caret, panel.Source.SelectionStart, panel.Source.SelectionLength));
+        Assert.Equal(status, panel.Status);
+        Assert.Equal(32, panel.Source.Font.Size);
+        Assert.True(panel.Source.Font.Embolden);
+        Assert.True(panel.Source.Font.SkewX < 0);
+        Assert.True(panel.Source.Bounds.Y > bounds.Y);
+
+        var oldBody = plan.Children[0].Proposition;
+        var newBody = updated.Children[0].Proposition;
+        Assert.True(newBody.Children[^1].Proposition.Size.Height > oldBody.Children[^1].Proposition.Size.Height);
+        Assert.True(newBody.Children[1].Proposition.Size.Height > oldBody.Children[1].Proposition.Size.Height);
+        panel.Host.OnDraw(canvas);
+        panel.Host.Layout.Arrange(updated, (35, 40));
+        Assert.Same(updated, panel.Host.Accepted);
+
+        var panelSlot = updated.Children[0];
+        var toolbar = panelSlot.Proposition.Children[0];
+        var content = toolbar.Proposition.Children[0];
+        var first = content.Proposition.Children[0];
+        float x = 35 + panelSlot.Offset.X + toolbar.Offset.X + content.Offset.X + first.Offset.X + 5;
+        float y = 40 + panelSlot.Offset.Y + toolbar.Offset.Y + content.Offset.Y + first.Offset.Y + 5;
+        window.PointerDown(x, y, CrystalMouseButton.Left);
+        window.PointerUp(x, y, CrystalMouseButton.Left);
+        Assert.Equal("ctor(gyp 😀)", panel.Constructor.Text);
+    }
+
     [Fact]
     public void TransformsWrapAndEditThroughOneHostRegistration()
     {
