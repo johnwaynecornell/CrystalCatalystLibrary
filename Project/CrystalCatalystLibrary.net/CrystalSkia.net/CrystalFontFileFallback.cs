@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using SkiaSharp;
 
 namespace CrystalSkia.net;
@@ -7,7 +8,8 @@ namespace CrystalSkia.net;
 /// <summary>
 /// Resolves text against font files in caller-specified order. Paths may point to
 /// bundled or system fonts; missing, unreadable and invalid files are ignored.
-/// The returned typefaces are owned by this instance and remain valid until disposal.
+/// Font data is read at construction. The returned typefaces are owned by this instance
+/// and remain valid until disposal.
 /// </summary>
 public sealed class CrystalFontFileFallback : IDisposable
 {
@@ -23,10 +25,13 @@ public sealed class CrystalFontFileFallback : IDisposable
             if (string.IsNullOrWhiteSpace(path)) continue;
             try
             {
-                var typeface = SKTypeface.FromFile(path);
+                // Native fonts can retain the typeface after the resolver is disposed.
+                // Give Skia independent data so those fonts cannot keep the file open.
+                using var data = SKData.CreateCopy(File.ReadAllBytes(path));
+                var typeface = SKTypeface.FromData(data);
                 if (typeface != null) typefaces.Add(typeface);
             }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
                 // A missing or unreadable optional font must not prevent fallback.
             }
