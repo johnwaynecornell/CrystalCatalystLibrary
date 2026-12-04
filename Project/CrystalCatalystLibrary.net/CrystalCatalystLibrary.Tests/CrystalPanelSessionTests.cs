@@ -20,6 +20,7 @@ public sealed class CrystalPanelSessionTests
         float shift = 0;
         using var session = new CrystalPanelSession(panel, false, new CrystalPanelWindowOptions
         {
+            ResizeDebounce = TimeSpan.Zero,
             Margins = new LayoutMargins(4, 6, 4, 6),
             PlaceRoot = (_, area) => new PointF(area.X + shift, area.Y),
             BeforeDraw = (canvas, _) => canvas.Translate(500, 500),
@@ -70,6 +71,98 @@ public sealed class CrystalPanelSessionTests
         session.Draw();
         Assert.Equal(5, paints);
         Assert.Null(session.Accepted);
+    }
+
+    [Fact]
+    public void ResizeBurstAppliesOnlyTheLatestDimensionsAfterTheQuietPeriod()
+    {
+        using var panel = new ProbePanel();
+        var frames = new List<Size>();
+        int captureReleases = 0;
+        using var session = new CrystalPanelSession(panel, false, new(), () => { },
+            frame => frames.Add(new Size(frame.Width, frame.Height)), () => captureReleases++);
+
+        session.Resize(80, 60, 0);
+        session.Draw();
+        session.PointerMove(5, 5);
+        Assert.True(session.PointerDown(5, 5, CrystalMouseButton.Left));
+        Assert.True(panel.First.Hovered);
+
+        session.Resize(90, 70, 0);
+        session.Idle(0.05);
+        session.Resize(120, 90, 0.05);
+        session.Idle(0.125);
+        session.Draw();
+        session.PointerUp(5, 5, CrystalMouseButton.Left);
+        Assert.Single(frames);
+        Assert.Equal(1, panel.Suggestions);
+        Assert.Equal(1, captureReleases);
+        Assert.Equal(1, panel.First.Cancellations);
+        Assert.False(panel.First.Hovered);
+        Assert.True(panel.First.Focused);
+        Assert.Equal(PointF.Empty, panel.First.Up);
+        Assert.False(session.PointerDown(5, 5, CrystalMouseButton.Left));
+
+        session.Idle(0.151);
+        session.Draw();
+        Assert.Equal(new[] { new Size(80, 60), new Size(120, 90) }, frames);
+        Assert.Equal((120f, 90f), panel.LastOffer);
+        Assert.Equal(2, panel.Suggestions);
+        session.Idle(1);
+        Assert.Equal(2, panel.Suggestions);
+        session.PointerMove(5, 5);
+        Assert.True(panel.First.Hovered);
+    }
+
+    [Fact]
+    public void ReturningToTheCurrentSizeAndMinimizingDiscardPendingResizes()
+    {
+        using var panel = new ProbePanel();
+        int presents = 0;
+        using var session = new CrystalPanelSession(panel, false, new(), () => { }, _ => presents++);
+        session.Resize(80, 60);
+        var initial = session.Accepted;
+        session.Resize(120, 90, 1);
+        session.Resize(80, 60, 1.02);
+        session.Idle(2);
+        session.Draw();
+        Assert.Equal(1, panel.Suggestions);
+        Assert.Same(initial, session.Accepted);
+        Assert.Equal(1, presents);
+
+        session.Resize(120, 90, 3);
+        session.Resize(0, 60, 3.02);
+        session.Idle(4);
+        session.Draw();
+        Assert.Equal(1, presents);
+        Assert.Null(session.Accepted);
+        Assert.True(panel.Host.Bounds.IsEmpty);
+
+        session.Resize(120, 90, 5);
+        Assert.Null(session.Accepted);
+        session.Idle(5.11);
+        Assert.NotNull(session.Accepted);
+        Assert.Equal((120f, 90f), panel.LastOffer);
+    }
+
+    [Fact]
+    public void DisposingTheSessionDiscardsThePendingResize()
+    {
+        using var panel = new ProbePanel();
+        int redraws = 0;
+        int presents = 0;
+        using var session = new CrystalPanelSession(panel, false, new(), () => redraws++, _ => presents++);
+        session.Resize(80, 60);
+        session.Resize(120, 90, 1);
+        session.Dispose();
+        session.Idle(2);
+        session.Resize(140, 100, 3);
+        session.Draw();
+
+        Assert.Null(session.Accepted);
+        Assert.Equal(1, panel.Suggestions);
+        Assert.Equal(1, redraws);
+        Assert.Equal(0, presents);
     }
 
     [Fact]

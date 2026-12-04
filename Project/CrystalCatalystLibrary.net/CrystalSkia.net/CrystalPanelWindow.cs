@@ -48,7 +48,7 @@ public sealed class CrystalPanelWindow : IDisposable
             panel = createPanel(supplyClipboard ? new CrystalPanelServices
                 { ReadClipboard = ReadClipboard, WriteClipboard = WriteClipboard } : new())
                 ?? throw new InvalidOperationException("The panel factory returned null.");
-            session = new CrystalPanelSession(panel, ownsPanel, options, Window.QueueRedraw, Present);
+            session = new CrystalPanelSession(panel, ownsPanel, options, Window.QueueRedraw, Present, ReleaseNativeCapture);
             AttachCallbacks();
             session.Resize(width, height);
             session.FocusRoot();
@@ -90,7 +90,7 @@ public sealed class CrystalPanelWindow : IDisposable
 
     private void AttachCallbacks()
     {
-        Window.OnResize = (_, width, height) => session?.Resize(width, height);
+        Window.OnResize = (w, width, height) => session?.Resize(width, height, w.uptimeSeconds());
         Window.OnDraw = _ => session?.Draw();
         Window.OnMouseDown = (w, button, x, y) =>
         {

@@ -14,6 +14,7 @@ internal sealed class CrystalPanelSession : IDisposable
     private readonly bool ownsPanel;
     private readonly Action queueFrame;
     private readonly Action<SKBitmap> present;
+    private readonly Action? releaseNativeCapture;
     private readonly CrystalInteraction input = new();
     private readonly HashSet<KeyCode> modifiers = [];
     private SKBitmap? frame;
@@ -21,25 +22,60 @@ internal sealed class CrystalPanelSession : IDisposable
     private bool layoutPending = true;
     private bool frameQueued;
     private bool disposed;
+    private bool sizeInitialized;
+    private (int Width, int Height, double Deadline)? pendingResize;
     internal LayoutProposition? Accepted { get; private set; }
 
     internal CrystalPanelSession(ICrystalPanel panel, bool ownsPanel, CrystalPanelWindowOptions options,
-        Action queueFrame, Action<SKBitmap> present)
+        Action queueFrame, Action<SKBitmap> present, Action? releaseNativeCapture = null)
     {
         this.panel = panel;
         this.options = options;
         this.ownsPanel = ownsPanel;
         this.queueFrame = queueFrame;
         this.present = present;
+        this.releaseNativeCapture = releaseNativeCapture;
         root = panel.Host;
         input.Add(root);
         panel.LayoutChanged += RequestLayout;
         panel.RedrawRequested += RequestRedraw;
     }
 
-    internal void Resize(int width, int height)
+    internal void Resize(int width, int height, double time = 0)
     {
-        if (disposed || (frame is { } old && old.Width == width && old.Height == height)) return;
+        if (disposed) return;
+        if (frame is { } old && old.Width == width && old.Height == height)
+        {
+            if (pendingResize is null) return;
+            pendingResize = null;
+            RequestRedraw();
+            return;
+        }
+
+        bool defer = sizeInitialized && width > 0 && height > 0 && options.ResizeDebounce > TimeSpan.Zero;
+        if (defer)
+        {
+            bool firstRequest = pendingResize is null;
+            pendingResize = (width, height, time + options.ResizeDebounce.TotalSeconds);
+            if (firstRequest) SuspendPointerRouting();
+            return;
+        }
+
+        pendingResize = null;
+        if (sizeInitialized) SuspendPointerRouting();
+        if (!disposed) ApplySize(width, height);
+    }
+
+    private void SuspendPointerRouting()
+    {
+        input.CancelCapture();
+        releaseNativeCapture?.Invoke();
+        input.PointerLeave();
+    }
+
+    private void ApplySize(int width, int height)
+    {
+        sizeInitialized = true;
         ReleaseFrame();
         frameQueued = false;
         if (width > 0 && height > 0)
@@ -47,7 +83,6 @@ internal sealed class CrystalPanelSession : IDisposable
             frame = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
             canvas = new SKCanvas(frame);
         }
-        else input.PointerLeave();
         Negotiate();
         RequestRedraw();
     }
@@ -60,14 +95,14 @@ internal sealed class CrystalPanelSession : IDisposable
 
     internal void RequestRedraw()
     {
-        if (disposed || frame is null || frameQueued) return;
+        if (disposed || pendingResize is not null || frame is null || frameQueued) return;
         frameQueued = true;
         queueFrame();
     }
 
     internal void Relocate()
     {
-        if (disposed) return;
+        if (disposed || pendingResize is not null) return;
         if (layoutPending || Accepted is { IsCurrent: false }) Negotiate();
         else Place();
         RequestRedraw();
@@ -122,7 +157,7 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void Draw()
     {
         frameQueued = false;
-        if (disposed || canvas is not { } drawing || frame is not { } bitmap) return;
+        if (disposed || pendingResize is not null || canvas is not { } drawing || frame is not { } bitmap) return;
         if (layoutPending || Accepted is { IsCurrent: false }) Negotiate();
         drawing.Clear(options.Background);
         var size = new Size(bitmap.Width, bitmap.Height);
@@ -151,14 +186,14 @@ internal sealed class CrystalPanelSession : IDisposable
 
     internal void PointerMove(int x, int y)
     {
-        if (disposed) return;
+        if (disposed || pendingResize is not null) return;
         input.PointerMove(x, y, Inside(x, y));
         RequestRedraw();
     }
 
     internal void PointerUp(int x, int y, CrystalMouseButton button)
     {
-        if (disposed) return;
+        if (disposed || pendingResize is not null) return;
         input.PointerUp(x, y, button, Inside(x, y));
         RequestRedraw();
     }
@@ -235,6 +270,12 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void Idle(double time)
     {
         if (disposed) return;
+        if (pendingResize is { } resize && time >= resize.Deadline)
+        {
+            pendingResize = null;
+            ApplySize(resize.Width, resize.Height);
+            if (disposed) return;
+        }
         input.OnIdle(time);
         if (!disposed) panel.AfterIdle();
     }
@@ -246,7 +287,7 @@ internal sealed class CrystalPanelSession : IDisposable
         RequestRedraw();
     }
 
-    private bool Inside(int x, int y) => frame is { } bitmap &&
+    private bool Inside(int x, int y) => pendingResize is null && frame is { } bitmap &&
         x >= 0 && y >= 0 && x < bitmap.Width && y < bitmap.Height;
 
     private static bool IsModifier(KeyCode key) => key is KeyCode.Shift_Left or KeyCode.Shift_Right
@@ -265,6 +306,7 @@ internal sealed class CrystalPanelSession : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        pendingResize = null;
         panel.LayoutChanged -= RequestLayout;
         panel.RedrawRequested -= RequestRedraw;
         try { input.Remove(root); }

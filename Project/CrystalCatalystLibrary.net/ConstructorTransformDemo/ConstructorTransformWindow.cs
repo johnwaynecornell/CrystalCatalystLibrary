@@ -52,6 +52,7 @@ internal static class ConstructorTransformWindow
         using var window = new CrystalPanelWindow(services => demo = new DemoPanel(services),
             "Constructor Transform", 1080, 630, new CrystalPanelWindowOptions
             {
+                ResizeDebounce = TimeSpan.FromMilliseconds(100),
                 Margins = new LayoutMargins(Margin, Margin, Margin + Shift, Margin + 24),
                 PresentOverride = glPresent ? PresentWithOpenGL : null,
                 ReleasePresenter = glPresent ? ReleasePresenter : null,

@@ -44,8 +44,17 @@ sealed class SimplePanel(CrystalLayoutHost host) : ICrystalPanel
 
 Raise `LayoutChanged` when the next frame needs a new layout offer. Raise
 `RedrawRequested` for display-only changes. The window coalesces redraw requests.
-Resize replaces the rendering surface and updates the offer. Other layout
-notifications are applied before drawing or explicit relocation. The first
+Initial dimensions are applied immediately. Subsequent positive resizes use
+`ResizeDebounce`, which defaults to 100 ms. Each resize restarts the quiet
+period. The first window idle tick after that period applies the latest
+dimensions, replaces the surface, and negotiates layout. Set `TimeSpan.Zero`
+for immediate updates. Zero-sized surfaces are released immediately.
+
+While a resize is pending, the window defers drawing and pointer routing,
+clears hover, and cancels capture. Keyboard focus and idle processing continue.
+Pointer movement restores hover after layout is applied. The same policy
+applies to CPU and custom presentation. Other layout notifications are applied
+before drawing or explicit relocation when no resize is pending. The first
 current feasible proposition is used by default. A custom `SelectProposition`
 can choose from the offered candidates or decline the offer. A missing plan
 clears the host's interactive bounds. The frame can still be drawn and presented.
@@ -106,7 +115,8 @@ dotnet run --project ConstructorTransformDemo
 dotnet run --project ConstructorTransformDemo -- --gl
 ```
 
-The footer identifies the active presentation path. F2 cycles the appearance,
+The demo explicitly enables the 100 ms resize debounce. The footer identifies
+the active presentation path. F2 cycles the appearance,
 and **Relocate panel** moves the current root plan. The demo keeps its appearance
 presets, outer composition, relocation policy, and diagnostics. The
 ConstructorTransformPanel remains independently usable with caller-supplied
