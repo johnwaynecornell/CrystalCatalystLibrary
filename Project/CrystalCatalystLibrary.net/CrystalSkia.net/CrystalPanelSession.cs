@@ -23,7 +23,7 @@ internal sealed class CrystalPanelSession : IDisposable
     private bool frameQueued;
     private bool disposed;
     private bool sizeInitialized;
-    private (int Width, int Height, double Deadline)? pendingResize;
+    private (int Width, int Height, double Deadline, double TimeoutAt)? pendingResize;
     internal LayoutProposition? Accepted { get; private set; }
 
     internal CrystalPanelSession(ICrystalPanel panel, bool ownsPanel, CrystalPanelWindowOptions options,
@@ -55,9 +55,16 @@ internal sealed class CrystalPanelSession : IDisposable
         bool defer = sizeInitialized && width > 0 && height > 0 && options.ResizeDebounce > TimeSpan.Zero;
         if (defer)
         {
-            bool firstRequest = pendingResize is null;
-            pendingResize = (width, height, time + options.ResizeDebounce.TotalSeconds);
-            if (firstRequest) SuspendPointerRouting();
+            var previous = pendingResize;
+            double timeoutAt = previous?.TimeoutAt ?? (options.ResizeDebounceTimeout == TimeSpan.Zero
+                ? double.PositiveInfinity
+                : time + options.ResizeDebounceTimeout.TotalSeconds);
+            double deadline = Math.Min(time + options.ResizeDebounce.TotalSeconds, timeoutAt);
+            pendingResize = (width, height, deadline, timeoutAt);
+            if (previous is null) SuspendPointerRouting();
+            // A stream of native events may keep the window loop from reaching idle.
+            if (previous is { } resize && time >= resize.Deadline)
+                CommitPendingResize();
             return;
         }
 
@@ -270,14 +277,17 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void Idle(double time)
     {
         if (disposed) return;
-        if (pendingResize is { } resize && time >= resize.Deadline)
-        {
-            pendingResize = null;
-            ApplySize(resize.Width, resize.Height);
-            if (disposed) return;
-        }
+        if (pendingResize is { } resize && time >= resize.Deadline) CommitPendingResize();
+        if (disposed) return;
         input.OnIdle(time);
         if (!disposed) panel.AfterIdle();
+    }
+
+    private void CommitPendingResize()
+    {
+        if (disposed || pendingResize is not { } resize) return;
+        pendingResize = null;
+        ApplySize(resize.Width, resize.Height);
     }
 
     internal void Status(string message)
