@@ -148,6 +148,7 @@ public partial class DataInterchange : IDisposable
 
         // bool DataInterchange_FormatExists(P_INSTANCE DataInterchange data, utf8_string_struct format)
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool DataInterchange_FormatExists(IntPtr data, ref utf8_string_struct format);
 
         // P_INSTANCE DataInterchange::Node DataInterchange_FormatEnum(P_INSTANCE DataInterchange drop)
@@ -168,6 +169,7 @@ public partial class DataInterchange : IDisposable
 
         // bool DataInterchange_isClipboard(P_INSTANCE DataInterchange data)
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool DataInterchange_isClipboard(IntPtr data);
 
         // void DataInterchange_Select(P_INSTANCE DataInterchange data, utf8_string_struct format)

@@ -110,22 +110,27 @@ public partial class SubMutex : IDisposable
     {
         // bool SubMutex_Size(P_OUT size_t sz)
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool SubMutex_Size(out IntPtr sz);
 
         // bool SubMutex_Init(P_INSTANCE void spiderMutex, utf8_string_struct name)
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool SubMutex_Init(IntPtr spiderMutex, ref utf8_string_struct name);
 
         // bool SubMutex_Close(P_INSTANCE void spiderMutex)
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool SubMutex_Close(IntPtr spiderMutex);
 
         // bool SubMutex_Lock(P_INSTANCE void spiderMutex)
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool SubMutex_Lock(IntPtr spiderMutex);
 
         // bool SubMutex_Unlock(P_INSTANCE void spiderMutex)
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool SubMutex_Unlock(IntPtr spiderMutex);
 
     }

@@ -11,3 +11,9 @@ Application:
 
         Imports.Application_Init(ref _args);
     }
+    
+DataInterchange.cs
+        [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
+        public static extern bool DataInterchange_FormatExists(IntPtr data, ref utf8_string_struct format);
+    

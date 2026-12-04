@@ -19,10 +19,12 @@ public partial class CrystalCatalystLibrary
     {
         // bool CrystalCatalystLibrary_Initialize()
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool CrystalCatalystLibrary_Initialize();
 
         // bool CrystalCatalystLibrary_Close()
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool CrystalCatalystLibrary_Close();
 
     }

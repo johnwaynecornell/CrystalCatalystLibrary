@@ -1266,11 +1266,13 @@ public partial class CrystalWindow : IDisposable
 
         // bool CrystalWindow_GLInitVersioned(P_INSTANCE WindowHandle window_handle, int32_t major, int32_t minor)
         [DllImport("CrystalCatalystLibrary")]
-        public static extern bool CrystalWindow_GLInitVersioned(IntPtr window_handle, int major, int minor);
+        [return: MarshalAs(UnmanagedType.I1)]
+        public static extern bool CrystalWindow_GLInitAdvanced(IntPtr window_handle, GLOptions options);
 
         // bool CrystalWindow_GLInitAdvanced(P_INSTANCE WindowHandle window_handle, GLOptions options)
         [DllImport("CrystalCatalystLibrary")]
-        public static extern bool CrystalWindow_GLInitAdvanced(IntPtr window_handle, GLOptions options);
+        [return: MarshalAs(UnmanagedType.I1)]
+        public static extern bool CrystalWindow_GLInitVersioned(IntPtr window_handle, int major, int minor);
 
         // void CrystalWindow_GLGetVersion(P_INSTANCE WindowHandle window_handle, P_OUT int32_t major, P_OUT int32_t minor)
         [DllImport("CrystalCatalystLibrary")]
@@ -1331,6 +1333,7 @@ public partial class CrystalWindow : IDisposable
 
         // bool CrystalWindow_SetMessageHandler(P_INSTANCE WindowHandle window_handle, utf8_string_struct handler_name, P_INSTANCE void handler)
         [DllImport("CrystalCatalystLibrary")]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool CrystalWindow_SetMessageHandler(IntPtr window_handle,
             ref utf8_string_struct handler_name, IntPtr handler);
 
