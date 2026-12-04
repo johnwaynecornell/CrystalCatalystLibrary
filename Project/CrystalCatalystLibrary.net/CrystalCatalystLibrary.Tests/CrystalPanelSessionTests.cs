@@ -79,7 +79,7 @@ public sealed class CrystalPanelSessionTests
         using var panel = new ProbePanel();
         var frames = new List<Size>();
         int captureReleases = 0;
-        using var session = new CrystalPanelSession(panel, false, new(), () => { },
+        using var session = new CrystalPanelSession(panel, false, new() { ResizeDebounce = TimeSpan.FromMilliseconds(100) }, () => { },
             frame => frames.Add(new Size(frame.Width, frame.Height)), () => captureReleases++);
 
         session.Resize(80, 60, 0);
@@ -119,7 +119,7 @@ public sealed class CrystalPanelSessionTests
     {
         using var panel = new ProbePanel();
         int presents = 0;
-        using var session = new CrystalPanelSession(panel, false, new(), () => { }, _ => presents++);
+        using var session = new CrystalPanelSession(panel, false, new() { ResizeDebounce = TimeSpan.FromMilliseconds(100) }, () => { }, _ => presents++);
         session.Resize(80, 60);
         var initial = session.Accepted;
         session.Resize(120, 90, 1);
@@ -151,7 +151,7 @@ public sealed class CrystalPanelSessionTests
         using var panel = new ProbePanel();
         int redraws = 0;
         int presents = 0;
-        using var session = new CrystalPanelSession(panel, false, new(), () => redraws++, _ => presents++);
+        using var session = new CrystalPanelSession(panel, false, new() { ResizeDebounce = TimeSpan.FromMilliseconds(100) }, () => redraws++, _ => presents++);
         session.Resize(80, 60);
         session.Resize(120, 90, 1);
         session.Dispose();
@@ -163,6 +163,73 @@ public sealed class CrystalPanelSessionTests
         Assert.Equal(1, panel.Suggestions);
         Assert.Equal(1, redraws);
         Assert.Equal(0, presents);
+    }
+
+    [Theory]
+    [InlineData(250, 3)]
+    [InlineData(0, 1)]
+    public void ContinuousResizeHonorsTheOptionalTimeoutWithoutIdle(int timeoutMs, int offersDuringBurst)
+    {
+        using var panel = new ProbePanel();
+        var frames = new List<Size>();
+        using var session = new CrystalPanelSession(panel, false, new()
+        {
+            ResizeDebounce = TimeSpan.FromMilliseconds(100),
+            ResizeDebounceTimeout = TimeSpan.FromMilliseconds(timeoutMs)
+        }, () => { }, frame => frames.Add(new Size(frame.Width, frame.Height)));
+
+        session.Resize(80, 60);
+        session.Draw();
+        for (int i = 0; i <= 9; i++)
+        {
+            session.Resize(100 + i, 90, i * 0.07);
+            session.Draw();
+        }
+
+        Assert.Equal(offersDuringBurst, panel.Suggestions);
+        if (timeoutMs > 0)
+            Assert.Equal(new[] { new Size(80, 60), new Size(104, 90), new Size(109, 90) }, frames);
+        else
+            Assert.Single(frames);
+
+        session.Idle(1);
+        session.Draw();
+        Assert.Equal(new Size(109, 90), frames[^1]);
+        Assert.Equal((109f, 90f), panel.LastOffer);
+        Assert.Equal(timeoutMs > 0 ? 3 : 2, panel.Suggestions);
+    }
+
+    [Theory]
+    [InlineData(true, "ResizeDebounce")]
+    [InlineData(false, "ResizeDebounceTimeout")]
+    public void NegativeResizeDurationsAreRejected(bool negativeDebounce, string property)
+    {
+        var options = new CrystalPanelWindowOptions
+        {
+            ResizeDebounce = TimeSpan.FromMilliseconds(negativeDebounce ? -1 : 0),
+            ResizeDebounceTimeout = TimeSpan.FromMilliseconds(negativeDebounce ? 0 : -1)
+        };
+        Assert.Equal(property, Assert.Throws<ArgumentOutOfRangeException>(options.Validate).ParamName);
+    }
+
+    [Fact]
+    public void IdleCommitsAtTimeoutWhenItPrecedesTheQuietPeriod()
+    {
+        using var panel = new ProbePanel();
+        using var session = new CrystalPanelSession(panel, false, new()
+        {
+            ResizeDebounce = TimeSpan.FromMilliseconds(500),
+            ResizeDebounceTimeout = TimeSpan.FromMilliseconds(250)
+        }, () => { }, _ => { });
+        session.Resize(80, 60);
+        session.Resize(120, 90, 1);
+        session.Resize(140, 100, 1.2);
+
+        session.Idle(1.249);
+        Assert.Equal(1, panel.Suggestions);
+        session.Idle(1.25);
+        Assert.Equal(2, panel.Suggestions);
+        Assert.Equal((140f, 100f), panel.LastOffer);
     }
 
     [Fact]

@@ -49,3 +49,9 @@
  else()
      target_compile_options(test_keycodes PRIVATE -UNDEBUG)
  endif()
+
+ if(CRYSTAL_PLATFORM STREQUAL "Linux")
+     add_executable(test_x11_resize_queue test_x11_resize_queue.cpp)
+     target_link_libraries(test_x11_resize_queue PRIVATE CrystalCatalystLibrary)
+     target_compile_options(test_x11_resize_queue PRIVATE -UNDEBUG)
+ endif()

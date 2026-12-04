@@ -44,11 +44,25 @@ sealed class SimplePanel(CrystalLayoutHost host) : ICrystalPanel
 
 Raise `LayoutChanged` when the next frame needs a new layout offer. Raise
 `RedrawRequested` for display-only changes. The window coalesces redraw requests.
-Initial dimensions are applied immediately. Subsequent positive resizes use
-`ResizeDebounce`, which defaults to 100 ms. Each resize restarts the quiet
-period. The first window idle tick after that period applies the latest
-dimensions, replaces the surface, and negotiates layout. Set `TimeSpan.Zero`
-for immediate updates. Zero-sized surfaces are released immediately.
+Initial dimensions apply immediately. Subsequent positive resizes use
+`ResizeDebounce`, which defaults to zero on Windows and 100 ms on Linux.
+The window applies the latest dimensions after the quiet period, or after
+`ResizeDebounceTimeout` from the first pending request, whichever comes first.
+The timeout defaults to 250 ms. Zero debounce applies every size immediately.
+Zero timeout allows the quiet period to keep restarting. Both durations must
+be nonnegative. Explicit settings apply on every platform.
+
+The window checks the deadline on idle and during incoming resize callbacks.
+Without execution on the window thread, a deadline cannot trigger an update.
+Each applied size starts a new sequence. Returning to the current dimensions
+discards the pending resize. Zero-sized surfaces are released immediately.
+
+X11 native dispatch also combines consecutive, already queued configure
+notifications that differ only in size, keeping the latest geometry. It
+preserves notifications that differ in position, stacking, or event source,
+as well as boundaries between windows and unrelated events. The native step
+does not wait for future events. It applies to all Crystal X11 windows,
+including applications that disable the managed debounce.
 
 While a resize is pending, the window defers drawing and pointer routing,
 clears hover, and cancels capture. Keyboard focus and idle processing continue.
@@ -113,10 +127,12 @@ From the managed solution directory:
 ```sh
 dotnet run --project ConstructorTransformDemo
 dotnet run --project ConstructorTransformDemo -- --gl
+dotnet run --project ConstructorTransformDemo -- --resize-debounce-ms=0
+dotnet run --project ConstructorTransformDemo -- --gl --resize-debounce-ms=100 --resize-debounce-timeout-ms=250
 ```
 
-The demo explicitly enables the 100 ms resize debounce. The footer identifies
-the active presentation path. F2 cycles the appearance,
+The demo uses the platform defaults unless a command-line override is provided.
+The footer identifies the active presentation path. F2 cycles the appearance,
 and **Relocate panel** moves the current root plan. The demo keeps its appearance
 presets, outer composition, relocation policy, and diagnostics. The
 ConstructorTransformPanel remains independently usable with caller-supplied
