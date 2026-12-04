@@ -20,6 +20,7 @@
     </ItemGroup>
     <ItemGroup>
       <ProjectReference Include="../CrystalLayout/CrystalLayout.csproj" />
+      <InternalsVisibleTo Include="CrystalCatalystLibrary.Tests" />
       <ProjectReference Include="..\CrystalCatalystLibrary.net\CrystalCatalystLibrary.net.csproj" />
     </ItemGroup>
 

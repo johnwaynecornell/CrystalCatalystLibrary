@@ -444,6 +444,7 @@ public class TextEditorMultiLineTests
         {
             File.WriteAllBytes(path, bytes);
             using var fallback = new CrystalFontFileFallback([path]);
+            File.Delete(path); // The fallback remains usable after the source file is removed.
             var renderer = new AnsiSkiaRenderer { FontFamily = MonoFamily, FontSize = 26 };
             using var editor = new CrystalTextEditor(new RectangleF(0, 0, 200, 100), renderer);
             editor.Text = "WWW";

@@ -25,7 +25,7 @@ public sealed record ConstructorTransformAppearance
 }
 
 /// <summary>Reusable hosted constructor-transform UI. Clipboard access is supplied by its owner.</summary>
-public sealed class ConstructorTransformPanel : IDisposable
+public sealed class ConstructorTransformPanel : ICrystalPanel
 {
     private const float Gap = 10;
     private readonly AnsiSkiaRenderer renderer;
@@ -41,6 +41,7 @@ public sealed class ConstructorTransformPanel : IDisposable
     private float statusHeight;
     private float headingHeight;
     private bool pasting;
+    private bool reportedCaret;
     private bool disposed;
     private ConstructorTransformAppearance appearance = new();
 
@@ -64,6 +65,7 @@ public sealed class ConstructorTransformPanel : IDisposable
             { MultiLine = true, WordWrap = true })).ToArray();
         foreach (var editor in editors)
         {
+            editor.Editor.Changed += RequestRedraw;
             editor.Editor.WriteClipboardText = writeClipboard;
             if (readClipboard is not null) editor.Editor.RequestClipboardText = () => Paste(editor);
         }
@@ -105,6 +107,18 @@ public sealed class ConstructorTransformPanel : IDisposable
 
     /// <summary>Raised after any applied appearance change, including redraw-only changes.</summary>
     public event Action? AppearanceChanged;
+
+    public event Action? RedrawRequested;
+
+    public void AfterIdle()
+    {
+        bool visible = CaretVisible;
+        if (visible == reportedCaret) return;
+        reportedCaret = visible;
+        RequestRedraw();
+    }
+
+    private void RequestRedraw() => RedrawRequested?.Invoke();
 
     public ConstructorTransformAppearance Appearance
     {
@@ -169,7 +183,11 @@ public sealed class ConstructorTransformPanel : IDisposable
             Host.InvalidateLayout();
             LayoutChanged?.Invoke();
         }
-        if (!initial) AppearanceChanged?.Invoke();
+        if (!initial)
+        {
+            AppearanceChanged?.Invoke();
+            RequestRedraw();
+        }
     }
 
     private static CrystalButtonStyle EffectiveButtonStyle(ConstructorTransformAppearance panel)
@@ -205,6 +223,7 @@ public sealed class ConstructorTransformPanel : IDisposable
     {
         Status = string.Concat(message.Select(ch => char.IsControl(ch) ? ' ' : ch));
         statusLine = null;
+        RequestRedraw();
     }
 
     private void DrawStatus(SKCanvas canvas)
@@ -278,9 +297,17 @@ public sealed class ConstructorTransformPanel : IDisposable
         Host.Dispose();
         toolbar.Dispose();
         foreach (var button in buttons) button.Dispose();
-        foreach (var editor in editors) editor.Editor.Dispose();
+        foreach (var editor in editors)
+        {
+            editor.Editor.Changed -= RequestRedraw;
+            editor.Editor.Dispose();
+        }
         foreach (var label in labels.Concat(headings)) label.Dispose();
         statusGlyphs.Dispose();
+        // Drop this renderer's cache references after its consumers are gone.
+        // A cached face may also be held by another Skia consumer.
+        renderer.TypefaceCache.Clear();
+        renderer.FamilyCache.Clear();
     }
 
     private sealed class PanelStrategy(Func<(float Heading, float Footer)> heights) : ILayoutStrategy
