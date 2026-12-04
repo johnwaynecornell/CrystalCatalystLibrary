@@ -261,12 +261,35 @@ namespace NewAge {
 
     }
 
+    static bool CanCoalesceConfigure(const XConfigureEvent& first, const XEvent& next)
+    {
+        if (next.type != ConfigureNotify) return false;
+
+        const auto& second = next.xconfigure;
+        return first.display == second.display &&
+               first.event == second.event && first.window == second.window &&
+               first.send_event == second.send_event &&
+               first.x == second.x && first.y == second.y &&
+               first.border_width == second.border_width && first.above == second.above &&
+               first.override_redirect == second.override_redirect;
+    }
+
     void CrystalApplication_X11::DispatchCycle()
     {
         XEvent event;
 
         while (XPending(globalDisplay)) {
             XNextEvent(globalDisplay, &event);
+            if (event.type == ConfigureNotify) {
+                // Only consume the adjacent run already in Xlib's queue. Movement,
+                // stacking, and unrelated events keep their own dispatch positions.
+                for (int queued = XEventsQueued(globalDisplay, QueuedAlready); queued > 0; --queued) {
+                    XEvent next;
+                    XPeekEvent(globalDisplay, &next);
+                    if (!CanCoalesceConfigure(event.xconfigure, next)) break;
+                    XNextEvent(globalDisplay, &event);
+                }
+            }
             DispatchEvent(event);
         }
     }
