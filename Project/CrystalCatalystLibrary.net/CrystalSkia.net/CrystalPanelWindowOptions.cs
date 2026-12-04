@@ -10,7 +10,7 @@ public readonly record struct CrystalPanelKey(KeyCode Key, bool Shift, bool Cont
 public sealed class CrystalPanelWindowOptions
 {
     /// <summary>Quiet period before applying a native resize. Zero applies every resize immediately.</summary>
-    public TimeSpan ResizeDebounce { get; init; } = TimeSpan.FromMilliseconds(100);
+    public TimeSpan ResizeDebounce { get; init; } = OperatingSystem.IsLinux() ? TimeSpan.FromMilliseconds(100) : TimeSpan.Zero;
 
     /// <summary>Maximum deferral during a burst. Zero allows the quiet period to keep restarting.</summary>
     public TimeSpan ResizeDebounceTimeout { get; init; } = TimeSpan.FromMilliseconds(250);

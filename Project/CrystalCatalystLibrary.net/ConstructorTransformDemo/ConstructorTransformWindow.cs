@@ -45,14 +45,15 @@ internal static class ConstructorTransformWindow
             }
         })
     ];
-    internal static int Run(bool glPresent)
+    internal static int Run(bool glPresent, TimeSpan resizeDebounce, TimeSpan resizeDebounceTimeout)
     {
         DemoPanel? demo = null;
         GLWindowPixDataPresenter? presenter = null;
         using var window = new CrystalPanelWindow(services => demo = new DemoPanel(services),
             "Constructor Transform", 1080, 630, new CrystalPanelWindowOptions
             {
-                ResizeDebounce = TimeSpan.FromMilliseconds(100),
+                ResizeDebounce = resizeDebounce,
+                ResizeDebounceTimeout = resizeDebounceTimeout,
                 Margins = new LayoutMargins(Margin, Margin, Margin + Shift, Margin + 24),
                 PresentOverride = glPresent ? PresentWithOpenGL : null,
                 ReleasePresenter = glPresent ? ReleasePresenter : null,
