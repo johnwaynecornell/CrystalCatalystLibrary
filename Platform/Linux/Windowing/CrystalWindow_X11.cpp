@@ -72,6 +72,9 @@ namespace NewAge {
     void CrystalWindow_X11::Close(){
         if (is_closed) return;
         is_closed = true;
+        clipboard_pending = false;
+        clipboard_persist_pending = false;
+        current_clipboard_provide_data = nullptr;
 
         Display* dpy = display;
         Window win = window;

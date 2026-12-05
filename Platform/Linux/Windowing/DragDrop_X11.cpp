@@ -2,6 +2,7 @@
 // Copyright (c) 2024 John W. Cornell
 // See LICENSE file in the project root for full license information.
 #include "DragDrop_X11.h"
+#include <algorithm>
 #include <iostream>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -702,16 +703,23 @@ namespace NewAge {
                 } else if (strcmp("text/html", format) == 0) {
                     std::string text_data;
 
-                    if (nitems >= 2 && prop[0] == 0xFF && prop[1] == 0xFE) {
-                        std::u16string utf16_data(reinterpret_cast<P_ELEMENTS(const char16_t)>(prop + 2), (nitems - 2) / 2);
-                        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
-                        text_data = convert.to_bytes(utf16_data);
-                    } else if (nitems >= 4 && (prop[0] >= ' ' && prop[2] >= ' ') && (prop[1] == 0 && prop[3] == 0)) {
-                        std::u16string utf16_data(reinterpret_cast<P_ELEMENTS(const char16_t)>(prop), (nitems) / 2);
-                        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
-                        text_data = convert.to_bytes(utf16_data);
-                    } else {
-                        text_data = std::string((char *)prop, nitems);
+                    try {
+                        if (nitems >= 2 && prop[0] == 0xFF && prop[1] == 0xFE) {
+                            std::u16string utf16_data(reinterpret_cast<P_ELEMENTS(const char16_t)>(prop + 2), (nitems - 2) / 2);
+                            std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
+                            text_data = convert.to_bytes(utf16_data);
+                        } else if (nitems >= 4 && (prop[0] >= ' ' && prop[2] >= ' ') && (prop[1] == 0 && prop[3] == 0)) {
+                            std::u16string utf16_data(reinterpret_cast<P_ELEMENTS(const char16_t)>(prop), (nitems) / 2);
+                            std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
+                            text_data = convert.to_bytes(utf16_data);
+                        } else {
+                            text_data = std::string((char *)prop, nitems);
+                        }
+                    } catch (const std::range_error&) {
+                        XFree(prop);
+                        clipboard_pending = false;
+                        handleDataInterchangeError(myHandle, current_data, "Clipboard HTML contains invalid UTF-16.");
+                        return true;
                     }
 
                     {
