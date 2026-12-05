@@ -1038,28 +1038,38 @@ namespace NewAge {
                 }
 
                 if (drag_data->provide_chosen) {
+                    drag_data->selected_format = nullptr;
                     drag_data->provide_chosen(drag_data, format);
                 }
 
+                utf8_string_struct supplied;
                 P_INSTANCE(void) d = nullptr;
                 size_t sz = 0;
-                DataInterchange_SelectionReveal(drag_data, nullptr, &d, &sz);
+                DataInterchange_SelectionReveal(drag_data, &supplied, &d, &sz);
 
-                {
-                    std::ostringstream oss;
-                    oss << mod_header() << "Providing data for format: " << format;
-                    Application_DiagnosticMessage(oss.str().c_str());
-                }
-                if (strcmp(format, "text/file-uri") == 0) {
-                    std::string uri_list = LocalPathsToUriList((const char*)d, sz);
-                    {
-                        std::ostringstream oss;
-                        oss << mod_header() << "Converted URI list: " << uri_list;
-                        Application_DiagnosticMessage(oss.str().c_str());
-                    }
-                    XChangeProperty(req->display, req->requestor, ev.property, req->target, 8, PropModeReplace, (P_ELEMENTS(uint8_t) )uri_list.c_str(), (int) uri_list.size());
+                if (!supplied.c_str || strcmp(supplied, format) != 0 || !d) {
+                    ev.property = None;
                 } else {
-                    XChangeProperty(req->display, req->requestor, ev.property, req->target, 8, PropModeReplace, (P_ELEMENTS(uint8_t) )d, (int) sz);
+                    std::string uri_list;
+                    if (strcmp(format, "text/file-uri") == 0) {
+                        uri_list = LocalPathsToUriList((const char*)d, sz);
+                        d = (void*)uri_list.data();
+                        sz = uri_list.size();
+                    }
+
+                    // One selection property can contain more data than a single X11 request.
+                    // Append bounded chunks before notifying the requestor that it is ready.
+                    const size_t chunk_limit = (XMaxRequestSize(req->display) - 6) * 4;
+                    const auto* bytes = static_cast<const unsigned char*>(d);
+                    int mode = PropModeReplace;
+                    do {
+                        const size_t chunk = std::min(sz, chunk_limit);
+                        XChangeProperty(req->display, req->requestor, ev.property, req->target,
+                                        8, mode, bytes, static_cast<int>(chunk));
+                        bytes += chunk;
+                        sz -= chunk;
+                        mode = PropModeAppend;
+                    } while (sz > 0);
                 }
             }
         } else {
