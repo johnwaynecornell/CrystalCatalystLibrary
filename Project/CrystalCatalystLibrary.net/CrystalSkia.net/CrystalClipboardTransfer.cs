@@ -12,6 +12,7 @@ internal sealed class CrystalClipboardTransfer : IDisposable
     private IReadOnlyDictionary<string, byte[]>? payloads;
     private string? error;
     private bool busy;
+    private bool writing;
 
     internal CrystalClipboardTransfer(CrystalWindow window)
     {
@@ -19,8 +20,15 @@ internal sealed class CrystalClipboardTransfer : IDisposable
         window.OnClipboardProvideChosen = Provide;
         window.OnDataInterchangeError = (_, data, message) =>
         {
-            if (busy) error = message;
-            else if (data == offer) ProvideFailed?.Invoke(message);
+            if (data == offer)
+            {
+                if (writing) error = message;
+                else ProvideFailed?.Invoke(message);
+            }
+            else if (busy && !writing && data.isClipboard())
+            {
+                error = message;
+            }
         };
     }
 
@@ -56,6 +64,7 @@ internal sealed class CrystalClipboardTransfer : IDisposable
     internal void Write(IReadOnlyDictionary<string, byte[]> formats)
     {
         Begin();
+        writing = true;
         var previous = offer;
         var previousPayloads = payloads;
         DataInterchange? next = null;
@@ -77,7 +86,7 @@ internal sealed class CrystalClipboardTransfer : IDisposable
             next?.Dispose();
             throw;
         }
-        finally { busy = false; }
+        finally { busy = writing = false; }
     }
 
     private void Begin()
