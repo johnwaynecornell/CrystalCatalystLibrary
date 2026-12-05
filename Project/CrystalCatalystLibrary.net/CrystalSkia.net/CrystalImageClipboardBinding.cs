@@ -16,7 +16,7 @@ public sealed class CrystalImageClipboardBinding : BoundVar<SKImage?>
 
     // BoundVar.Value stores the last value. Keep native image references out of that storage.
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    public new SKImage? Value
+    public override SKImage? Value
     {
         get => Getter?.Invoke();
         set => (Setter ?? throw new InvalidOperationException("The image clipboard is read-only."))(value);
