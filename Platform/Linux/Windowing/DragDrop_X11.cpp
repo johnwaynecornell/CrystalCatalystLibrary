@@ -2,6 +2,7 @@
 // Copyright (c) 2024 John W. Cornell
 // See LICENSE file in the project root for full license information.
 #include "DragDrop_X11.h"
+#include <algorithm>
 #include <iostream>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -702,16 +703,23 @@ namespace NewAge {
                 } else if (strcmp("text/html", format) == 0) {
                     std::string text_data;
 
-                    if (nitems >= 2 && prop[0] == 0xFF && prop[1] == 0xFE) {
-                        std::u16string utf16_data(reinterpret_cast<P_ELEMENTS(const char16_t)>(prop + 2), (nitems - 2) / 2);
-                        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
-                        text_data = convert.to_bytes(utf16_data);
-                    } else if (nitems >= 4 && (prop[0] >= ' ' && prop[2] >= ' ') && (prop[1] == 0 && prop[3] == 0)) {
-                        std::u16string utf16_data(reinterpret_cast<P_ELEMENTS(const char16_t)>(prop), (nitems) / 2);
-                        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
-                        text_data = convert.to_bytes(utf16_data);
-                    } else {
-                        text_data = std::string((char *)prop, nitems);
+                    try {
+                        if (nitems >= 2 && prop[0] == 0xFF && prop[1] == 0xFE) {
+                            std::u16string utf16_data(reinterpret_cast<P_ELEMENTS(const char16_t)>(prop + 2), (nitems - 2) / 2);
+                            std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
+                            text_data = convert.to_bytes(utf16_data);
+                        } else if (nitems >= 4 && (prop[0] >= ' ' && prop[2] >= ' ') && (prop[1] == 0 && prop[3] == 0)) {
+                            std::u16string utf16_data(reinterpret_cast<P_ELEMENTS(const char16_t)>(prop), (nitems) / 2);
+                            std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
+                            text_data = convert.to_bytes(utf16_data);
+                        } else {
+                            text_data = std::string((char *)prop, nitems);
+                        }
+                    } catch (const std::range_error&) {
+                        XFree(prop);
+                        clipboard_pending = false;
+                        handleDataInterchangeError(myHandle, current_data, "Clipboard HTML contains invalid UTF-16.");
+                        return true;
                     }
 
                     {
@@ -1038,28 +1046,53 @@ namespace NewAge {
                 }
 
                 if (drag_data->provide_chosen) {
+                    drag_data->selected_format = nullptr;
                     drag_data->provide_chosen(drag_data, format);
                 }
 
+                utf8_string_struct supplied;
                 P_INSTANCE(void) d = nullptr;
                 size_t sz = 0;
-                DataInterchange_SelectionReveal(drag_data, nullptr, &d, &sz);
+                DataInterchange_SelectionReveal(drag_data, &supplied, &d, &sz);
 
-                {
-                    std::ostringstream oss;
-                    oss << mod_header() << "Providing data for format: " << format;
-                    Application_DiagnosticMessage(oss.str().c_str());
-                }
-                if (strcmp(format, "text/file-uri") == 0) {
-                    std::string uri_list = LocalPathsToUriList((const char*)d, sz);
-                    {
-                        std::ostringstream oss;
-                        oss << mod_header() << "Converted URI list: " << uri_list;
-                        Application_DiagnosticMessage(oss.str().c_str());
-                    }
-                    XChangeProperty(req->display, req->requestor, ev.property, req->target, 8, PropModeReplace, (P_ELEMENTS(uint8_t) )uri_list.c_str(), (int) uri_list.size());
+                if (!supplied.c_str || strcmp(supplied, format) != 0 || !d) {
+                    ev.property = None;
                 } else {
-                    XChangeProperty(req->display, req->requestor, ev.property, req->target, 8, PropModeReplace, (P_ELEMENTS(uint8_t) )d, (int) sz);
+                    std::string converted;
+                    if (strcmp(format, "text/file-uri") == 0) {
+                        converted = LocalPathsToUriList((const char*)d, sz);
+                        d = (void*)converted.data();
+                        sz = converted.size();
+                    } else if (strcmp(format, "text/plain") == 0 && req->target == XA_STRING) {
+                        try {
+                            const char* start = static_cast<const char*>(d);
+                            std::wstring_convert<std::codecvt_utf8<char32_t>, char32_t> decode;
+                            auto characters = decode.from_bytes(start, start + sz);
+                            for (char32_t character : characters) {
+                                if (character > 0xff) throw std::range_error("Not Latin-1");
+                                converted.push_back(static_cast<char>(character));
+                            }
+                            d = (void*)converted.data();
+                            sz = converted.size();
+                        } catch (const std::range_error&) {
+                            ev.property = None;
+                        }
+                    }
+
+                    // One selection property can contain more data than a single X11 request.
+                    // Append bounded chunks before notifying the requestor that it is ready.
+                    const size_t chunk_limit = (XMaxRequestSize(req->display) - 6) * 4;
+                    const auto* bytes = static_cast<const unsigned char*>(d);
+                    int mode = PropModeReplace;
+                    while (ev.property != None) {
+                        const size_t chunk = std::min(sz, chunk_limit);
+                        XChangeProperty(req->display, req->requestor, ev.property, req->target,
+                                        8, mode, bytes, static_cast<int>(chunk));
+                        bytes += chunk;
+                        sz -= chunk;
+                        if (sz == 0) break;
+                        mode = PropModeAppend;
+                    }
                 }
             }
         } else {

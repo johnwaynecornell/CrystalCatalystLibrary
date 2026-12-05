@@ -1,3 +1,5 @@
+using JWCEssentials.net.Binding;
+
 namespace CrystalSkia.net;
 
 /// <summary>An application composition that can run in a panel window or be embedded in another panel.</summary>
@@ -17,6 +19,8 @@ public interface ICrystalPanel : IDisposable
 /// <summary>Optional services supplied to a panel by its owner.</summary>
 public sealed class CrystalPanelServices
 {
+    public Func<string, BoundVar<string?>?>? GetClipboard { get; init; }
+    public Func<CrystalImageClipboardBinding?>? GetImageClipboard { get; init; }
     public Func<string?>? ReadClipboard { get; init; }
     public Action<string>? WriteClipboard { get; init; }
 }

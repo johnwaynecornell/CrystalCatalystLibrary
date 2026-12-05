@@ -137,3 +137,5 @@ and **Relocate panel** moves the current root plan. The demo keeps its appearanc
 presets, outer composition, relocation policy, and diagnostics. The
 ConstructorTransformPanel remains independently usable with caller-supplied
 transform and clipboard delegates.
+
+See [Crystal clipboard services](CrystalClipboard.md) for typed text, markup, and image access.

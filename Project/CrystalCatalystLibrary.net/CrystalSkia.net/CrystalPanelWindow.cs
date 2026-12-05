@@ -8,10 +8,11 @@ namespace CrystalSkia.net;
 public sealed class CrystalPanelWindow : IDisposable
 {
     private CrystalPanelSession? session;
-    private CrystalTextClipboard? clipboard;
+    private CrystalClipboardTransfer? clipboard;
     private readonly CrystalPanelWindowOptions options;
     private bool retained, closed, nativeCapture;
     private int clipboardCalls;
+    private readonly int windowThread = Environment.CurrentManagedThreadId;
 
     public CrystalPanelWindow(Func<CrystalPanelServices, ICrystalPanel> createPanel, string title,
         int width, int height, CrystalPanelWindowOptions? options = null)
@@ -39,14 +40,7 @@ public sealed class CrystalPanelWindow : IDisposable
             Window.OnClose = _ => CloseCore();
             Window.ApplicationRetain();
             retained = true;
-            if (supplyClipboard)
-            {
-                clipboard = new CrystalTextClipboard(Window);
-                clipboard.ProvideFailed += ReportStatus;
-            }
-
-            panel = createPanel(supplyClipboard ? new CrystalPanelServices
-                { ReadClipboard = ReadClipboard, WriteClipboard = WriteClipboard } : new())
+            panel = createPanel(supplyClipboard ? CreateServices() : new())
                 ?? throw new InvalidOperationException("The panel factory returned null.");
             session = new CrystalPanelSession(panel, ownsPanel, options, Window.QueueRedraw, Present, ReleaseNativeCapture);
             AttachCallbacks();
@@ -123,20 +117,46 @@ public sealed class CrystalPanelWindow : IDisposable
             bitmap.Width, bitmap.Height);
     }
 
-    private string? ReadClipboard() => WithClipboard(clipboard => clipboard.ReadText());
-
-    private void WriteClipboard(string value) => WithClipboard(clipboard =>
+    private CrystalPanelServices CreateServices()
     {
-        clipboard.WriteText(value);
-        return true;
-    });
+        clipboard = new CrystalClipboardTransfer(Window);
+        clipboard.ProvideFailed += ReportStatus;
+        var bindings = new CrystalClipboardBindings(
+            formats => WithClipboard(transfer => transfer.Read(formats), writing: false),
+            formats => WithClipboard(transfer => { transfer.Write(formats); return true; }, writing: true),
+            message =>
+            {
+                if (Environment.CurrentManagedThreadId == windowThread) ReportStatus(message);
+            });
+        var text = bindings.GetText("text")!;
+        return new CrystalPanelServices
+        {
+            GetClipboard = type => closed ? null : bindings.GetText(type),
+            GetImageClipboard = () => closed ? null : bindings.GetImage(),
+            ReadClipboard = () =>
+            {
+                try { return text.Value; }
+                catch (Exception error) when (error is InvalidOperationException or ArgumentException) { return null; }
+            },
+            WriteClipboard = value =>
+            {
+                try { text.Value = value; }
+                catch (Exception error) when (error is InvalidOperationException or ArgumentException) { }
+            }
+        };
+    }
 
-    private T? WithClipboard<T>(Func<CrystalTextClipboard, T> operation)
+    private T? WithClipboard<T>(Func<CrystalClipboardTransfer, T> operation, bool writing)
     {
-        if (closed || clipboard is not { } service) return default;
+        if (Environment.CurrentManagedThreadId != windowThread)
+            throw new InvalidOperationException("Clipboard access requires the window thread.");
+        if (closed || clipboard is not { } transfer)
+        {
+            if (writing) throw new ObjectDisposedException(nameof(CrystalPanelWindow));
+            return default;
+        }
         clipboardCalls++;
-        try { return operation(service); }
-        catch (InvalidOperationException error) { ReportStatus(error.Message); return default; }
+        try { return operation(transfer); }
         finally
         {
             clipboardCalls--;
