@@ -306,6 +306,7 @@ static UINT ClipboardMarkupFormat(const std::string& mime)
 
 static const char* ClipboardMarkupMime(UINT format)
 {
+    if (!format) return nullptr;
     for (const auto& item : clipboardMarkup)
         if (format == RegisterClipboardFormatA(item.native)) return item.mime;
     return nullptr;

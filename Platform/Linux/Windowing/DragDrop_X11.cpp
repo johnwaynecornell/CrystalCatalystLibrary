@@ -1058,11 +1058,25 @@ namespace NewAge {
                 if (!supplied.c_str || strcmp(supplied, format) != 0 || !d) {
                     ev.property = None;
                 } else {
-                    std::string uri_list;
+                    std::string converted;
                     if (strcmp(format, "text/file-uri") == 0) {
-                        uri_list = LocalPathsToUriList((const char*)d, sz);
-                        d = (void*)uri_list.data();
-                        sz = uri_list.size();
+                        converted = LocalPathsToUriList((const char*)d, sz);
+                        d = (void*)converted.data();
+                        sz = converted.size();
+                    } else if (strcmp(format, "text/plain") == 0 && req->target == XA_STRING) {
+                        try {
+                            const char* start = static_cast<const char*>(d);
+                            std::wstring_convert<std::codecvt_utf8<char32_t>, char32_t> decode;
+                            auto characters = decode.from_bytes(start, start + sz);
+                            for (char32_t character : characters) {
+                                if (character > 0xff) throw std::range_error("Not Latin-1");
+                                converted.push_back(static_cast<char>(character));
+                            }
+                            d = (void*)converted.data();
+                            sz = converted.size();
+                        } catch (const std::range_error&) {
+                            ev.property = None;
+                        }
                     }
 
                     // One selection property can contain more data than a single X11 request.
@@ -1070,14 +1084,15 @@ namespace NewAge {
                     const size_t chunk_limit = (XMaxRequestSize(req->display) - 6) * 4;
                     const auto* bytes = static_cast<const unsigned char*>(d);
                     int mode = PropModeReplace;
-                    do {
+                    while (ev.property != None) {
                         const size_t chunk = std::min(sz, chunk_limit);
                         XChangeProperty(req->display, req->requestor, ev.property, req->target,
                                         8, mode, bytes, static_cast<int>(chunk));
                         bytes += chunk;
                         sz -= chunk;
+                        if (sz == 0) break;
                         mode = PropModeAppend;
-                    } while (sz > 0);
+                    }
                 }
             }
         } else {

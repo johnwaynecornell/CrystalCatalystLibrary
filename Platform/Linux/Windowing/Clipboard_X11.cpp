@@ -1,6 +1,7 @@
 #include "Clipboard_X11.h"
 #include "Clipboard_Wayland.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <unistd.h>
@@ -139,25 +140,27 @@ namespace NewAge {
     void DataImterchange_AtomArrayFromFormats(P_INSTANCE(DataInterchange) dataInterchange, P_INSTANCE(P_ELEMENTS(Atom)) types, P_INSTANCE(int) num_types) {
         Display *display = ((CrystalWindow_X11 *) dataInterchange->m_handle->crystal_window)->display;
 
-        int32_t type_count = 0;
-        for (P_INSTANCE(DragDropData::Node) node = DataInterchange_FormatEnum(dataInterchange); node != nullptr; node = DataInterchange_FormatEnumNext(node)) {
-            type_count++;
+        std::vector<Atom> atoms;
+        bool unicode_text = false;
+        for (auto* node = DataInterchange_FormatEnum(dataInterchange); node; node = DataInterchange_FormatEnumNext(node)) {
+            utf8_string_struct format;
+            DataInterchange_FormatEnumText(node, &format);
+            Atom atom;
+            if (!FormatToAtom(display, format, &atom))
+                throw std::runtime_error("Unsupported format type");
+            atoms.push_back(atom);
+            unicode_text |= strcmp(format, "text/plain") == 0;
         }
 
-        (*types) = new Atom[type_count];
-        int32_t I = 0;
-
-        for (P_INSTANCE(DragDropData::Node) node = DataInterchange_FormatEnum(dataInterchange); node != nullptr; node = DataInterchange_FormatEnumNext(node)) {
-            utf8_string_struct ty;
-            DataInterchange_FormatEnumText(node, &ty);
-            if (!FormatToAtom(display, ty, (*types)+(I++))) {
-                std::cerr << mod_header() << "DragProvide_X11::send_xdnd_enter can't convert " << ty << " to an Atom" << std::endl;
-
-                throw std::runtime_error("Unsupported format type");
+        if (unicode_text && dataInterchange->selection_type == DataInterchange::E_CLIPBOARD) {
+            for (auto alias : {"UTF8_STRING", "text/plain;charset=utf-8"}) {
+                Atom atom = XInternAtom(display, alias, False);
+                if (std::find(atoms.begin(), atoms.end(), atom) == atoms.end()) atoms.push_back(atom);
             }
         }
-
-        *num_types = I;
+        *num_types = static_cast<int>(atoms.size());
+        *types = new Atom[atoms.size()];
+        std::copy(atoms.begin(), atoms.end(), *types);
     }
 
 
