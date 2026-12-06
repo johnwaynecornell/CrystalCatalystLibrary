@@ -139,3 +139,5 @@ ConstructorTransformPanel remains independently usable with caller-supplied
 transform and clipboard delegates.
 
 See [Crystal clipboard services](CrystalClipboard.md) for typed text, markup, and image access.
+
+See [Crystal cursors](CrystalCursors.md) for native cursor reconciliation and the cursor demo.

@@ -285,3 +285,5 @@ A standalone editor can receive a named Tab via its existing `KeyDown` path.
 Use `TextInput` for committed text such as paste. The native Tab key and text
 input are separate paths, so a host handling the key should not synthesize
 an additional text-input event for it.
+
+See [Crystal cursors](CrystalCursors.md) for cursor inheritance, hover coordinates, and pixel ownership.

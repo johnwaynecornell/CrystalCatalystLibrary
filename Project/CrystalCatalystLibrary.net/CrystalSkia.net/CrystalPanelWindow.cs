@@ -42,7 +42,8 @@ public sealed class CrystalPanelWindow : IDisposable
             retained = true;
             panel = createPanel(supplyClipboard ? CreateServices() : new())
                 ?? throw new InvalidOperationException("The panel factory returned null.");
-            session = new CrystalPanelSession(panel, ownsPanel, options, Window.QueueRedraw, Present, ReleaseNativeCapture);
+            session = new CrystalPanelSession(panel, ownsPanel, options, Window.QueueRedraw, Present, ReleaseNativeCapture,
+                new CrystalCursorPresentation(Window.SetStandardCursor, ApplyCustomCursor));
             AttachCallbacks();
             session.Resize(width, height);
             session.FocusRoot();
@@ -96,6 +97,7 @@ public sealed class CrystalPanelWindow : IDisposable
                 nativeCapture = true;
             }
         };
+        Window.OnMouseEnter = _ => session?.ReconcileCursor();
         Window.OnMouseMove = (_, x, y) => session?.PointerMove(x, y);
         Window.OnMouseUp = (_, button, x, y) =>
         {
@@ -107,6 +109,11 @@ public sealed class CrystalPanelWindow : IDisposable
         Window.OnKeyDown = (_, code) => session?.KeyDown((KeyCode)code);
         Window.OnKeyUp = (_, code) => session?.KeyUp((KeyCode)code);
         Window.OnIdle = w => session?.Idle(w.uptimeSeconds());
+    }
+
+    private void ApplyCustomCursor(PixData pix, int hotX, int hotY)
+    {
+        if (!closed) Window.CursorPix(ref pix, hotX, hotY);
     }
 
     private void Present(SKBitmap bitmap)
@@ -181,6 +188,7 @@ public sealed class CrystalPanelWindow : IDisposable
         Window.OnResize = null;
         Window.OnDraw = null;
         Window.OnMouseDown = null;
+        Window.OnMouseEnter = null;
         Window.OnMouseMove = null;
         Window.OnMouseUp = null;
         Window.OnMouseLeave = null;

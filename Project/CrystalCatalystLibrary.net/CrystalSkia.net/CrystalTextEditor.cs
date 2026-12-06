@@ -7,8 +7,30 @@ using SkiaSharp;
 namespace CrystalCatalystLibrary.net;
 
 /// <summary>A text editor whose caret and selection use UTF-16 offsets.</summary>
-public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget, IDisposable
+public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalCursor
 {
+    private readonly CrystalCursorSlot cursor = new();
+
+    /// <summary>A borrowed cursor provider. A null or None preference inherits the containing cursor.</summary>
+    public ICrystalCursor? Cursor
+    {
+        get => cursor.Provider;
+        set
+        {
+            if (ReferenceEquals(value, this)) throw new ArgumentException("A control cannot be its own cursor provider.", nameof(value));
+            cursor.Provider = value;
+        }
+    }
+
+    public event Action? CursorChanged { add => cursor.Changed += value; remove => cursor.Changed -= value; }
+
+    public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
+    public CrystalCursor GetStandardCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetStandardCursor();
+    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
+    public ICrystalCursor? ResolveCursor() => cursor.Resolve();
+
     private readonly AnsiSkiaRenderer renderer;
     private readonly bool ownsRenderer;
     private readonly GlyphContext glyphs;
@@ -811,5 +833,6 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         if (ownsRenderer)
             foreach (var face in renderer.TypefaceCache.Values) face.Dispose();
         disposed = true;
+        cursor.Dispose();
     }
 }

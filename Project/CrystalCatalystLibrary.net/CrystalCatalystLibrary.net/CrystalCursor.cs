@@ -5,7 +5,9 @@ namespace CrystalCatalystLibrary.net;
 /// </summary>
 public enum CrystalCursor
 {
-    /// <summary>Default arrow cursor.</summary>
+    /// <summary>Restores the platform window default.</summary>
+    Default = -1,
+    /// <summary>Standard arrow cursor.</summary>
     Arrow = 0,
     /// <summary>Text input cursor (I-beam).</summary>
     Text = 1,

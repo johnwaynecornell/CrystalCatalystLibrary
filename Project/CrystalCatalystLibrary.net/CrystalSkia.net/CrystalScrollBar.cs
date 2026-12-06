@@ -19,8 +19,30 @@ public enum ScrollBarOrientation
 /// Reusable scroll bar control with a normalized offset (0.0–1.0) and color styling.
 /// Implements <see cref="ICrystalSkia"/> so it can be drawn and interacted with via <see cref="CrystalInteraction"/>.
 /// </summary>
-public sealed class CrystalScrollBar : ICrystalSkia
+public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
 {
+    private readonly CrystalCursorSlot cursor = new();
+
+    /// <summary>A borrowed cursor provider. A null or None preference inherits the containing cursor.</summary>
+    public ICrystalCursor? Cursor
+    {
+        get => cursor.Provider;
+        set
+        {
+            if (ReferenceEquals(value, this)) throw new ArgumentException("A control cannot be its own cursor provider.", nameof(value));
+            cursor.Provider = value;
+        }
+    }
+
+    public event Action? CursorChanged { add => cursor.Changed += value; remove => cursor.Changed -= value; }
+
+    public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
+    public CrystalCursor GetStandardCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetStandardCursor();
+    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
+    public ICrystalCursor? ResolveCursor() => cursor.Resolve();
+
     private const float ThumbMinSize = 20f;
     private const float ThumbCornerRadius = 4f;
 

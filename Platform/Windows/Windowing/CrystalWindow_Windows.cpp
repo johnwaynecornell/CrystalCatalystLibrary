@@ -488,8 +488,23 @@ namespace NewAge
         y = pt.y;
     }
 
+    static void ApplyCursorIfOverClient(HWND hwnd, HCURSOR cursor)
+    {
+        POINT point;
+        RECT client;
+        if (GetCapture() == hwnd ||
+            (GetCursorPos(&point) && WindowFromPoint(point) == hwnd &&
+             ScreenToClient(hwnd, &point) && GetClientRect(hwnd, &client) && PtInRect(&client, point)))
+            ::SetCursor(cursor);
+    }
+
     void CrystalWindow_Windows::SetCursor(utf8_string_struct pixformat, P_ELEMENTS(void) pixdata, size_t pixdata_length, int32_t width, int32_t height, int32_t hot_x, int32_t hot_y) {
         if (!hwnd || !pixdata || !pixformat || height <= 0 || width <= 0) return;
+
+        // Preserve the source scale and hotspot. A square backing avoids artifacts
+        // observed with rectangular color cursors on Windows.
+        const int32_t side = width > height ? width : height;
+        if (static_cast<size_t>(side) > MAXDWORD / 4 / static_cast<size_t>(side)) return;
 
         PixData proxy = Pixels_ConvertPixels(pixformat, "bgra:int8", pixdata, pixdata_length, width, height);
         if (!proxy && proxy.pix_format.c_str && strcmp(proxy.pix_format.c_str, "error") == 0) return;
@@ -499,8 +514,8 @@ namespace NewAge
         // Use standard BITMAPINFOHEADER. Much safer for alpha cursors than an empty V5 header.
         BITMAPINFOHEADER bi = { 0 };
         bi.biSize = sizeof(BITMAPINFOHEADER);
-        bi.biWidth = width;
-        bi.biHeight = -height; // Negative means top-down
+        bi.biWidth = side;
+        bi.biHeight = -side; // Negative means top-down
         bi.biPlanes = 1;
         bi.biBitCount = 32;
         bi.biCompression = BI_RGB; // 32-bit BI_RGB inherently implies BGRA layout
@@ -510,31 +525,47 @@ namespace NewAge
         HBITMAP hBitmap = CreateDIBSection(hdc, (BITMAPINFO*)&bi, DIB_RGB_COLORS, &bits, nullptr, 0);
         ReleaseDC(nullptr, hdc);
 
-        if (hBitmap && bits) {
-            // BULLETPROOF ROW-BY-ROW COPY
-            // Calculate the actual stride of the incoming memory based on the total length provided
-            size_t expected_min_length = (size_t)width * height * 4;
-            size_t incoming_stride = (pixdata_length >= expected_min_length) ? (pixdata_length / height) : (width * 4);
-            size_t dest_stride = width * 4;
+        // Match the color DIB's top-down geometry. The AND mask must also describe
+        // transparent pixels for renderers that use the mask instead of color alpha.
+        struct {
+            BITMAPINFOHEADER header;
+            RGBQUAD colors[2];
+        } maskInfo = {};
+        maskInfo.header = bi;
+        maskInfo.header.biBitCount = 1;
+        maskInfo.header.biClrUsed = 2;
+        maskInfo.colors[1] = {255, 255, 255, 0};
+        void* maskBits = nullptr;
+        HBITMAP hMask = hBitmap && bits
+            ? CreateDIBSection(nullptr, reinterpret_cast<BITMAPINFO*>(&maskInfo),
+                               DIB_RGB_COLORS, &maskBits, nullptr, 0)
+            : nullptr;
 
-            uint8_t* src = static_cast<uint8_t*>(m);
-            uint8_t* dst = static_cast<uint8_t*>(bits);
+        if (hMask && maskBits) {
+            const size_t copyBytes = static_cast<size_t>(width) * 4;
+            const size_t colorStride = static_cast<size_t>(side) * 4;
+            const size_t sourceStride = proxy ? copyBytes : pixdata_length / height;
+            const size_t maskStride = ((static_cast<size_t>(side) + 31) / 32) * 4;
+            const auto* source = static_cast<const uint8_t*>(m);
+            auto* color = static_cast<uint8_t*>(bits);
+            auto* mask = static_cast<uint8_t*>(maskBits);
+            memset(mask, 0xff, maskStride * side);
+            if (width != height) memset(color, 0, colorStride * side);
 
             for (int32_t y = 0; y < height; ++y) {
-                // Copy exactly the width of the image, completely ignoring any padding at the end of the source row
-                memcpy(dst + (y * dest_stride), src + (y * incoming_stride), dest_stride);
+                auto* row = color + y * colorStride;
+                auto* maskRow = mask + y * maskStride;
+                memcpy(row, source + y * sourceStride, copyBytes);
+                for (int32_t x = 0; x < width; ++x) {
+                    auto* pixel = row + static_cast<size_t>(x) * 4;
+                    if (pixel[3] == 0) {
+                        // Transparent pixels must also contribute zero color on the mask path.
+                        pixel[0] = pixel[1] = pixel[2] = 0;
+                    } else {
+                        maskRow[x / 8] &= static_cast<uint8_t>(~(0x80 >> (x % 8)));
+                    }
+                }
             }
-
-            // Create a monochrome AND mask. For alpha-blended cursors, this should be all zeros (black).
-            // Scanlines in a monochrome bitmap must be WORD-aligned (2 bytes).
-            int mask_stride = ((width + 15) / 16) * 2;
-            int mask_size = mask_stride * height;
-            void* mask_bits = calloc(1, mask_size);
-            HBITMAP hMask = CreateBitmap(width, height, 1, 1, mask_bits);
-            free(mask_bits);
-
-            if (hot_x < 0) hot_x = 0;
-            if (hot_y < 0) hot_y = 0;
 
             ICONINFO ii = { 0 };
             ii.fIcon = FALSE;
@@ -545,20 +576,28 @@ namespace NewAge
 
             HCURSOR hCursor = CreateIconIndirect(&ii);
             if (hCursor) {
-                 ::SetCursor(hCursor);
+                ApplyCursorIfOverClient(hwnd, hCursor);
                 if (current_hCursor && owns_cursor) DestroyCursor(current_hCursor);
                 current_hCursor = hCursor;
                 owns_cursor = true;
             }
 
-            DeleteObject(hMask);
-            DeleteObject(hBitmap);
         }
+        if (hMask) DeleteObject(hMask);
+        if (hBitmap) DeleteObject(hBitmap);
         if (proxy) proxy.free();
     }
 
     void CrystalWindow_Windows::SetStandardCursor(CrystalCursor cursor_enum) {
         if (!hwnd) return;
+        if (cursor_enum == CRYSTAL_CURSOR_DEFAULT) {
+            auto classCursor = reinterpret_cast<HCURSOR>(GetClassLongPtr(hwnd, GCLP_HCURSOR));
+            ApplyCursorIfOverClient(hwnd, classCursor ? classCursor : LoadCursor(nullptr, IDC_ARROW));
+            if (current_hCursor && owns_cursor) DestroyCursor(current_hCursor);
+            current_hCursor = nullptr;
+            owns_cursor = false;
+            return;
+        }
         LPCSTR idc;
         switch (cursor_enum) {
         case CRYSTAL_CURSOR_ARROW: idc = IDC_ARROW; break;
@@ -576,7 +615,8 @@ namespace NewAge
         }
         HCURSOR hCursor = LoadCursor(nullptr, idc);
 
-        ::SetCursor(hCursor);
+        if (!hCursor) return;
+        ApplyCursorIfOverClient(hwnd, hCursor);
         if (current_hCursor && owns_cursor) DestroyCursor(current_hCursor);
         current_hCursor = hCursor;
         owns_cursor = false;

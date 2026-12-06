@@ -156,14 +156,22 @@ namespace NewAge {
         }
 
         Cursor cursor = XcursorImageLoadCursor(display, image);
-        XDefineCursor(display, window, cursor);
-        XFreeCursor(display, cursor);
+        if (cursor != None) {
+            // The window retains the server cursor after this client reference is released.
+            XDefineCursor(display, window, cursor);
+            XFreeCursor(display, cursor);
+        }
         XcursorImageDestroy(image);
         XFlush(display);
         if (proxy) proxy.free();
     }
 
     void CrystalWindow_X11::SetStandardCursor(CrystalCursor cursor_enum) {
+        if (cursor_enum == CRYSTAL_CURSOR_DEFAULT) {
+            XUndefineCursor(display, window);
+            XFlush(display);
+            return;
+        }
         unsigned int shape;
         switch (cursor_enum) {
             case CRYSTAL_CURSOR_ARROW: shape = XC_left_ptr; break;
