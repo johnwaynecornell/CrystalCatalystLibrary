@@ -7,7 +7,9 @@ namespace CrystalCursorDemo;
 // Pixels and their format descriptor stay stable; a changed frame is drawn only on demand.
 internal sealed class CursorArtwork : IDisposable
 {
-    private readonly SKBitmap bitmap = new(new SKImageInfo(128, 32, SKColorType.Bgra8888, SKAlphaType.Premul));
+    private const int Width = 128;
+    private const int ArtworkHeight = 32;
+    private readonly SKBitmap bitmap;
     private readonly SKCanvas canvas;
     private readonly SKTypeface face = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold);
     private readonly SKFont font;
@@ -21,6 +23,10 @@ internal sealed class CursorArtwork : IDisposable
     internal CursorArtwork(string text, bool animated = false)
     {
         this.text = text;
+        // Keep the artwork and hotspot at the same coordinates. The clear in Render
+        // also clears the bottom padding when Windows uses a square cursor surface.
+        int height = OperatingSystem.IsWindows() ? Width : ArtworkHeight;
+        bitmap = new SKBitmap(new SKImageInfo(Width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
         canvas = new SKCanvas(bitmap);
         font = new SKFont(face, 13);
         pixels = bitmap.ToPixDataView();
