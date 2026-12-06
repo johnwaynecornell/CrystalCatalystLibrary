@@ -21,11 +21,37 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         }
     }
 
-    public event Action? CursorChanged;
-    private void NotifyChildCursorChanged() => CursorChanged?.Invoke();
+    private Action? cursorChanged;
+    public event Action? CursorChanged
+    {
+        add
+        {
+            if (value is null || disposed) return;
+            if (cursorChanged is null)
+            {
+                interaction.CursorChanged += NotifyChildCursorChanged;
+                cursor.Changed += NotifyLocalCursorChanged;
+            }
+            cursorChanged += value;
+        }
+        remove
+        {
+            if (cursorChanged is null) return;
+            cursorChanged -= value;
+            if (cursorChanged is null) StopObservingCursor();
+        }
+    }
+
+    private void StopObservingCursor()
+    {
+        interaction.CursorChanged -= NotifyChildCursorChanged;
+        cursor.Changed -= NotifyLocalCursorChanged;
+    }
+
+    private void NotifyChildCursorChanged() => cursorChanged?.Invoke();
     private void NotifyLocalCursorChanged()
     {
-        if (interaction.ResolveCursor() is null) CursorChanged?.Invoke();
+        if (interaction.ResolveCursor() is null) cursorChanged?.Invoke();
     }
 
     public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
@@ -51,8 +77,6 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     {
         this.content = content ?? throw new ArgumentNullException(nameof(content));
         participant = new LayoutParticipant(Suggest, Arrange);
-        interaction.CursorChanged += NotifyChildCursorChanged;
-        cursor.Changed += NotifyLocalCursorChanged;
     }
 
     public ILayoutParticipant Layout => participant;
@@ -409,9 +433,11 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         disposed = true;
         InvalidateLayout();
         bindings.Clear();
-        interaction.CursorChanged -= NotifyChildCursorChanged;
+        StopObservingCursor();
         cursor.Dispose();
-        CursorChanged = null;
+        var listeners = cursorChanged;
+        cursorChanged = null;
+        listeners?.Invoke();
         previousFocus = null;
     }
 
