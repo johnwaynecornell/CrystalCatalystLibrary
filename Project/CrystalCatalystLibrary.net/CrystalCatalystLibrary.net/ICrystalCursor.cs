@@ -56,6 +56,8 @@ public sealed class StandardCrystalCursor(CrystalCursor value) : ICrystalCursor
     public event Action? CursorChanged;
 }
 
+public delegate void CustomCrystalCursorDelegate(CustomCrystalCursor This, double time);
+
 /// <summary>A cursor that uses caller-owned pixel data. The factory runs only on application of a changed frame.</summary>
 public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)> getFrame) : ICrystalCursor
 {
@@ -67,9 +69,9 @@ public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)
     public event Action? CursorChanged;
     public void Invalidate() => CursorChanged?.Invoke();
 
-    public Action<CustomCrystalCursor, double>? OnCursorActivated { get; set; }
-    public Action<CustomCrystalCursor, double>? OnCursorDeactivated { get; set; }
-    public Action<CustomCrystalCursor, double>? OnCursorTick { get; set; }
+    public CustomCrystalCursorDelegate? OnCursorActivated { get; set; }
+    public CustomCrystalCursorDelegate? OnCursorDeactivated { get; set; }
+    public CustomCrystalCursorDelegate? OnCursorTick { get; set; }
 
     public void CursorActivated(double timeSeconds) => OnCursorActivated?.Invoke(this, timeSeconds);
     public void CursorDeactivated(double timeSeconds) => OnCursorDeactivated?.Invoke(this, timeSeconds);
