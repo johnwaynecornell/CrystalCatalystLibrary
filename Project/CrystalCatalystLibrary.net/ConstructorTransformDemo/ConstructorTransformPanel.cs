@@ -61,8 +61,9 @@ public sealed class ConstructorTransformPanel : ICrystalPanel
             buttons.Select(button => new LayoutChild(button.Layout))));
         foreach (var button in buttons) toolbar.Bind(button);
 
+        var editorOptions = new CrystalTextEditorOptions { MultiLine = true, WordWrap = true, AcceptsTab = true };
         editors = Enumerable.Range(0, 3).Select(_ => new EditorTarget(new CrystalTextEditor(RectangleF.Empty, renderer)
-            { MultiLine = true, WordWrap = true })).ToArray();
+            { Options = editorOptions })).ToArray();
         foreach (var editor in editors)
         {
             editor.Editor.Changed += RequestRedraw;
@@ -378,6 +379,8 @@ public sealed class ConstructorTransformPanel : ICrystalPanel
             if (scroll == (0, 0)) Editor.PointerDown(position, button);
             else Editor.ScrollBy(scroll.Item1, scroll.Item2);
         }
+
+        public bool HandleTab(bool shift) => Editor.HandleTab(shift);
 
         public void KeyDown(KeyCode key, bool shift, bool control)
         {

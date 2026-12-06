@@ -164,7 +164,7 @@ internal static class ConstructorTransformWindow
         internal void DrawFooter(SKCanvas canvas, Size size, bool glActive)
         {
             string details = panel.Host.Accepted is { } accepted
-                ? $"F2 Appearance · {Appearances[appearanceIndex].Name}   |   Panel {accepted.Size.Width:0} × {accepted.Size.Height:0}   |   Tab / Shift+Tab   |   {(glActive ? "OpenGL" : "CPU")}"
+                ? $"F2 Appearance · {Appearances[appearanceIndex].Name}   |   Panel {accepted.Size.Width:0} × {accepted.Size.Height:0}   |   Tab edits · Shift+Tab moves   |   {(glActive ? "OpenGL" : "CPU")}"
                 : "Increase window size to fit the panel.";
             canvas.DrawText(details, Margin, size.Height - 12, font, ink);
         }

@@ -23,7 +23,7 @@ public sealed class GlyphLine
 
     /// <summary>Realizes a row whose tab stops are spaced by the given number of space advances.</summary>
     public GlyphLine(string text, GlyphContext context, int tabSize)
-        : this(Realize(text, context, true), context, GetTabInterval(text, context, tabSize))
+        : this(GetTabInterval(text, context, tabSize, true), Realize(text, context, true), context)
     {
     }
 
@@ -36,7 +36,7 @@ public sealed class GlyphLine
     }
 
     internal static GlyphLine Measure(string text, GlyphContext context) =>
-        new(Realize(text, context, false), context, GetTabInterval(text, context, DefaultTabSize));
+        new(GetTabInterval(text, context, DefaultTabSize, false), Realize(text, context, false), context);
 
     private static GlyphInstance[] Realize(string text, GlyphContext context, bool rasterize)
     {
@@ -50,16 +50,16 @@ public sealed class GlyphLine
         return glyphs;
     }
 
-    private static double GetTabInterval(string text, GlyphContext context, int tabSize)
+    private static double GetTabInterval(string text, GlyphContext context, int tabSize, bool rasterize)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tabSize);
         if (!text.Contains('\t')) return 0;
-        float space = context.Get(" ").Metrics.AdvanceX;
+        float space = (rasterize ? context.Get(" ") : context.Measure(" ")).Metrics.AdvanceX;
         if (!float.IsFinite(space) || space <= 0) space = 1;
         return (double)space * tabSize;
     }
 
-    private GlyphLine(GlyphInstance[] glyphs, GlyphContext context, double tabInterval)
+    private GlyphLine(double tabInterval, GlyphInstance[] glyphs, GlyphContext context)
     {
         this.tabInterval = tabInterval;
         this.glyphs = glyphs;
@@ -135,7 +135,7 @@ public sealed class GlyphLine
                 if (string.IsNullOrWhiteSpace(glyph.Glyph)) wordBreak = end;
             }
 
-            yield return new GlyphLine(glyphs.AsSpan(start, end - start).ToArray(), context, tabInterval);
+            yield return new GlyphLine(tabInterval, glyphs.AsSpan(start, end - start).ToArray(), context);
             start = end;
         }
     }
