@@ -243,12 +243,15 @@ internal sealed class CrystalPanelSession : IDisposable
         {
             if (key == KeyCode.Tab && !control)
             {
-                if (input.Focused is null)
+                if (!input.HandleTab(shift) && !disposed)
                 {
-                    input.SetFocus(root);
-                    if (shift) root.MoveFocus(backwards: true, wrap: true);
+                    if (input.Focused is null)
+                    {
+                        input.SetFocus(root);
+                        if (shift) root.MoveFocus(backwards: true, wrap: true);
+                    }
+                    else root.MoveFocus(shift, wrap: true);
                 }
-                else root.MoveFocus(shift, wrap: true);
             }
             else
             {

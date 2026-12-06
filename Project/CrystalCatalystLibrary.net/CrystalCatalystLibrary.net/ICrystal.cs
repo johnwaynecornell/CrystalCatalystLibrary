@@ -25,6 +25,9 @@ public interface ICrystalInteractionTarget : ICrystal
     void UpdatePointerOver(PointF? position) => SetPointerOver(position.HasValue);
     void CancelPointerCapture() { }
     void KeyUp(KeyCode key) { }
+
+    /// <summary>Handles an unmodified Tab or Shift+Tab before the host attempts focus traversal.</summary>
+    bool HandleTab(bool shift) => false;
 }
 
 /// <summary>Routes containing-surface coordinates to targets, with focus and primary-button capture.</summary>
@@ -147,6 +150,9 @@ public sealed class CrystalInteraction
         captured = null;
         (target as ICrystalInteractionTarget)?.CancelPointerCapture();
     }
+
+    public bool HandleTab(bool shift) =>
+        focused is ICrystalInteractionTarget target && IsEligible(target) && target.HandleTab(shift);
 
     public void KeyDown(KeyCode key, bool shift = false, bool control = false)
     {

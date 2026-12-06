@@ -28,7 +28,6 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     private readonly List<int> wordStarts = [];
     private string? layoutText;
     private SizeF layoutSize;
-    private bool wordWrap;
     // A soft-wrap boundary has one text offset and two possible visual caret positions.
     private int? caretRow;
     private const float ScrollBarSize = 12;
@@ -45,7 +44,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     private float scrollX;
     private float scrollY;
     private bool revealCaret = true;
-    private bool multiLine;
+    private CrystalTextEditorOptions options = new();
     private bool disposed;
     private int caret;
     private int anchor;
@@ -202,32 +201,60 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     /// <summary>The host requests clipboard text and delivers it through Paste.</summary>
     public Action? RequestClipboardText { get; set; }
 
+    public CrystalTextEditorOptions Options
+    {
+        get => options;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value.TabSize, nameof(value.TabSize));
+            if (options == value) return;
+            if (!value.MultiLine && text.Contains('\n'))
+                throw new InvalidOperationException("Remove the line breaks before switching to single-line mode.");
+
+            var previous = options;
+            options = value;
+            if (previous.TabSize != value.TabSize)
+            {
+                foreach (var line in realized.Keys)
+                    if (line.Contains('\t')) realized.Remove(line);
+                layoutText = null;
+                revealCaret = true;
+            }
+            if (previous.MultiLine != value.MultiLine || previous.WordWrap != value.WordWrap)
+            {
+                layoutText = null;
+                ResetInteraction();
+            }
+        }
+    }
+
     /// <summary>Multiline mode stores LF. Disabling it with line breaks present throws.</summary>
     public bool MultiLine
     {
-        get => multiLine;
-        set
-        {
-            if (multiLine == value) return;
-            if (!value && text.Contains('\n'))
-                throw new InvalidOperationException("Remove the line breaks before switching to single-line mode.");
-            multiLine = value;
-            layoutText = null;
-            ResetInteraction();
-        }
+        get => Options.MultiLine;
+        set => Options = Options with { MultiLine = value };
     }
 
     /// <summary>Soft-wraps multiline text without adding newline characters.</summary>
     public bool WordWrap
     {
-        get => wordWrap;
-        set
-        {
-            if (wordWrap == value) return;
-            wordWrap = value;
-            layoutText = null;
-            ResetInteraction();
-        }
+        get => Options.WordWrap;
+        set => Options = Options with { WordWrap = value };
+    }
+
+    /// <summary>Whether plain Tab inserts a literal tab via keyboard input.</summary>
+    public bool AcceptsTab
+    {
+        get => Options.AcceptsTab;
+        set => Options = Options with { AcceptsTab = value };
+    }
+
+    /// <summary>Distance between tab stops in space advances.</summary>
+    public int TabSize
+    {
+        get => Options.TabSize;
+        set => Options = Options with { TabSize = value };
     }
 
     private bool Wraps => MultiLine && WordWrap;
@@ -293,7 +320,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         {
             if (!updated.TryGetValue(content, out var line))
             {
-                if (!realized.TryGetValue(content, out line)) line = new GlyphLine(content, glyphs);
+                if (!realized.TryGetValue(content, out line)) line = new GlyphLine(content, glyphs, TabSize);
                 updated.Add(content, line);
             }
             logicalLines.Add((start, line));
@@ -533,8 +560,20 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         else scrollY = bar.Offset * MaxScrollY;
     }
 
+    public bool HandleTab(bool shift)
+    {
+        if (shift || !AcceptsTab) return false;
+        ReplaceSelection("\t");
+        return true;
+    }
+
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
+        if (key == KeyCode.Tab && !control)
+        {
+            HandleTab(shift);
+            return;
+        }
         ResetBlink();
         if (control || (shift && key is (KeyCode.Insert or KeyCode.KP_Insert)))
         {

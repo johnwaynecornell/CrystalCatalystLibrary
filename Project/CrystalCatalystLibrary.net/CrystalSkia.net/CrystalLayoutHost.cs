@@ -312,6 +312,8 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         if (AcceptsInput) interaction.PointerUp(position.X, position.Y, button, Contains(position));
         else RefreshInteraction();
     }
+    public bool HandleTab(bool shift) => FocusedChild is not null && interaction.HandleTab(shift);
+
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
         if (FocusedChild is not null) interaction.KeyDown(key, shift, control);
