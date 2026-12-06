@@ -23,6 +23,8 @@ public interface ICrystalInteractionTarget : ICrystal
 
     /// <summary>Reports hover in target-local coordinates, or null on exit.</summary>
     void UpdatePointerOver(PointF? position) => SetPointerOver(position.HasValue);
+    /// <summary>Reports movement within the same hovered target in local coordinates.</summary>
+    void UpdatePointerPosition(PointF position) { }
     void CancelPointerCapture() { }
     void KeyUp(KeyCode key) { }
 
@@ -39,6 +41,8 @@ public sealed class CrystalInteraction
     private RectangleF captureBounds;
     private ICrystal? hovered;
     private PointF? pointer;
+    private ICrystalCursor? cursorTarget;
+    public event Action? CursorChanged;
 
     public ICrystal? Focused => focused;
 
@@ -68,6 +72,7 @@ public sealed class CrystalInteraction
         focused = target;
         old?.SetFocus(false);
         focused?.SetFocus(true);
+        UpdateHover();
     }
 
     /// <summary>Reconciles eligibility and hover after layout or target state changes.</summary>
@@ -108,7 +113,7 @@ public sealed class CrystalInteraction
     {
         pointer = insideSurface ? new PointF(x, y) : null;
         ValidateCapture();
-        UpdateHover();
+        UpdateHover(moving: true);
         var target = captured ?? hovered;
         target?.PointerMove(Local(target, x, y));
     }
@@ -187,18 +192,49 @@ public sealed class CrystalInteraction
     private static bool AcceptsInput(ICrystal target) =>
         target is not ICrystalInteractionTarget advanced || advanced.AcceptsInput;
 
-    private void UpdateHover(bool refresh = false)
+    /// <summary>Reconciles capture and hover eligibility without repeating stationary hover notifications.</summary>
+    public void ReconcilePointer()
+    {
+        ValidateCapture();
+        UpdateHover();
+    }
+
+    /// <summary>Resolves the effective cursor of the active capture or hover target.</summary>
+    public ICrystalCursor? ResolveCursor() => CursorTarget()?.ResolveCursor();
+
+    private ICrystalCursor? CursorTarget()
+    {
+        var target = captured ?? hovered;
+        return target is ICrystalCursor cursor && IsEligible(target) ? cursor : null;
+    }
+
+    private void UpdateCursorTarget()
+    {
+        var next = CursorTarget();
+        if (ReferenceEquals(cursorTarget, next)) return;
+        if (cursorTarget is not null) cursorTarget.CursorChanged -= NotifyCursorChanged;
+        cursorTarget = next;
+        if (cursorTarget is not null) cursorTarget.CursorChanged += NotifyCursorChanged;
+        NotifyCursorChanged();
+    }
+
+    private void NotifyCursorChanged() => CursorChanged?.Invoke();
+
+    private void UpdateHover(bool refresh = false, bool moving = false)
     {
         ICrystal? target = null;
         if (pointer is PointF point)
             target = captured is { } holder ? (holder.Bounds.Contains(point) ? holder : null) : HitTest(point.X, point.Y);
 
-        if (hovered == target && !refresh) return;
         var old = hovered;
         hovered = target;
         if (old != target) (old as ICrystalInteractionTarget)?.UpdatePointerOver(null);
         if (hovered is ICrystalInteractionTarget current && pointer is PointF position)
-            current.UpdatePointerOver(Local(current, position.X, position.Y));
+        {
+            if (old != target || refresh) current.UpdatePointerOver(Local(current, position.X, position.Y));
+            else if (moving) current.UpdatePointerPosition(Local(current, position.X, position.Y));
+        }
+        UpdateCursorTarget();
     }
 
     private static PointF Local(ICrystal target, float x, float y) => new(x - target.Bounds.X, y - target.Bounds.Y);
