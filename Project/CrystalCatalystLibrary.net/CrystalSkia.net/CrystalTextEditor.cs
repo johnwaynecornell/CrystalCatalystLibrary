@@ -690,7 +690,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         ArgumentNullException.ThrowIfNull(value);
         if (MultiLine)
             value = value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-        if (value.Any(c => (char.IsControl(c) && ((!MultiLine) && c == '\n')) || c is '\u2028' or '\u2029'))
+        if (value.Any(c => (char.IsControl(c) && c != '\t' && !(MultiLine && c == '\n')) || c is '\u2028' or '\u2029'))
             throw new ArgumentException("Text contains an unsupported control character or line separator.", nameof(value));
         return value;
     }

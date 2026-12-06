@@ -464,6 +464,28 @@ public class TextEditorMultiLineTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TextValidationAllowsTabsAndOnlyAllowsLineBreaksInMultilineMode(bool multiLine)
+    {
+        using var editor = new CrystalTextEditor(RectangleF.Empty) { MultiLine = multiLine };
+        editor.Text = "A\tB";
+        Assert.Equal("A\tB", editor.Text);
+        Assert.Throws<ArgumentException>(() => editor.Paste("\0"));
+        Assert.Throws<ArgumentException>(() => editor.Text = "\u001B");
+        if (multiLine)
+        {
+            editor.Text = "A\r\nB\rC\nD";
+            Assert.Equal("A\nB\nC\nD", editor.Text);
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => editor.Text = "A\nB");
+            Assert.Throws<ArgumentException>(() => editor.Text = "A\rB");
+        }
+    }
+
     [Fact]
     public void OptionsValidateAndKeepAppearanceSeparateFromSharedBehavior()
     {
