@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace CrystalSkia.net;
 
-/// <summary>Positions and UTF-16 mappings for one unwrapped line of grapheme clusters.</summary>
+/// <summary>Positions and UTF-16 mappings for one row of grapheme clusters.</summary>
 public sealed class GlyphLine
 {
     private readonly GlyphContext context;
@@ -11,11 +11,19 @@ public sealed class GlyphLine
     private readonly bool nativeSize;
     private readonly int[] offsets;
     private readonly float[] positions;
+    private readonly double tabInterval;
+    internal const int DefaultTabSize = 4;
 
     private readonly GlyphInstance[] glyphs;
 
     public GlyphLine(string text, GlyphContext context)
-        : this(Realize(text, context, true), context)
+        : this(text, context, DefaultTabSize)
+    {
+    }
+
+    /// <summary>Realizes a row whose tab stops are spaced by the given number of space advances.</summary>
+    public GlyphLine(string text, GlyphContext context, int tabSize)
+        : this(GetTabInterval(text, context, tabSize, true), Realize(text, context, true), context)
     {
     }
 
@@ -28,7 +36,7 @@ public sealed class GlyphLine
     }
 
     internal static GlyphLine Measure(string text, GlyphContext context) =>
-        new(Realize(text, context, false), context);
+        new(GetTabInterval(text, context, DefaultTabSize, false), Realize(text, context, false), context);
 
     private static GlyphInstance[] Realize(string text, GlyphContext context, bool rasterize)
     {
@@ -42,8 +50,20 @@ public sealed class GlyphLine
         return glyphs;
     }
 
-    private GlyphLine(GlyphInstance[] glyphs, GlyphContext context)
+    private static double GetTabInterval(string text, GlyphContext context, int tabSize, bool rasterize)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tabSize);
+        if (!text.Contains('\t')) return 0;
+        float space = (rasterize ? context.Get(" ") : context.Measure(" ")).Metrics.AdvanceX;
+        if (!float.IsFinite(space) || space <= 0) space = 1;
+        return (double)space * tabSize;
+    }
+
+    private GlyphLine(double tabInterval, GlyphInstance[] glyphs, GlyphContext context)
+    {
+        this.tabInterval = tabInterval;
         this.glyphs = glyphs;
         this.context = context;
         revision = context.Revision;
@@ -53,22 +73,40 @@ public sealed class GlyphLine
         var metrics = context.GetFontMetrics();
         Ascent = Math.Max(0, -metrics.Ascent);
         Descent = Math.Max(0, metrics.Descent);
+        float left = 0, right = 0;
         for (int i = 0; i < glyphs.Length; i++)
         {
             var glyph = glyphs[i];
             offsets[i + 1] = offsets[i] + glyph.Glyph.Length;
             var geometry = glyph.Metrics;
-            positions[i + 1] = positions[i] + geometry.AdvanceX;
-            if (geometry.Width > 0 && geometry.Height > 0)
-            {
-                Left = Math.Min(Left, positions[i] + geometry.BearingX);
-                Right = Math.Max(Right, positions[i] + geometry.BearingX + geometry.Width);
-            }
+            positions[i + 1] = NextPosition(glyph, positions[i]);
+            IncludeInk(geometry, positions[i], ref left, ref right);
             Ascent = Math.Max(Ascent, geometry.Ascent);
             Descent = Math.Max(Descent, geometry.Descent);
         }
-        Right = Math.Max(Right, Width);
+        Left = left;
+        Right = Math.Max(right, Width);
         Glyphs = Array.AsReadOnly(glyphs);
+    }
+
+    private float NextPosition(GlyphInstance glyph, float x)
+    {
+        if (glyph.Glyph != "\t") return x + glyph.Metrics.AdvanceX;
+
+        double stop = x / tabInterval;
+        // Treat a position within one float step of a stop as already on it.
+        double nearest = Math.Round(stop);
+        double tolerance = Math.Min((double)MathF.BitIncrement(x) - x, tabInterval / 1024);
+        if (Math.Abs(x - nearest * tabInterval) <= tolerance) stop = nearest;
+        return (float)Math.Min(float.MaxValue, (Math.Floor(stop) + 1) * tabInterval);
+    }
+
+    private static void IncludeInk(CrystalCatalystLibrary.net.GlyphMetrics metrics, float x,
+        ref float left, ref float right)
+    {
+        if (metrics.Width <= 0 || metrics.Height <= 0) return;
+        left = Math.Min(left, x + metrics.BearingX);
+        right = Math.Max(right, x + metrics.BearingX + metrics.Width);
     }
 
     internal IEnumerable<GlyphLine> Wrap(float width)
@@ -87,13 +125,8 @@ public sealed class GlyphLine
             while (end < glyphs.Length)
             {
                 var glyph = glyphs[end];
-                var metrics = glyph.Metrics;
-                float next = advance + metrics.AdvanceX;
-                if (glyph.Image != null)
-                {
-                    left = Math.Min(left, advance + metrics.BearingX);
-                    right = Math.Max(right, advance + metrics.BearingX + metrics.Width);
-                }
+                float next = NextPosition(glyph, advance);
+                IncludeInk(glyph.Metrics, advance, ref left, ref right);
                 if (end > start && Math.Max(next, right) - left > width)
                 {
                     if (wordBreak > start) end = wordBreak;
@@ -104,7 +137,7 @@ public sealed class GlyphLine
                 if (string.IsNullOrWhiteSpace(glyph.Glyph)) wordBreak = end;
             }
 
-            yield return new GlyphLine(glyphs.AsSpan(start, end - start).ToArray(), context);
+            yield return new GlyphLine(tabInterval, glyphs.AsSpan(start, end - start).ToArray(), context);
             start = end;
         }
     }

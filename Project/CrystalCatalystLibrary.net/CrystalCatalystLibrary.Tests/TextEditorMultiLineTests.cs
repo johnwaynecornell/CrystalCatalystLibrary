@@ -464,6 +464,160 @@ public class TextEditorMultiLineTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TextValidationAllowsTabsAndOnlyAllowsLineBreaksInMultilineMode(bool multiLine)
+    {
+        using var editor = new CrystalTextEditor(RectangleF.Empty) { MultiLine = multiLine };
+        editor.Text = "A\tB";
+        Assert.Equal("A\tB", editor.Text);
+        Assert.Throws<ArgumentException>(() => editor.Paste("\0"));
+        Assert.Throws<ArgumentException>(() => editor.Text = "\u001B");
+        if (multiLine)
+        {
+            editor.Text = "A\r\nB\rC\nD";
+            Assert.Equal("A\nB\nC\nD", editor.Text);
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => editor.Text = "A\nB");
+            Assert.Throws<ArgumentException>(() => editor.Text = "A\rB");
+        }
+    }
+
+    [Fact]
+    public void OptionsValidateAndKeepAppearanceSeparateFromSharedBehavior()
+    {
+        using var first = new CrystalTextEditor(RectangleF.Empty);
+        using var second = new CrystalTextEditor(RectangleF.Empty);
+        Assert.Equal(new CrystalTextEditorOptions(), first.Options);
+        Assert.False(first.MultiLine);
+        Assert.False(first.WordWrap);
+        Assert.False(first.AcceptsTab);
+        Assert.Equal(4, first.TabSize);
+
+        var shared = new CrystalTextEditorOptions { MultiLine = true, WordWrap = true };
+        first.Options = second.Options = shared;
+        first.AccentColor = Color.Orange;
+        Assert.Same(shared, first.Options);
+        first.AcceptsTab = true;
+        first.TabSize = 8;
+        Assert.Same(shared, second.Options);
+        Assert.Equal(Color.Orange, first.AccentColor);
+        var edited = first.Options;
+        first.Options = edited with { };
+        Assert.Same(edited, first.Options);
+        Assert.Throws<ArgumentOutOfRangeException>(() => first.TabSize = 0);
+        Assert.Throws<ArgumentNullException>(() => first.Options = null!);
+        first.Text = "first\nsecond";
+        Assert.Throws<InvalidOperationException>(() => first.MultiLine = false);
+        Assert.Same(edited, first.Options);
+        Assert.True(first.WordWrap);
+    }
+
+    [Fact]
+    public void TabSizeRefreshesGeometryWithoutInvalidatingGlyphImages()
+    {
+        using var font = new SKFont(SKTypeface.Default, 20);
+        using var editor = new CrystalTextEditor(new RectangleF(0, 0, 220, 90), font)
+        {
+            Text = "\tA\t", MultiLine = true
+        };
+        int realizations = 0;
+        editor.SuggestGlyphPaint = (_, _) => realizations++;
+        float width = editor.ContentSize.Width;
+        int initial = realizations;
+        Assert.True(initial > 0);
+        editor.AcceptsTab = true;
+        Assert.Equal(width, editor.ContentSize.Width);
+        editor.TabSize = 8;
+        float expanded = editor.ContentSize.Width;
+        Assert.True(expanded > width);
+        Assert.Equal(initial, realizations);
+        font.Size = 32;
+        Assert.True(editor.ContentSize.Width > expanded);
+        Assert.True(realizations > initial);
+    }
+
+    [Fact]
+    public void TabsRemainLiteralThroughKeyboardSelectionAndClipboard()
+    {
+        using var editor = NewEditor();
+        editor.Text = "🙂X";
+        Press(editor, KeyCode.Tab);
+        Assert.Equal("🙂X", editor.Text);
+        editor.AcceptsTab = true;
+        Press(editor, KeyCode.Left, shift: true);
+        Press(editor, KeyCode.Tab, shift: true);
+        Assert.Equal("X", editor.SelectedText);
+        Press(editor, KeyCode.Tab);
+        Assert.Equal("🙂\t", editor.Text);
+        Assert.Equal(3, editor.Caret);
+        Press(editor, KeyCode.Left, shift: true);
+        string? copied = null;
+        editor.WriteClipboardText = value => copied = value;
+        Press(editor, (KeyCode)'c', control: true);
+        Assert.Equal("\t", copied);
+        Press(editor, KeyCode.Delete);
+        Assert.Equal("🙂", editor.Text);
+        editor.AcceptsTab = false;
+        editor.Paste(copied!);
+        Assert.Equal("🙂\t", editor.Text);
+        Press(editor, KeyCode.BackSpace);
+        Assert.Equal("🙂", editor.Text);
+    }
+
+    [Fact]
+    public void TabHitTestingAndSelectionPaintingUseTheSameCaretBoundaries()
+    {
+        using var font = new SKFont(SKTypeface.FromFamilyName("Arial"), 22);
+        using var editor = new CrystalTextEditor(new RectangleF(0, 0, 200, 65), font)
+        {
+            MultiLine = true, Text = "\tA", AccentColor = Color.Red
+        };
+        editor.SetFocus(true);
+        float tab = 4 * font.MeasureText(" ");
+        Assert.True(tab > 4);
+        var start = new PointF(tab / 4, 5);
+        var end = new PointF(tab * 3 / 4, 5);
+        editor.PointerDown(start, CrystalMouseButton.Left);
+        Assert.Equal(0, editor.Caret);
+        editor.PointerMove(end);
+        editor.PointerUp(end, CrystalMouseButton.Left);
+        Assert.Equal(1, editor.Caret);
+        Assert.Equal("\t", editor.SelectedText);
+        using var frame = new SKBitmap(200, 65);
+        using var canvas = new SKCanvas(frame);
+        editor.OnDraw(canvas);
+        Assert.Equal(SKColors.Red, frame.GetPixel((int)(tab / 2), 5));
+    }
+
+    [Fact]
+    public void TrailingTabsAffectHorizontalExtentAndWrappedVerticalMovement()
+    {
+        using var font = new SKFont(SKTypeface.FromFamilyName("Arial"), 22);
+        using var editor = new CrystalTextEditor(new RectangleF(0, 0, 55, 110), font)
+        {
+            Options = new() { MultiLine = true, TabSize = 12 },
+            Text = "\t\t"
+        };
+        float interval = 12 * font.MeasureText(" ");
+        Assert.True(interval > 55);
+        Assert.InRange(editor.ContentSize.Width, 2 * interval, 2 * interval + 1.01f);
+        editor.SetFocus(true);
+        editor.ScrollBy(1000, 0);
+        Assert.True(editor.ScrollOffset.X > interval);
+
+        editor.WordWrap = true;
+        Assert.InRange(editor.ContentSize.Width, interval, interval + 1.01f);
+        Press(editor, KeyCode.Home, control: true);
+        Press(editor, KeyCode.Down);
+        Assert.Equal(1, editor.Caret);
+        Press(editor, KeyCode.Up);
+        Assert.Equal(0, editor.Caret);
+    }
+
     private static string MonoFamily =>
         OperatingSystem.IsWindows() ? "Courier New" : OperatingSystem.IsMacOS() ? "Menlo" : "DejaVu Sans Mono";
 

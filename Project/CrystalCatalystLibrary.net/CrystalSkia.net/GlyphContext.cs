@@ -114,6 +114,7 @@ public sealed class GlyphContext : IDisposable
 
     private GlyphInstance Realize(string glyph, bool rasterize)
     {
+        if (glyph == "\t") return new GlyphInstance(glyph, null, default);
         var font = primaryFont();
         if (limitRaster && (double)font.Size * fontScale * rasterScale > 16384) throw new GlyphRasterLimitException();
         var face = resolveTypeface?.Invoke(glyph) ?? font.Typeface;

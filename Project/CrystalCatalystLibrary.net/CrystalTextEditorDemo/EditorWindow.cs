@@ -18,7 +18,7 @@ internal sealed class EditorWindow
     private readonly SKPaint footerPaint = new() { Color = new SKColor(173, 188, 207), IsAntialias = true };
     private SKBitmap? frame;
     private SKCanvas? canvas;
-    private string footer = "F2 wraps  •  Ctrl+Enter commits  •  Esc restores";
+    private string footer = "Tab inserts  •  F2 wraps  •  Ctrl+Enter commits  •  Esc restores";
     private string committedText;
     private bool pasting;
     private int focusVersion;
@@ -31,11 +31,13 @@ internal sealed class EditorWindow
 
         editor = new CrystalTextEditor(RectangleF.Empty)
         {
-            MultiLine = true,
+            Options = new() { MultiLine = true, AcceptsTab = true },
             BackgroundColor = Color.FromArgb(24, 33, 48),
             TextColor = Color.FromArgb(232, 238, 248),
             AccentColor = Color.FromArgb(55, 100, 167),
-            Text = "Edit these lines, or paste your own text.\n\nDrag across lines to select text.\nUse the mouse wheel or arrow keys to scroll."
+            Text = "Name\tCount\tNote\nA\t1\tCafé\nBeta\t12\t🙂\n" +
+                "\tIndented\twith a tab\n\t\tTwo tabs\n" +
+                "  spaces\tand tabs\n\nTry Tab, then F2 to wrap."
         };
         committedText = editor.Text;
 

@@ -84,3 +84,29 @@ SKFont and GlyphContext borrowing rules still apply.
 without allocating glyph images. Consumers holding a realized line should
 discard it after its glyph policy changes. Frame-only styling leaves these
 resources alone.
+
+## Editor tab stops
+
+A literal tab is one logical text element with a borrowed, image-free glyph
+realization. `GlyphLine` resolves its advance from the current row's pen
+position and the context's space advance. A tab already on a stop advances to
+the next stop. Soft wrapping starts a new tab grid on each visual row, and
+measurement, selection, caret movement, and hit testing share the resulting
+positions. Scrolling and drawing origin have no effect on the grid.
+
+`CrystalTextEditor.Options` accepts an immutable `CrystalTextEditorOptions`
+record. It can be shared across editors and independently updated with `with`.
+Appearance remains configured separately. The convenience properties
+`MultiLine`, `WordWrap`, `AcceptsTab`, and `TabSize` use the same options value.
+
+```csharp
+editor.Options = editor.Options with { MultiLine = true, AcceptsTab = true, TabSize = 8 };
+```
+
+`TabSize` defaults to four space advances and must be positive. Changing it
+rebuilds tab-bearing line geometry while retaining the glyph image cache.
+Changing `WordWrap` rebuilds visual rows. `AcceptsTab` defaults to false and
+only affects keyboard behavior. Literal tabs in text and clipboard input
+always use tab stops. With `AcceptsTab = true`, plain Tab replaces the
+selection with one tab. Shift+Tab remains available to the host for backward
+focus traversal.

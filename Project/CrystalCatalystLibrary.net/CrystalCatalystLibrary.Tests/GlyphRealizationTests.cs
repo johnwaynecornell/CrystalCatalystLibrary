@@ -6,6 +6,69 @@ namespace CrystalCatalystLibrary.Tests;
 
 public class GlyphRealizationTests
 {
+    [Theory]
+    [InlineData("Arial")]
+    [InlineData("Courier New")]
+    public void TabsAreImageFreeAndUseContextualStops(string family)
+    {
+        using var face = SKTypeface.FromFamilyName(family);
+        using var font = new SKFont(face, 25.5f) { Subpixel = true };
+        using var context = new GlyphContext(() => font, glyph =>
+        {
+            Assert.NotEqual("\t", glyph);
+            return null;
+        });
+        const int tabSize = 4;
+        float stop = context.Get(" ").Metrics.AdvanceX * tabSize;
+        Assert.True(stop > 0);
+
+        var line = new GlyphLine("\t\t🙂\t", context, tabSize);
+        Assert.Same(line.Glyphs[0], line.Glyphs[1]);
+        Assert.Null(line.Glyphs[0].Image);
+        Assert.Equal(0, line.Glyphs[0].Metrics.AdvanceX);
+        Assert.Equal(stop, line.GetCaretX(1), 4);
+        Assert.Equal(2 * stop, line.GetCaretX(2), 4);
+        Assert.Equal(4, line.GetSourceOffset(3));
+        Assert.Equal(5, line.GetSourceOffset(4));
+        Assert.Equal(0, line.HitTest(stop * .25f));
+        Assert.Equal(1, line.HitTest(stop * .75f));
+        Assert.True(line.Width > line.GetCaretX(3));
+        Assert.Equal(line.Width, line.Right);
+
+        var exact = new GlyphLine("    \t", context, tabSize);
+        Assert.Equal(2 * stop, exact.Width, 4);
+        var afterText = new GlyphLine("i\tW\t", context, tabSize);
+        Assert.Equal(stop, afterText.GetCaretX(2), 4);
+        Assert.True(afterText.GetCaretX(4) > afterText.GetCaretX(3));
+    }
+
+    [Fact]
+    public void WrappedTabPositionsStartAtEachRowAndOversizedTabsStillMakeProgress()
+    {
+        using var font = new SKFont(SKTypeface.FromFamilyName("Arial"), 20);
+        using var context = new GlyphContext(() => font);
+        float stop = context.Get(" ").Metrics.AdvanceX * 4;
+        var tabs = new GlyphLine("\t\t\t", context);
+        var rows = tabs.Wrap(stop / 2).ToArray();
+        Assert.Equal(3, rows.Length);
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(1, row.SourceLength);
+            Assert.Equal(stop, row.Width, 4);
+        });
+
+        var mixed = new GlyphLine("AA \tA\t BB\t", context);
+        var mixedRows = mixed.Wrap(stop * 1.8f).ToArray();
+        Assert.True(mixedRows.Length > 1);
+        Assert.Equal(mixed.SourceLength, mixedRows.Sum(row => row.SourceLength));
+        foreach (var row in mixedRows)
+        {
+            var independent = new GlyphLine(string.Concat(row.Glyphs.Select(g => g.Glyph)), context);
+            Assert.Equal(independent.Width, row.Width);
+            Assert.True(row.Glyphs.Count == 1 || row.Right - row.Left <= stop * 1.8f);
+        }
+    }
+
     [Fact]
     public void ContextOwnsImagesAndInvokesPaintOnlyForNewRealizations()
     {
