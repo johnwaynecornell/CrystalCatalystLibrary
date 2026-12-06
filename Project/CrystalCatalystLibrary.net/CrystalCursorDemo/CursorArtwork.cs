@@ -13,12 +13,14 @@ internal sealed class CursorArtwork : IDisposable
     private readonly SKFont font;
     private readonly SKPaint paint = new() { IsAntialias = true };
     private readonly SKPath pointer = new();
-    private readonly Svg.Skia.SKSvg? rotor;
+    private Svg.Skia.SKSvg? rotor;
     private PixData pixels;
     private string text;
     private float angle;
+    private bool spinning;
+    private double? spinStart;
 
-    internal CursorArtwork(string text, bool animated = false)
+    internal CursorArtwork(string text)
     {
         this.text = text;
         canvas = new SKCanvas(bitmap);
@@ -32,30 +34,64 @@ internal sealed class CursorArtwork : IDisposable
         pointer.LineTo(7, 19);
         pointer.LineTo(3, 23);
         pointer.Close();
-        if (animated)
-            rotor = Crystal.SKSvgFromText("""
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
-                  <path fill="#67e8f9" d="M12 1 L15 9 L23 12 L15 15 L12 23 L9 15 L1 12 L9 9 Z"/>
-                  <circle cx="12" cy="12" r="3" fill="#111b2a"/>
-                </svg>
-                """);
-        Provider = new CustomCrystalCursor(Render);
+        Provider = new CustomCrystalCursor(Render)
+        {
+            OnCursorActivated = RestartSpin,
+            OnCursorTick = Tick
+        };
     }
 
     internal CustomCrystalCursor Provider { get; }
 
-    internal void SetText(string value)
+    // Configuration mutates this artwork and is shared by every control using its provider.
+    internal CursorArtwork WithText(string value)
     {
-        if (text == value) return;
-        text = value;
+        if (text != value)
+        {
+            text = value;
+            Provider.Invalidate();
+        }
+        return this;
+    }
+
+    internal CursorArtwork WithSpin()
+    {
+        if (spinning) return this;
+        rotor ??= Crystal.SKSvgFromText("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+              <path fill="#67e8f9" d="M12 1 L15 9 L23 12 L15 15 L12 23 L9 15 L1 12 L9 9 Z"/>
+              <circle cx="12" cy="12" r="3" fill="#111b2a"/>
+            </svg>
+            """);
+        spinning = true;
+        RestartSpin(Provider);
+        return this;
+    }
+
+    internal void StopSpin()
+    {
+        if (!spinning) return;
+        spinning = false;
         Provider.Invalidate();
     }
 
-    internal void SetAngle(float value)
+    private void RestartSpin(CustomCrystalCursor cursor)
     {
-        if (angle == value) return;
-        angle = value;
-        Provider.Invalidate();
+        if (!spinning) return;
+        spinStart = null;
+        angle = 0;
+        cursor.Invalidate();
+    }
+
+    private void Tick(CustomCrystalCursor cursor, double timeSeconds)
+    {
+        if (!spinning) return;
+        spinStart ??= timeSeconds;
+        const double frameSeconds = .035;
+        float nextAngle = (float)(Math.Floor((timeSeconds - spinStart.Value) / frameSeconds) % 60) * 6;
+        if (angle == nextAngle) return;
+        angle = nextAngle;
+        cursor.Invalidate();
     }
 
     private (PixData, int, int) Render()
@@ -63,11 +99,11 @@ internal sealed class CursorArtwork : IDisposable
         canvas.Clear(SKColors.Transparent);
         paint.Style = SKPaintStyle.Fill;
         paint.Color = new SKColor(16, 29, 43, 235);
-        float width = rotor is null ? Math.Min(103, font.MeasureText(text, paint) + 14) : 89;
+        float width = spinning ? 89 : Math.Min(103, font.MeasureText(text, paint) + 14);
         canvas.DrawRoundRect(new SKRect(20, 2, 20 + width, 25), 5, 5, paint);
         paint.Color = SKColors.White;
         canvas.DrawText(text, 27, 18, font, paint);
-        if (rotor?.Picture is { } picture)
+        if (spinning && rotor?.Picture is { } picture)
         {
             int saved = canvas.Save();
             canvas.Translate(95, 13);

@@ -39,15 +39,68 @@ when it currently resolves to None, so a later preference can take effect
 without pointer motion. Assignment, invalidation and resource mutation
 belong on the window thread.
 
+## Effective provider lifecycle
+
+The window session activates the resolved provider before presenting its
+first frame. When the effective provider changes, the session deactivates
+the old provider before activating the new one. Moving between controls
+that share a provider keeps it active. A child override deactivates the
+parent's provider, and returning to the inherited cursor activates it
+again. Session disposal deactivates the remaining provider before disposing
+owned panel resources. These notifications follow provider identity even
+when two providers expose the same native cursor value.
+
+After control idle and panel `AfterIdle`, the session calls `CursorTick`
+once on the effective provider, including when the pointer is stationary
+or captured. The timestamp is window uptime in seconds, on the same basis
+as `ICrystal.OnIdle`. If the tick selects a different provider, the new
+provider can activate and present during that idle cycle and starts ticking
+on a subsequent cycle. Lifecycle callbacks can change the current selection.
+If callbacks keep redirecting selection, reconciliation yields until the
+next input or idle pass.
+
+The three methods have default no-op implementations. A
+`CustomCrystalCursor` can expose animation state through callbacks.
+Each callback receives the cursor instance, so it can call `Invalidate()`
+directly. This example restarts on activation and advances in quantized
+steps. `RenderFrame` draws into a provider-owned backing store and returns
+its borrowed descriptor and hotspot.
+
+```csharp
+double? started = null;
+int frame = 0;
+var cursor = new CustomCrystalCursor(() => RenderFrame(frame))
+{
+    OnCursorActivated = self =>
+    {
+        started = null;
+        frame = 0;
+        self.Invalidate();
+    },
+    OnCursorTick = (self, time) =>
+    {
+        started ??= time;
+        int next = (int)((time - started.Value) * 24) % 24;
+        if (next == frame) return;
+        frame = next;
+        self.Invalidate();
+    }
+};
+button.Cursor = cursor;
+```
+
+Providers choose whether to restart, resume, or release temporary resources
+on deactivation. Keep callbacks and backing-store updates on the window
+thread. A tick alone schedules neither a native cursor replacement nor a
+panel redraw. Shared providers share their animation state. Use separate
+instances when independent windows or controls need independent phases.
+
 ## Borrowed custom pixels
 
 ```csharp
 // backing is provider-owned and remains valid through each native call.
 var cursor = new CustomCrystalCursor(() => (backing, 3, 3));
 button.Cursor = cursor;
-
-// An idle-driven animation owner updates its state and signals a new frame.
-cursor.Invalidate();
 ```
 
 `GetCustomCursor` returns borrowed, provider-owned PixData. The hotspot is
@@ -82,7 +135,10 @@ dotnet run --project CrystalCursorDemo
 ```
 
 Hover **Custom cursor** to see the pointer and label. Leave the pointer
-on **Stationary spin** to see idle-driven SVG animation. Move across the
+on **Stationary spin** to see idle-driven SVG animation. Move away to stop
+ticking and reenter to restart. Click the button to switch between spinning
+and paused cursor artwork. The demo's `WithText` and `WithSpin` methods
+mutate the artwork instance shared by controls using its provider. Move across the
 position tile to change its label. Drag across the crosshair control to
 see capture precedence, then release. In the tinted nested area, compare
 the inherited pointer, the explicit arrow, the custom child, and the
