@@ -7,69 +7,97 @@ internal sealed class CrystalCursorPresentation(
     Action<CrystalCursor> standard,
     Action<PixData, int, int> custom) : IDisposable
 {
-    private ICrystalCursor? observed;
+    private ICrystalCursor? active;
     private long revision;
     private long appliedRevision;
     private bool customApplied;
-    private bool applying;
+    private bool updating;
     private bool disposed;
     private CrystalCursor lastStandard = CrystalCursor.Default;
 
-    internal void Reconcile(ICrystalCursor? provider)
+    internal void Reconcile(Func<ICrystalCursor?> resolve, double? tickTime = null)
     {
-        if (disposed || applying) return;
-        applying = true;
+        if (disposed || updating) return;
+        updating = true;
         try
         {
-            if (provider is { CursorKind: CrystalCursorKind.Custom })
+            // A callback can redirect selection. Defer unstable selections to the next safe point.
+            for (int attempt = 0; attempt < 32 && !disposed; attempt++)
             {
-                if (!ReferenceEquals(observed, provider))
-                {
-                    Observe(provider);
-                    customApplied = false;
-                }
-                if (customApplied && revision == appliedRevision) return;
-
-                long applyingRevision = revision;
-                var (pix, x, y) = provider.GetCustomCursor();
-                if (!pix || pix.pix_data_length.ToInt64() <= 0 || pix.width <= 0 || pix.height <= 0)
-                    throw new ArgumentException("A custom cursor needs a nonempty pixel buffer.");
-                if ((uint)x >= (uint)pix.width || (uint)y >= (uint)pix.height)
-                    throw new ArgumentOutOfRangeException(nameof(provider), "The cursor hotspot must be inside its image.");
-
+                var provider = resolve();
                 if (disposed) return;
-                custom(pix, x, y);
-                appliedRevision = applyingRevision;
-                customApplied = true;
+                if (!ReferenceEquals(active, provider))
+                {
+                    if (active is not null) Deactivate();
+                    else if (provider is not null)
+                    {
+                        active = provider;
+                        active.CursorChanged += Invalidate;
+                        active.CursorActivated();
+                    }
+                    continue;
+                }
+
+                if (provider is not null && tickTime is double time)
+                {
+                    tickTime = null;
+                    provider.CursorTick(time);
+                    continue;
+                }
+
+                Apply(provider);
                 return;
             }
-
-            var value = provider is { CursorKind: CrystalCursorKind.Standard }
-                ? provider.GetStandardCursor() : CrystalCursor.Default;
-            if (customApplied || observed is not null || lastStandard != value)
-            {
-                if (disposed) return;
-                standard(value);
-                lastStandard = value;
-                customApplied = false;
-                Observe(null);
-            }
         }
-        finally { applying = false; }
+        finally { updating = false; }
     }
 
-    private void Observe(ICrystalCursor? provider)
+    private void Apply(ICrystalCursor? provider)
     {
-        if (observed is not null) observed.CursorChanged -= Invalidate;
-        observed = provider;
-        if (observed is not null) observed.CursorChanged += Invalidate;
+        if (provider is { CursorKind: CrystalCursorKind.Custom })
+        {
+            if (customApplied && revision == appliedRevision) return;
+
+            long applyingRevision = revision;
+            var (pix, x, y) = provider.GetCustomCursor();
+            if (disposed) return;
+            if (!pix || pix.pix_data_length.ToInt64() <= 0 || pix.width <= 0 || pix.height <= 0)
+                throw new ArgumentException("A custom cursor needs a nonempty pixel buffer.");
+            if ((uint)x >= (uint)pix.width || (uint)y >= (uint)pix.height)
+                throw new ArgumentOutOfRangeException(nameof(provider), "The cursor hotspot must be inside its image.");
+
+            custom(pix, x, y);
+            customApplied = true;
+            appliedRevision = applyingRevision;
+            return;
+        }
+
+        var value = provider is { CursorKind: CrystalCursorKind.Standard }
+            ? provider.GetStandardCursor() : CrystalCursor.Default;
+        if (!disposed && (customApplied || lastStandard != value))
+        {
+            standard(value);
+            lastStandard = value;
+            customApplied = false;
+        }
     }
 
     private void Invalidate() => revision++;
 
+    private void Deactivate()
+    {
+        var previous = active!;
+        active = null;
+        previous.CursorChanged -= Invalidate;
+        // Reentry may have new pixels even if the same provider is selected again.
+        Invalidate();
+        previous.CursorDeactivated();
+    }
+
     public void Dispose()
     {
+        if (disposed) return;
         disposed = true;
-        Observe(null);
+        if (active is not null) Deactivate();
     }
 }

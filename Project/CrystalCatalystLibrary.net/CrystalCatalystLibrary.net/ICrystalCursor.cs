@@ -22,6 +22,15 @@ public interface ICrystalCursor
     /// <summary>Raised on the UI thread when the preference, pixels, or hotspot may have changed.</summary>
     event Action? CursorChanged;
 
+    /// <summary>Called on the window thread when this becomes the effective provider.</summary>
+    void CursorActivated() { }
+
+    /// <summary>Called on the window thread when this ceases to be effective or the session closes.</summary>
+    void CursorDeactivated() { }
+
+    /// <summary>Called while effective during window idle, using the same time basis as ICrystal.OnIdle.</summary>
+    void CursorTick(double timeSeconds) { }
+
     /// <summary>Returns the effective provider identity, or null to inherit. Composite providers can return a descendant.</summary>
     ICrystalCursor? ResolveCursor() => CursorKind == CrystalCursorKind.None ? null : this;
 }
@@ -57,4 +66,12 @@ public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)
     public (PixData pix, int hot_x, int hot_y) GetCustomCursor() => frame();
     public event Action? CursorChanged;
     public void Invalidate() => CursorChanged?.Invoke();
+
+    public Action<CustomCrystalCursor>? OnCursorActivated { get; set; }
+    public Action<CustomCrystalCursor>? OnCursorDeactivated { get; set; }
+    public Action<CustomCrystalCursor, double>? OnCursorTick { get; set; }
+
+    public void CursorActivated() => OnCursorActivated?.Invoke(this);
+    public void CursorDeactivated() => OnCursorDeactivated?.Invoke(this);
+    public void CursorTick(double timeSeconds) => OnCursorTick?.Invoke(this, timeSeconds);
 }
