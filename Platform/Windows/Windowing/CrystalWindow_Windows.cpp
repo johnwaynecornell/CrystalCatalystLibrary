@@ -488,6 +488,16 @@ namespace NewAge
         y = pt.y;
     }
 
+    static void ApplyCursorIfOverClient(HWND hwnd, HCURSOR cursor)
+    {
+        POINT point;
+        RECT client;
+        if (GetCapture() == hwnd ||
+            (GetCursorPos(&point) && WindowFromPoint(point) == hwnd &&
+             ScreenToClient(hwnd, &point) && GetClientRect(hwnd, &client) && PtInRect(&client, point)))
+            ::SetCursor(cursor);
+    }
+
     void CrystalWindow_Windows::SetCursor(utf8_string_struct pixformat, P_ELEMENTS(void) pixdata, size_t pixdata_length, int32_t width, int32_t height, int32_t hot_x, int32_t hot_y) {
         if (!hwnd || !pixdata || !pixformat || height <= 0 || width <= 0) return;
 
@@ -511,10 +521,10 @@ namespace NewAge
         ReleaseDC(nullptr, hdc);
 
         if (hBitmap && bits) {
-            // BULLETPROOF ROW-BY-ROW COPY
-            // Calculate the actual stride of the incoming memory based on the total length provided
+            // Copy the borrowed input into the DIB before creating the native cursor.
             size_t expected_min_length = (size_t)width * height * 4;
-            size_t incoming_stride = (pixdata_length >= expected_min_length) ? (pixdata_length / height) : (width * 4);
+            size_t source_length = proxy ? proxy.pix_data_length : pixdata_length;
+            size_t incoming_stride = (source_length >= expected_min_length) ? (source_length / height) : (width * 4);
             size_t dest_stride = width * 4;
 
             uint8_t* src = static_cast<uint8_t*>(m);
@@ -533,9 +543,6 @@ namespace NewAge
             HBITMAP hMask = CreateBitmap(width, height, 1, 1, mask_bits);
             free(mask_bits);
 
-            if (hot_x < 0) hot_x = 0;
-            if (hot_y < 0) hot_y = 0;
-
             ICONINFO ii = { 0 };
             ii.fIcon = FALSE;
             ii.xHotspot = (DWORD)hot_x;
@@ -543,22 +550,30 @@ namespace NewAge
             ii.hbmMask = hMask;
             ii.hbmColor = hBitmap;
 
-            HCURSOR hCursor = CreateIconIndirect(&ii);
+            HCURSOR hCursor = hMask ? CreateIconIndirect(&ii) : nullptr;
             if (hCursor) {
-                 ::SetCursor(hCursor);
+                ApplyCursorIfOverClient(hwnd, hCursor);
                 if (current_hCursor && owns_cursor) DestroyCursor(current_hCursor);
                 current_hCursor = hCursor;
                 owns_cursor = true;
             }
 
-            DeleteObject(hMask);
-            DeleteObject(hBitmap);
+            if (hMask) DeleteObject(hMask);
         }
+        if (hBitmap) DeleteObject(hBitmap);
         if (proxy) proxy.free();
     }
 
     void CrystalWindow_Windows::SetStandardCursor(CrystalCursor cursor_enum) {
         if (!hwnd) return;
+        if (cursor_enum == CRYSTAL_CURSOR_DEFAULT) {
+            auto classCursor = reinterpret_cast<HCURSOR>(GetClassLongPtr(hwnd, GCLP_HCURSOR));
+            ApplyCursorIfOverClient(hwnd, classCursor ? classCursor : LoadCursor(nullptr, IDC_ARROW));
+            if (current_hCursor && owns_cursor) DestroyCursor(current_hCursor);
+            current_hCursor = nullptr;
+            owns_cursor = false;
+            return;
+        }
         LPCSTR idc;
         switch (cursor_enum) {
         case CRYSTAL_CURSOR_ARROW: idc = IDC_ARROW; break;
@@ -576,7 +591,8 @@ namespace NewAge
         }
         HCURSOR hCursor = LoadCursor(nullptr, idc);
 
-        ::SetCursor(hCursor);
+        if (!hCursor) return;
+        ApplyCursorIfOverClient(hwnd, hCursor);
         if (current_hCursor && owns_cursor) DestroyCursor(current_hCursor);
         current_hCursor = hCursor;
         owns_cursor = false;

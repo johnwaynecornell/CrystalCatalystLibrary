@@ -30,6 +30,7 @@ namespace NewAge {
         CRYSTAL_MOUSE_BUTTON_X2 = 9
     };
     enum CrystalCursor : int32_t {
+        CRYSTAL_CURSOR_DEFAULT = -1,
         CRYSTAL_CURSOR_ARROW = 0,
         CRYSTAL_CURSOR_TEXT = 1,
         CRYSTAL_CURSOR_WAIT = 2,

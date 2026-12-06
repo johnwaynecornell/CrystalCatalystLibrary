@@ -182,10 +182,21 @@ namespace NewAge {
     }
 
     void CrystalWindow_CursorPix(P_INSTANCE(WindowHandle) window_handle, P_INSTANCE(PixData) pix, int32_t hot_x, int32_t hot_y) {
+        if (!pix) return;
+        // SetCursor consumes the borrowed descriptor synchronously.
         CrystalWindow_SetCursor(window_handle, pix->pix_format.c_str, pix->pix_data, pix->pix_data_length, pix->width, pix->height, hot_x, hot_y);
     }
 
     void CrystalWindow_SetCursor(P_INSTANCE(WindowHandle) window_handle, utf8_string_struct pixformat, P_ELEMENTS(void)  pixdata, size_t pixdata_length, int32_t width, int32_t height, int32_t hot_x, int32_t hot_y) {
+        if (!window_handle || !window_handle->crystal_window || !pixdata || !pixformat ||
+            width <= 0 || height <= 0 || width > INT32_MAX / height ||
+            hot_x < 0 || hot_y < 0 || hot_x >= width || hot_y >= height) return;
+        auto* info = PixInfo::get(pixformat);
+        if (!info) return;
+        const size_t stride = info->pix_stride;
+        info->Release();
+        if (stride == 0 || pixdata_length / stride < (size_t)width * height) return;
+
         window_handle->crystal_window->SetCursor(pixformat, pixdata, pixdata_length, width, height, hot_x, hot_y);
     }
 
