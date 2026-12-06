@@ -22,11 +22,11 @@ public interface ICrystalCursor
     /// <summary>Raised on the UI thread when the preference, pixels, or hotspot may have changed.</summary>
     event Action? CursorChanged;
 
-    /// <summary>Called on the window thread when this becomes the effective provider.</summary>
-    void CursorActivated() { }
+    /// <summary>Called on the window thread when this becomes the effective provider, with window uptime in seconds.</summary>
+    void CursorActivated(double timeSeconds) { }
 
-    /// <summary>Called on the window thread when this ceases to be effective or the session closes.</summary>
-    void CursorDeactivated() { }
+    /// <summary>Called on the window thread when this ceases to be effective or the session closes, with window uptime in seconds.</summary>
+    void CursorDeactivated(double timeSeconds) { }
 
     /// <summary>Called while effective during window idle, using the same time basis as ICrystal.OnIdle.</summary>
     void CursorTick(double timeSeconds) { }
@@ -67,11 +67,11 @@ public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)
     public event Action? CursorChanged;
     public void Invalidate() => CursorChanged?.Invoke();
 
-    public Action<CustomCrystalCursor>? OnCursorActivated { get; set; }
-    public Action<CustomCrystalCursor>? OnCursorDeactivated { get; set; }
+    public Action<CustomCrystalCursor, double>? OnCursorActivated { get; set; }
+    public Action<CustomCrystalCursor, double>? OnCursorDeactivated { get; set; }
     public Action<CustomCrystalCursor, double>? OnCursorTick { get; set; }
 
-    public void CursorActivated() => OnCursorActivated?.Invoke(this);
-    public void CursorDeactivated() => OnCursorDeactivated?.Invoke(this);
+    public void CursorActivated(double timeSeconds) => OnCursorActivated?.Invoke(this, timeSeconds);
+    public void CursorDeactivated(double timeSeconds) => OnCursorDeactivated?.Invoke(this, timeSeconds);
     public void CursorTick(double timeSeconds) => OnCursorTick?.Invoke(this, timeSeconds);
 }

@@ -36,7 +36,7 @@ internal sealed class CursorArtwork : IDisposable
         pointer.Close();
         Provider = new CustomCrystalCursor(Render)
         {
-            OnCursorActivated = RestartSpin,
+            OnCursorActivated = (cursor, time) => RestartSpin(cursor, time),
             OnCursorTick = Tick
         };
     }
@@ -64,7 +64,7 @@ internal sealed class CursorArtwork : IDisposable
             </svg>
             """);
         spinning = true;
-        RestartSpin(Provider);
+        RestartSpin(Provider, null);
         return this;
     }
 
@@ -75,10 +75,10 @@ internal sealed class CursorArtwork : IDisposable
         Provider.Invalidate();
     }
 
-    private void RestartSpin(CustomCrystalCursor cursor)
+    private void RestartSpin(CustomCrystalCursor cursor, double? timeSeconds)
     {
         if (!spinning) return;
-        spinStart = null;
+        spinStart = timeSeconds;
         angle = 0;
         cursor.Invalidate();
     }
@@ -86,7 +86,7 @@ internal sealed class CursorArtwork : IDisposable
     private void Tick(CustomCrystalCursor cursor, double timeSeconds)
     {
         if (!spinning) return;
-        spinStart ??= timeSeconds;
+        if (spinStart is null || timeSeconds < spinStart.Value) spinStart = timeSeconds;
         const double frameSeconds = .035;
         float nextAngle = (float)(Math.Floor((timeSeconds - spinStart.Value) / frameSeconds) % 60) * 6;
         if (angle == nextAngle) return;

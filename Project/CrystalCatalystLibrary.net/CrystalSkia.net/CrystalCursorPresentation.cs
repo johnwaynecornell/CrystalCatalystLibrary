@@ -5,7 +5,8 @@ namespace CrystalSkia.net;
 // The presenter retains provider identity and revision only. Pixel data is borrowed for the callback.
 internal sealed class CrystalCursorPresentation(
     Action<CrystalCursor> standard,
-    Action<PixData, int, int> custom) : IDisposable
+    Action<PixData, int, int> custom,
+    Func<double> uptimeSeconds) : IDisposable
 {
     private ICrystalCursor? active;
     private long revision;
@@ -19,6 +20,7 @@ internal sealed class CrystalCursorPresentation(
     {
         if (disposed || updating) return;
         updating = true;
+        double? transitionTime = tickTime;
         try
         {
             // A callback can redirect selection. Defer unstable selections to the next safe point.
@@ -28,12 +30,13 @@ internal sealed class CrystalCursorPresentation(
                 if (disposed) return;
                 if (!ReferenceEquals(active, provider))
                 {
-                    if (active is not null) Deactivate();
+                    transitionTime ??= uptimeSeconds();
+                    if (active is not null) Deactivate(transitionTime.Value);
                     else if (provider is not null)
                     {
                         active = provider;
                         active.CursorChanged += Invalidate;
-                        active.CursorActivated();
+                        active.CursorActivated(transitionTime.Value);
                     }
                     continue;
                 }
@@ -84,20 +87,20 @@ internal sealed class CrystalCursorPresentation(
 
     private void Invalidate() => revision++;
 
-    private void Deactivate()
+    private void Deactivate(double timeSeconds)
     {
         var previous = active!;
         active = null;
         previous.CursorChanged -= Invalidate;
         // Reentry may have new pixels even if the same provider is selected again.
         Invalidate();
-        previous.CursorDeactivated();
+        previous.CursorDeactivated(timeSeconds);
     }
 
     public void Dispose()
     {
         if (disposed) return;
         disposed = true;
-        if (active is not null) Deactivate();
+        if (active is not null) Deactivate(uptimeSeconds());
     }
 }

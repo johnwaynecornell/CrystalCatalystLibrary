@@ -52,8 +52,9 @@ when two providers expose the same native cursor value.
 
 After control idle and panel `AfterIdle`, the session calls `CursorTick`
 once on the effective provider, including when the pointer is stationary
-or captured. The timestamp is window uptime in seconds, on the same basis
-as `ICrystal.OnIdle`. If the tick selects a different provider, the new
+or captured. All three callbacks receive window uptime in seconds, using
+the same clock as `ICrystal.OnIdle`. Transitions during an idle pass share
+that pass's timestamp. If the tick selects a different provider, the new
 provider can activate and present during that idle cycle and starts ticking
 on a subsequent cycle. Lifecycle callbacks can change the current selection.
 If callbacks keep redirecting selection, reconciliation yields until the
@@ -67,20 +68,19 @@ steps. `RenderFrame` draws into a provider-owned backing store and returns
 its borrowed descriptor and hotspot.
 
 ```csharp
-double? started = null;
+double started = 0;
 int frame = 0;
 var cursor = new CustomCrystalCursor(() => RenderFrame(frame))
 {
-    OnCursorActivated = self =>
+    OnCursorActivated = (self, time) =>
     {
-        started = null;
+        started = time;
         frame = 0;
         self.Invalidate();
     },
     OnCursorTick = (self, time) =>
     {
-        started ??= time;
-        int next = (int)((time - started.Value) * 24) % 24;
+        int next = (int)((time - started) * 24) % 24;
         if (next == frame) return;
         frame = next;
         self.Invalidate();
