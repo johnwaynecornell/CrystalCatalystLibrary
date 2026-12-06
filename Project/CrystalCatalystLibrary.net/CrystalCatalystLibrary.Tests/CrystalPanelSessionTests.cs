@@ -361,11 +361,60 @@ public sealed class CrystalPanelSessionTests
         Assert.Same(plan, session.Accepted);
     }
 
+    [Fact]
+    public void NestedEditorHandlesPlainTabAfterCommandsAndBeforeTraversal()
+    {
+        using var panel = new ConstructorTransformPanel();
+        using var nested = new EmbeddedPanel(panel);
+        bool intercept = true;
+        using var session = new CrystalPanelSession(nested, false, new()
+        {
+            HandleCommand = key => intercept && key.Key == KeyCode.Tab
+        }, () => { }, _ => { });
+        session.Resize(1000, 550);
+        var source = panel.Source.Bounds;
+        int x = (int)source.Left + 5, y = (int)source.Top + 5;
+        FocusSource();
+        Assert.Same(panel.Source.Options, panel.Constructor.Options);
+        var original = panel.Source.Text;
+        session.KeyDown(KeyCode.Tab);
+        Assert.Equal(original, panel.Source.Text);
+
+        intercept = false;
+        session.KeyDown(KeyCode.Tab);
+        session.KeyUp(KeyCode.Tab);
+        Assert.Equal(original.Length + 1, panel.Source.Text.Length);
+        Assert.True(panel.Source.IsFocused);
+        session.TextInput("é");
+        Assert.Equal(original.Length + 2, panel.Source.Text.Length);
+
+        session.KeyDown(KeyCode.Shift_Left);
+        session.KeyDown(KeyCode.Tab);
+        session.KeyUp(KeyCode.Tab);
+        session.KeyUp(KeyCode.Shift_Left);
+        Assert.False(panel.Source.IsFocused);
+        Assert.Equal(original.Length + 2, panel.Source.Text.Length);
+
+        FocusSource();
+        panel.Source.AcceptsTab = false;
+        Assert.True(panel.Constructor.AcceptsTab);
+        session.KeyDown(KeyCode.Tab);
+        Assert.True(panel.Constructor.IsFocused);
+        Assert.Equal(original.Length + 2, panel.Source.Text.Length);
+
+        void FocusSource()
+        {
+            session.PointerDown(x, y, CrystalMouseButton.Left);
+            session.PointerUp(x, y, CrystalMouseButton.Left);
+            Assert.True(panel.Source.IsFocused);
+        }
+    }
+
     private sealed class EmbeddedPanel : ICrystalPanel
     {
-        private readonly ProbePanel child;
+        private readonly ICrystalPanel child;
 
-        internal EmbeddedPanel(ProbePanel child)
+        internal EmbeddedPanel(ICrystalPanel child)
         {
             this.child = child;
             Host = new CrystalLayoutHost(child.Host.Layout);

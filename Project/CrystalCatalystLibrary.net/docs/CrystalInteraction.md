@@ -270,3 +270,18 @@ reusable component rather than a self-contained demo.
 with a layout participant and optional drawing bindings. It can be registered
 as one target in another router. The host forwards input using the same local
 coordinate and capture contract described above.
+
+## Control-level Tab handling
+
+`ICrystalInteractionTarget.HandleTab(bool shift)` is optional and defaults
+to unhandled. CrystalPanelWindow offers Tab to its application command first,
+then to the eligible focused control. Nested layout hosts forward the request
+to their focused descendants. A handled Tab stays with the control and does
+not run traversal or the ordinary key handler. An unhandled Tab runs the
+existing forward or backward traversal. Ctrl+Tab retains ordinary key
+dispatch, and commands can still intercept modified keys.
+
+A standalone editor can receive a named Tab via its existing `KeyDown` path.
+Use `TextInput` for committed text such as paste. The native Tab key and text
+input are separate paths, so a host handling the key should not synthesize
+an additional text-input event for it.

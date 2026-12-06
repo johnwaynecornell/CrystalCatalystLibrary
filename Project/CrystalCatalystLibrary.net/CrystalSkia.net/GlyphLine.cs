@@ -52,6 +52,8 @@ public sealed class GlyphLine
 
     private static double GetTabInterval(string text, GlyphContext context, int tabSize, bool rasterize)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tabSize);
         if (!text.Contains('\t')) return 0;
         float space = (rasterize ? context.Get(" ") : context.Measure(" ")).Metrics.AdvanceX;
