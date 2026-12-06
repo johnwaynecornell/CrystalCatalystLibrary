@@ -6,8 +6,35 @@ using SkiaSharp;
 namespace CrystalSkia.net;
 
 /// <summary>Packages a layout plan, optional drawing bindings and a local input surface.</summary>
-public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget, IDisposable
+public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalCursor
 {
+    private readonly CrystalCursorSlot cursor = new();
+
+    /// <summary>A borrowed cursor provider. A null or None preference inherits the containing cursor.</summary>
+    public ICrystalCursor? Cursor
+    {
+        get => cursor.Provider;
+        set
+        {
+            if (ReferenceEquals(value, this)) throw new ArgumentException("A control cannot be its own cursor provider.", nameof(value));
+            cursor.Provider = value;
+        }
+    }
+
+    public event Action? CursorChanged;
+    private void NotifyChildCursorChanged() => CursorChanged?.Invoke();
+    private void NotifyLocalCursorChanged()
+    {
+        if (interaction.ResolveCursor() is null) CursorChanged?.Invoke();
+    }
+
+    public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
+    public CrystalCursor GetStandardCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetStandardCursor();
+    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
+    public ICrystalCursor? ResolveCursor() => interaction.ResolveCursor() ?? cursor.Resolve();
+
     private readonly ILayoutParticipant content;
     private readonly LayoutParticipant participant;
     private readonly CrystalInteraction interaction = new();
@@ -24,6 +51,8 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     {
         this.content = content ?? throw new ArgumentNullException(nameof(content));
         participant = new LayoutParticipant(Suggest, Arrange);
+        interaction.CursorChanged += NotifyChildCursorChanged;
+        cursor.Changed += NotifyLocalCursorChanged;
     }
 
     public ILayoutParticipant Layout => participant;
@@ -320,7 +349,11 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     }
     public void KeyUp(KeyCode key) { if (FocusedChild is not null) interaction.KeyUp(key); }
     public void TextInput(string text) { if (FocusedChild is not null) interaction.TextInput(text); }
-    public void OnIdle(double timeSeconds) { if (Visible && Accepted is not null) interaction.OnIdle(timeSeconds); }
+    public void OnIdle(double timeSeconds)
+    {
+        if (Visible && Accepted is not null) interaction.OnIdle(timeSeconds);
+        interaction.ReconcilePointer();
+    }
 
     public void OnDraw(SKCanvas canvas)
     {
@@ -376,6 +409,9 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         disposed = true;
         InvalidateLayout();
         bindings.Clear();
+        interaction.CursorChanged -= NotifyChildCursorChanged;
+        cursor.Dispose();
+        CursorChanged = null;
         previousFocus = null;
     }
 

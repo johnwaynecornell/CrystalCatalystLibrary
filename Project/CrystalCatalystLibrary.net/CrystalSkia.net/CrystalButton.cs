@@ -16,8 +16,30 @@ public enum ButtonPresentation
 }
 
 /// <summary>An interaction target with borrowed, independently arranged visual content.</summary>
-public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDisposable
+public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalCursor
 {
+    private readonly CrystalCursorSlot cursor = new();
+
+    /// <summary>A borrowed cursor provider. A null or None preference inherits the containing cursor.</summary>
+    public ICrystalCursor? Cursor
+    {
+        get => cursor.Provider;
+        set
+        {
+            if (ReferenceEquals(value, this)) throw new ArgumentException("A control cannot be its own cursor provider.", nameof(value));
+            cursor.Provider = value;
+        }
+    }
+
+    public event Action? CursorChanged { add => cursor.Changed += value; remove => cursor.Changed -= value; }
+
+    public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
+    public CrystalCursor GetStandardCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetStandardCursor();
+    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
+    public ICrystalCursor? ResolveCursor() => cursor.Resolve();
+
     private readonly LayoutParticipant participant;
     private LayoutGroup? combined;
     private LayoutProposition? accepted;
@@ -358,6 +380,7 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     {
         if (disposed) return;
         disposed = true;
+        cursor.Dispose();
         if (Text is not null) Text.Changed -= ContentChanged;
         if (Image is not null) Image.Changed -= ContentChanged;
         ContentChanged();
