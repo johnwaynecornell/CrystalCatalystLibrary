@@ -58,7 +58,8 @@ the pixel pointer. Use packed pixels with premultiplied alpha for custom
 color cursors. The owner may reuse the same buffer and descriptor for
 every frame, then release them when the cursor is no longer in use.
 
-Windows copies the pixels into a DIB before creating a native cursor,
+Windows copies the pixels into a square DIB with transparent right or bottom
+padding as needed, preserving the artwork scale and hotspot. It
 replaces owned cursors with matching cleanup, and leaves shared standard
 handles to the system. X11 copies into an Xcursor image, installs the
 server-side cursor, and releases the client resource. Native restore

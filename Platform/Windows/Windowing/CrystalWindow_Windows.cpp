@@ -501,6 +501,11 @@ namespace NewAge
     void CrystalWindow_Windows::SetCursor(utf8_string_struct pixformat, P_ELEMENTS(void) pixdata, size_t pixdata_length, int32_t width, int32_t height, int32_t hot_x, int32_t hot_y) {
         if (!hwnd || !pixdata || !pixformat || height <= 0 || width <= 0) return;
 
+        // Preserve the source scale and hotspot. A square backing avoids artifacts
+        // observed with rectangular color cursors on Windows.
+        const int32_t side = width > height ? width : height;
+        if (static_cast<size_t>(side) > MAXDWORD / 4 / static_cast<size_t>(side)) return;
+
         PixData proxy = Pixels_ConvertPixels(pixformat, "bgra:int8", pixdata, pixdata_length, width, height);
         if (!proxy && proxy.pix_format.c_str && strcmp(proxy.pix_format.c_str, "error") == 0) return;
         P_ELEMENTS(void) m = proxy ? proxy.pix_data : pixdata;
@@ -509,8 +514,8 @@ namespace NewAge
         // Use standard BITMAPINFOHEADER. Much safer for alpha cursors than an empty V5 header.
         BITMAPINFOHEADER bi = { 0 };
         bi.biSize = sizeof(BITMAPINFOHEADER);
-        bi.biWidth = width;
-        bi.biHeight = -height; // Negative means top-down
+        bi.biWidth = side;
+        bi.biHeight = -side; // Negative means top-down
         bi.biPlanes = 1;
         bi.biBitCount = 32;
         bi.biCompression = BI_RGB; // 32-bit BI_RGB inherently implies BGRA layout
@@ -537,24 +542,27 @@ namespace NewAge
             : nullptr;
 
         if (hMask && maskBits) {
-            const size_t colorStride = static_cast<size_t>(width) * 4;
-            const size_t sourceStride = proxy ? colorStride : pixdata_length / height;
-            const size_t maskStride = ((static_cast<size_t>(width) + 31) / 32) * 4;
+            const size_t copyBytes = static_cast<size_t>(width) * 4;
+            const size_t colorStride = static_cast<size_t>(side) * 4;
+            const size_t sourceStride = proxy ? copyBytes : pixdata_length / height;
+            const size_t maskStride = ((static_cast<size_t>(side) + 31) / 32) * 4;
             const auto* source = static_cast<const uint8_t*>(m);
             auto* color = static_cast<uint8_t*>(bits);
             auto* mask = static_cast<uint8_t*>(maskBits);
-            memset(mask, 0, maskStride * height);
+            memset(mask, 0xff, maskStride * side);
+            if (width != height) memset(color, 0, colorStride * side);
 
             for (int32_t y = 0; y < height; ++y) {
                 auto* row = color + y * colorStride;
                 auto* maskRow = mask + y * maskStride;
-                memcpy(row, source + y * sourceStride, colorStride);
+                memcpy(row, source + y * sourceStride, copyBytes);
                 for (int32_t x = 0; x < width; ++x) {
                     auto* pixel = row + static_cast<size_t>(x) * 4;
                     if (pixel[3] == 0) {
-                        maskRow[x / 8] |= static_cast<uint8_t>(0x80 >> (x % 8));
                         // Transparent pixels must also contribute zero color on the mask path.
                         pixel[0] = pixel[1] = pixel[2] = 0;
+                    } else {
+                        maskRow[x / 8] &= static_cast<uint8_t>(~(0x80 >> (x % 8)));
                     }
                 }
             }
