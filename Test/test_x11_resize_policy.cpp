@@ -15,6 +15,7 @@ namespace {
     struct Trace {
         std::vector<Size> sizes;
         int draws = 0;
+        Size drawnSize{};
         int downs = 0;
         int ups = 0;
         bool redrawFromDraw = false;
@@ -48,6 +49,7 @@ namespace {
         auto& trace = traces.at(handle);
         assert(!trace.sizes.empty());
         ++trace.draws;
+        trace.drawnSize = trace.sizes.back();
         if (trace.redrawFromDraw) {
             trace.redrawFromDraw = false;
             Native(handle)->QueueRedraw();
@@ -118,6 +120,17 @@ namespace {
         return expose;
     }
 
+    XEvent ConfigureWindow(CrystalApplication_X11& app, WindowHandle* handle, Size size)
+    {
+        XEvent configure{};
+        configure.xconfigure.type = ConfigureNotify;
+        configure.xconfigure.display = app.globalDisplay;
+        configure.xconfigure.event = configure.xconfigure.window = Native(handle)->window;
+        configure.xconfigure.width = size.width;
+        configure.xconfigure.height = size.height;
+        return configure;
+    }
+
     void Button(CrystalApplication_X11& app, WindowHandle* handle, int kind)
     {
         XEvent event{};
@@ -146,9 +159,10 @@ int main(int argc, char** argv)
 
     Button(app, first, ButtonPress);
     Native(first)->SetSize(195, 137);
-    Dispatch(app);
-    assert((a.sizes.back() == Size{195, 137} && !Native(first)->ResizeDeadline()));
-    assert(a.downs == 1 && a.ups == 0); // Immediate resize did not cancel the press.
+    // A desktop window manager can process the request in a later dispatch round.
+    Until(app, [&] { return a.sizes.back() == Size{195, 137}; });
+    assert(!Native(first)->ResizeDeadline());
+    assert(a.downs == 1 && a.ups == 0); // Zero quiet time did not cancel the press.
     int32_t actualWidth, actualHeight;
     Native(first)->GetSize(actualWidth, actualHeight);
     assert((Size{actualWidth, actualHeight} == a.sizes.back()));
@@ -158,21 +172,22 @@ int main(int argc, char** argv)
     Dispatch(app);
     const int drawsBefore = a.draws;
     const auto sizesBefore = a.sizes.size();
+    const int secondDrawsBefore = b.draws;
+    const auto secondSizesBefore = b.sizes.size();
     for (int width = 219; width >= 200; --width) {
         auto expose = ExposeWindow(app, first);
+        auto firstConfigure = ConfigureWindow(app, first, {width, 150});
+        auto secondConfigure = ConfigureWindow(app, second, {width + 30, 160});
         XPutBackEvent(app.globalDisplay, &expose);
-        XEvent configure{};
-        configure.xconfigure.type = ConfigureNotify;
-        configure.xconfigure.display = app.globalDisplay;
-        configure.xconfigure.event = configure.xconfigure.window = Native(first)->window;
-        configure.xconfigure.width = width;
-        configure.xconfigure.height = 150;
-        XPutBackEvent(app.globalDisplay, &configure);
+        XPutBackEvent(app.globalDisplay, &secondConfigure);
+        XPutBackEvent(app.globalDisplay, &firstConfigure);
     }
     Dispatch(app);
-    assert((a.sizes.size() == sizesBefore + 20 && a.sizes.back() == Size{219, 150}));
-    assert(a.draws == drawsBefore + 1);
-    std::cout << (gl ? "GL" : "CPU") << ": 20 interleaved resize callbacks, 1 paint\n";
+    assert((a.sizes.size() == sizesBefore + 1 && a.sizes.back() == Size{219, 150}));
+    assert((b.sizes.size() == secondSizesBefore + 1 && b.sizes.back() == Size{249, 160}));
+    assert(a.draws == drawsBefore + 1 && b.draws == secondDrawsBefore + 1);
+    assert(a.drawnSize == a.sizes.back() && b.drawnSize == b.sizes.back());
+    std::cout << (gl ? "GL" : "CPU") << ": 20 interleaved configure events per window, 1 resize and 1 paint each\n";
 
     a.redrawFromDraw = true;
     for (int i = 0; i < 20; ++i) Native(first)->QueueRedraw();
@@ -182,6 +197,15 @@ int main(int argc, char** argv)
     assert(app.HasMessage());
     Dispatch(app);
     assert(a.draws == drawsBefore + 3);
+
+    auto returnToSize = ConfigureWindow(app, first, a.sizes.back());
+    auto interveningExpose = ExposeWindow(app, first);
+    auto temporarySize = ConfigureWindow(app, first, {230, 155});
+    XPutBackEvent(app.globalDisplay, &returnToSize);
+    XPutBackEvent(app.globalDisplay, &interveningExpose);
+    XPutBackEvent(app.globalDisplay, &temporarySize);
+    Dispatch(app);
+    assert(a.sizes.size() == sizesBefore + 1 && a.draws == drawsBefore + 4);
 
     const int secondDraws = b.draws;
     auto expose = ExposeWindow(app, first);
@@ -194,13 +218,18 @@ int main(int argc, char** argv)
     XUnmapWindow(app.globalDisplay, Native(second)->window);
     Dispatch(app);
     const int hiddenDraws = b.draws;
+    const auto hiddenSizes = b.sizes.size();
     Native(second)->QueueRedraw();
     Native(second)->SetSize(190, 145);
-    Dispatch(app);
-    assert(b.draws == hiddenDraws && b.sizes.size() == 1);
+    Until(app, [&] {
+        int32_t width, height;
+        Native(second)->GetSize(width, height);
+        return Size{width, height} == Size{190, 145};
+    });
+    assert(b.draws == hiddenDraws && b.sizes.size() == hiddenSizes);
     Native(second)->Show(false);
-    Until(app, [&] { return b.draws > hiddenDraws; });
-    assert((b.sizes.size() == 2 && b.sizes.back() == Size{190, 145}));
+    Until(app, [&] { return b.draws > hiddenDraws && b.sizes.back() == Size{190, 145}; });
+    assert(b.sizes.size() == hiddenSizes + 1);
 
     const int beforeClose = a.draws;
     Native(first)->QueueRedraw();
@@ -210,10 +239,10 @@ int main(int argc, char** argv)
 
     // The resize callback can destroy its own window before the paint pass.
     const Window secondId = Native(second)->window;
+    const int drawsBeforeRemoval = b.draws;
     b.removeOnResize = true;
-    Native(second)->QueueRedraw();
     Native(second)->SetSize(200, 155);
     Until(app, [&] { return app.FindWindow(secondId) == nullptr; });
-    assert(b.draws == hiddenDraws + 1);
+    assert(b.draws == drawsBeforeRemoval);
     TheApplication = nullptr;
 }

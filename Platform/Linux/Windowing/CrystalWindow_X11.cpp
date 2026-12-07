@@ -437,12 +437,8 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
         const bool starting = !resizeDebouncer.HasPending();
         const double now = CrystalApplication_X11::ResizeTime();
         resizeDebouncer.Submit(size, now);
-        if (!committingResize) {
-            if (auto readySize = resizeDebouncer.Poll(now)) {
-                CommitResize(*readySize);
-                return;
-            }
-        }
+        // A zero quiet period makes this eligible for the current batch's
+        // resize pass, allowing later configure events to replace its size.
         if (starting && *resizeDebouncer.Deadline() > now) InterruptPointer();
     }
 
@@ -548,16 +544,12 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
                 const bool remapping = hidden;
                 hidden = false;
                 mapped = true;
+                QueueRedraw();
                 if (remapping || !reportedSize) {
                     int32_t mappedWidth, mappedHeight;
                     GetSize(mappedWidth, mappedHeight);
-                    width = mappedWidth;
-                    height = mappedHeight;
-                    if (committingResize) ConfigureSize({width, height});
-                    else if (width > 0 && height > 0 &&
-                             (!reportedSize || !(*reportedSize == ResizeDebouncer::Size{width, height})))
-                        CommitResize({width, height});
-                    else QueueRedraw();
+                    if (mappedWidth > 0 && mappedHeight > 0)
+                        ConfigureSize({mappedWidth, mappedHeight});
                 }
                 return true;
             }

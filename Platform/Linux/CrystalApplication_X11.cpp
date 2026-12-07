@@ -356,8 +356,8 @@ namespace NewAge {
                 }
             }
             DispatchEvent(event);
-            ProcessPendingResizes();
         }
+        // Deliver the latest eligible size once per window before painting.
         ProcessPendingResizes();
         ProcessPendingDraws();
     }
