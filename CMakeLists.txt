@@ -47,6 +47,7 @@ initPlatformConfig()
          include/CrystalCatalystLibrary/Application.h
 
          Platform.cpp
+         Platform/DynamicLibrary.cpp
          include/CrystalCatalystLibrary/Platform.h
 
      ${PLATFORM_SOURCES})
@@ -59,6 +60,7 @@ initPlatformConfig()
 
  find_library(LIBJWCEssentials JWCEssentials)
 target_link_libraries(CrystalCatalystLibrary PUBLIC ${LIBJWCEssentials})
+target_link_libraries(CrystalCatalystLibrary PRIVATE ${CMAKE_DL_LIBS})
 
 add_subdirectory(Test)
 add_subdirectory(Tools/clipboard_html)

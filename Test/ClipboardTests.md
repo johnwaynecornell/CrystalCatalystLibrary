@@ -73,3 +73,10 @@ Use an isolated clipboard for the smoke suite. Real X11 smoke runs
 require a clipboard manager for cross-process persistence. Real Wayland
 smoke runs require the clipboard utilities in the compositor session.
 See the [ClipFlow smoke guide](../Project/ClipFlowPack/ClipFlow.Smoke/README.md).
+
+## Native Wayland data-control probe
+
+See [the publication probe](../Platform/Linux/Wayland/README.md) for the
+independent PNG and BMP retrieval test on a compositor exposing
+`ext_data_control_manager_v1`. The existing utility fallback tests continue
+to exercise single-representation publication.
