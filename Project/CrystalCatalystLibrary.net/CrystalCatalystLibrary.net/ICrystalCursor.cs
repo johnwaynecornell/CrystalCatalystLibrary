@@ -73,7 +73,27 @@ public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)
     public CustomCrystalCursorDelegate? OnCursorDeactivated { get; set; }
     public CustomCrystalCursorDelegate? OnCursorTick { get; set; }
 
-    public void CursorActivated(double timeSeconds) => OnCursorActivated?.Invoke(this, timeSeconds);
-    public void CursorDeactivated(double timeSeconds) => OnCursorDeactivated?.Invoke(this, timeSeconds);
-    public void CursorTick(double timeSeconds) => OnCursorTick?.Invoke(this, timeSeconds);
+    private double _animationStartSeconds;
+    private double _animationClockSeconds;
+
+    public double AnimationTime => _animationClockSeconds - _animationStartSeconds;
+
+    public void CursorActivated(double timeSeconds)
+    {
+        _animationStartSeconds = timeSeconds;
+        _animationClockSeconds = timeSeconds;
+        OnCursorActivated?.Invoke(this, timeSeconds);
+    }
+
+    public void CursorDeactivated(double timeSeconds)
+    {
+        _animationClockSeconds = timeSeconds;
+        OnCursorDeactivated?.Invoke(this, timeSeconds);
+    }
+
+    public void CursorTick(double timeSeconds)
+    {
+        _animationClockSeconds = timeSeconds;
+        OnCursorTick?.Invoke(this, timeSeconds);
+    }
 }
