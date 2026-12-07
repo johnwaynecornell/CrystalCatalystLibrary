@@ -110,19 +110,31 @@ namespace NewAge {
         XSetWindowAttributes swa;
         swa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | StructureNotifyMask | EnterWindowMask | LeaveWindowMask | FocusChangeMask;
         
+        swa.background_pixmap = None;
+        // Preserve existing window contents during resize until
+        // the next coordinated resize and redraw pass.
+        swa.bit_gravity = NorthWestGravity;
+
         Window win;
         if (visual_info) {
-            colormap = XCreateColormap(globalDisplay, root, visual_info->visual, AllocNone);
+            colormap = XCreateColormap(
+                globalDisplay, root, visual_info->visual, AllocNone);
+
             swa.colormap = colormap;
-            swa.background_pixmap = None;
             swa.border_pixel = 0;
-            win = XCreateWindow(globalDisplay, root, 0, 0, (unsigned int)width, (unsigned int)height, 0,
-                                visual_info->depth, InputOutput, visual_info->visual,
-                                CWEventMask | CWColormap | CWBackPixmap | CWBorderPixel, &swa);
+
+            win = XCreateWindow(
+                globalDisplay, root, 0, 0,
+                (unsigned int)width, (unsigned int)height, 0,
+                visual_info->depth, InputOutput, visual_info->visual,
+                CWEventMask | CWColormap | CWBackPixmap |
+                CWBorderPixel | CWBitGravity, &swa);
         } else {
-            win = XCreateWindow(globalDisplay, root, 0, 0, (unsigned int)width, (unsigned int)height, 0,
-                                CopyFromParent, InputOutput, CopyFromParent,
-                                CWEventMask, &swa);
+            win = XCreateWindow(
+                globalDisplay, root, 0, 0,
+                (unsigned int)width, (unsigned int)height, 0,
+                CopyFromParent, InputOutput, CopyFromParent,
+                CWEventMask | CWBackPixmap | CWBitGravity, &swa);
         }
 
         if (!win) {
