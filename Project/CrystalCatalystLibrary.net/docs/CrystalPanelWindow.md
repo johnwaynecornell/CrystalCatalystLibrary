@@ -44,30 +44,23 @@ sealed class SimplePanel(CrystalLayoutHost host) : ICrystalPanel
 
 Raise `LayoutChanged` when the next frame needs a new layout offer. Raise
 `RedrawRequested` for display-only changes. The window coalesces redraw requests.
-Initial dimensions apply immediately. Subsequent positive resizes use
-`ResizeDebounce`, which defaults to zero on Windows and 100 ms on Linux.
-The window applies the latest dimensions after the quiet period, or after
-`ResizeDebounceTimeout` from the first pending request, whichever comes first.
-The timeout defaults to 250 ms. Zero debounce applies every size immediately.
-Zero timeout allows the quiet period to keep restarting. Both durations must
-be nonnegative. Explicit settings apply on every platform.
+Initial dimensions apply immediately. `ResizeDebounce` defaults to zero
+on all platforms, so the panel applies each delivered native resize
+immediately. Explicitly enabling it adds application-level deferral,
+including on top of [native X11 resize normalization](../../../docs/x11-resize.md).
 
-The window checks the deadline on idle and during incoming resize callbacks.
-Without execution on the window thread, a deadline cannot trigger an update.
-Each applied size starts a new sequence. Returning to the current dimensions
-discards the pending resize. Zero-sized surfaces are released immediately.
+The managed session applies the latest dimensions after the quiet period
+or after `ResizeDebounceTimeout` from the first pending request, whichever
+comes first. The timeout defaults to 250 ms. Zero timeout removes the
+maximum deferral. Both durations must be nonnegative. Each applied size
+starts a new sequence. Returning to the current dimensions discards the
+pending resize. Zero-sized surfaces are released immediately.
 
-X11 native dispatch also combines consecutive, already queued configure
-notifications that differ only in size, keeping the latest geometry. It
-preserves notifications that differ in position, stacking, or event source,
-as well as boundaries between windows and unrelated events. The native step
-does not wait for future events. It applies to all Crystal X11 windows,
-including applications that disable the managed debounce.
-
-While a resize is pending, the window defers drawing and pointer routing,
-clears hover, and cancels capture. Keyboard focus and idle processing continue.
-Pointer movement restores hover after layout is applied. The same policy
-applies to CPU and custom presentation. Other layout notifications are applied
+The managed session checks its deadline on idle and during incoming
+resize callbacks. During managed deferral, it pauses drawing and pointer
+routing, clears hover, and cancels capture. Keyboard focus and idle
+processing continue. Pointer movement restores hover after layout is
+applied. The same policy applies to CPU and custom presentation. Other layout notifications are applied
 before drawing or explicit relocation when no resize is pending. The first
 current feasible proposition is used by default. A custom `SelectProposition`
 can choose from the offered candidates or decline the offer. A missing plan

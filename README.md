@@ -32,6 +32,7 @@ CrystalCatalystLibrary currently includes support for:
 - SVG-to-PixData rendering through `CrystalSkia.net`
 
 Platform-specific native implementations currently target Windows and Linux/X11.
+See [X11 resize normalization](docs/x11-resize.md) for resize timing and callback behavior.
 
 ## Architecture
 
