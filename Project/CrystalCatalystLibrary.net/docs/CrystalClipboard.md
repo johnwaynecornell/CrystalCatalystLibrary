@@ -82,6 +82,18 @@ Persistence after that window closes depends on an external clipboard
 manager. Visible XWayland windows use the desktop's X11 bridge. When the
 existing Wayland command backend is selected, it uses `wl-copy` and
 `wl-paste` and publishes one preferred MIME representation per write.
+PNG takes priority when offered. Otherwise, it uses the first supported
+BMP, plain text, HTML, or file URI representation in enumeration order,
+or the first offered format if none of those are present. This is a
+policy of the current command backend. Wayland can represent multiple
+MIME types in a single offer.
+
+The Wayland publisher keeps serving the selection after the Crystal
+producer exits, while the compositor and `wl-copy` owner remain
+available. The X11 persistence path transfers bytes to an external
+clipboard manager via `SAVE_TARGETS`. See the
+[native clipboard test guide](../../../Test/ClipboardTests.md) for backend
+selection, isolation, and test commands.
 
 ## ClipboardDemoPanel
 

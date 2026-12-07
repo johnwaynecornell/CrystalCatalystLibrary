@@ -50,7 +50,7 @@ The suite runs 19 end-to-end integration test scenarios:
 5. **`files/directory -> file list`**: Verifies directory copy and normalized file list generation.
 6. **`files/file-list -> console`**: Verifies file-list copy and console stdout output.
 7. **`directory wildcard`**: Verifies literal wildcard directory copy (e.g. `*.txt`) matching only relevant files.
-8. **`image advertisement`**: Verifies `ClipFlow copy image file` registers and advertises `image/png` and `image/bmp` formats in `ClipFlow show avail`.
+8. **`image advertisement`**: Verifies that `ClipFlow show avail` reports an image format after `ClipFlow copy image file`. The Wayland command backend can publish PNG alone.
 9. **`image full persistence round trip`**: Verifies deterministic SkiaSharp image copy, process exit, paste into a new PNG image file, and pixel-for-pixel decoded equivalence.
 10. **`files/console relative stdin -> file`**: Verifies relative paths piped to stdin normalize to absolute paths upon paste.
 11. **`files/file-list relative entries -> file`**: Verifies relative entries in file-lists correctly resolve against the working directory.
@@ -67,6 +67,8 @@ The suite runs 19 end-to-end integration test scenarios:
 ---
 
 ## Usage
+
+Use an isolated clipboard session for the smoke tests. The [native clipboard test guide](../../../Test/ClipboardTests.md) describes backend selection and native test commands.
 
 ### Run All Smoke Tests
 ```bash
