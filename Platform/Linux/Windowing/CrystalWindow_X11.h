@@ -4,10 +4,12 @@
 #ifndef CRYSTALCATALYST_LINUX_CRYSTALWINDOW_H
 #define CRYSTALCATALYST_LINUX_CRYSTALWINDOW_H
 
+#include <bitset>
 #include <GL/glx.h>
 #include <vector>
 
 #include "CrystalCatalystLibrary/CrystalCatalystLibrary.h"
+#include "../../../Windowing/ResizeDebouncer.h"
 
 using namespace JWCEssentials;
 
@@ -37,7 +39,7 @@ namespace NewAge {
 
         Time last_user_time = CurrentTime;
 
-        bool draw_queued=true;
+
 
         ~CrystalWindow_X11() override;
         Time get_user_time(XEvent* ev);
@@ -88,6 +90,22 @@ namespace NewAge {
 
         bool CoordsToRoot(int32_t &x, int32_t &y);
         bool CoordsFromRoot(int32_t &x, int32_t &y);
+
+        std::optional<double> ResizeDeadline() const;
+        void PollResize(double now);
+
+    private:
+        void InterruptPointer();
+        void ConfigureSize(ResizeDebouncer::Size size);
+        void CommitResize(ResizeDebouncer::Size size);
+
+        ResizeDebouncer resizeDebouncer{0.100, 0.250};
+        std::optional<ResizeDebouncer::Size> reportedSize;
+        bool hidden = false;
+        bool committingResize = false;
+        bool drawQueued = false;
+        std::bitset<256> pressedButtons;
+        std::bitset<256> suppressedButtons;
     };
 
     void DataImterchange_FormatsFromAtomArray(P_INSTANCE(DataInterchange) dataInterchange, P_ELEMENTS(Atom) types, int num_types);

@@ -3,9 +3,12 @@
 // See LICENSE file in the project root for full license information.
 #include "CrystalApplication_X11.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
-#include <unistd.h>
+#include <poll.h>
 #include <X11/Xatom.h>
 
 using namespace JWCEssentials;
@@ -249,16 +252,50 @@ namespace NewAge {
                 return;
         }
 
-        P_INSTANCE(WindowHandle) window_handle = nullptr;
-        if (XFindContext(event.xany.display, event.xany.window, windowContext, (P_INSTANCE(XPointer)) & window_handle) != 0) {
-            return;
-        }
-
-        if (window_handle && window_handle->crystal_window) {
-            P_INSTANCE(CrystalWindow_X11)win = (P_INSTANCE(CrystalWindow_X11)) window_handle->crystal_window;
+        if (auto* win = FindWindow(event.xany.window))
             win->handle_xevent(&event);
-        }
+    }
 
+    CrystalWindow_X11* CrystalApplication_X11::FindWindow(Window id) const
+    {
+        XPointer data = nullptr;
+        if (XFindContext(globalDisplay, id, windowContext, &data) != 0) return nullptr;
+        auto* handle = reinterpret_cast<WindowHandle*>(data);
+        return handle ? static_cast<CrystalWindow_X11*>(handle->crystal_window) : nullptr;
+    }
+
+    double CrystalApplication_X11::ResizeTime()
+    {
+        using namespace std::chrono;
+        static const auto origin = steady_clock::now();
+        return duration<double>(steady_clock::now() - origin).count();
+    }
+
+    void CrystalApplication_X11::ProcessPendingResizes()
+    {
+        const double now = ResizeTime();
+        std::vector<Window> due;
+        for (auto* node = window_head.next; node; node = node->next) {
+            auto* win = static_cast<CrystalWindow_X11*>(node->handle->crystal_window);
+            if (auto deadline = win->ResizeDeadline(); deadline && *deadline <= now)
+                due.push_back(win->window);
+        }
+        // Callbacks can close or remove any window. Resolve each XID again before use.
+        for (Window id : due) {
+            if (CloseSignalled) break;
+            if (auto* win = FindWindow(id)) win->PollResize(now);
+        }
+    }
+
+    std::optional<double> CrystalApplication_X11::NextResizeDeadline() const
+    {
+        std::optional<double> earliest;
+        for (auto* node = window_head.next; node; node = node->next) {
+            auto* win = static_cast<CrystalWindow_X11*>(node->handle->crystal_window);
+            if (auto deadline = win->ResizeDeadline(); deadline && (!earliest || *deadline < *earliest))
+                earliest = deadline;
+        }
+        return earliest;
     }
 
     static bool CanCoalesceConfigure(const XConfigureEvent& first, const XEvent& next)
@@ -278,7 +315,7 @@ namespace NewAge {
     {
         XEvent event;
 
-        while (XPending(globalDisplay)) {
+        while (!CloseSignalled && XPending(globalDisplay)) {
             XNextEvent(globalDisplay, &event);
             if (event.type == ConfigureNotify) {
                 // Only consume the adjacent run already in Xlib's queue. Movement,
@@ -291,15 +328,26 @@ namespace NewAge {
                 }
             }
             DispatchEvent(event);
+            ProcessPendingResizes();
         }
+        ProcessPendingResizes();
     }
 
     bool CrystalApplication_X11::HasMessage()
     {
-        if (!XPending(globalDisplay)) usleep(16000);  // Approximately 60 FPS
+        if (CloseSignalled) return false;
+        if (XPending(globalDisplay)) return true;
 
-        if (XPending(globalDisplay)) return true;  // Approximately 60 FPS
-        usleep(16000);
-        return false;
+        auto deadline = NextResizeDeadline();
+        int waitMs = 16;
+        if (deadline) {
+            double remainingMs = (*deadline - ResizeTime()) * 1000;
+            if (remainingMs <= 0) return true;
+            waitMs = static_cast<int>(std::min(16.0, std::ceil(remainingMs)));
+        }
+
+        pollfd connection{ConnectionNumber(globalDisplay), POLLIN, 0};
+        poll(&connection, 1, waitMs);
+        return XPending(globalDisplay) || (deadline && *deadline <= ResizeTime());
     }
 }

@@ -50,7 +50,17 @@
      target_compile_options(test_keycodes PRIVATE -UNDEBUG)
  endif()
 
+ add_executable(test_resize_debouncer test_resize_debouncer.cpp)
+ if(MSVC)
+     target_compile_options(test_resize_debouncer PRIVATE /UNDEBUG)
+ else()
+     target_compile_options(test_resize_debouncer PRIVATE -UNDEBUG)
+ endif()
+
  if(CRYSTAL_PLATFORM STREQUAL "Linux")
+     add_executable(test_x11_resize_policy test_x11_resize_policy.cpp)
+     target_link_libraries(test_x11_resize_policy PRIVATE CrystalCatalystLibrary ${CMAKE_THREAD_LIBS_INIT})
+     target_compile_options(test_x11_resize_policy PRIVATE -UNDEBUG)
      add_executable(test_x11_resize_queue test_x11_resize_queue.cpp)
      target_link_libraries(test_x11_resize_queue PRIVATE CrystalCatalystLibrary)
      target_compile_options(test_x11_resize_queue PRIVATE -UNDEBUG)

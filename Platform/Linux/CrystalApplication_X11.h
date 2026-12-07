@@ -126,9 +126,15 @@ namespace NewAge {
         virtual P_INSTANCE(WindowHandle) WindowCreate_Simple(int32_t width, int32_t height, utf8_string_struct title);
 
         virtual void DispatchEvent(XEvent &event);
+        CrystalWindow_X11* FindWindow(Window id) const;
+        static double ResizeTime();
 
         virtual void DispatchCycle();
         virtual bool HasMessage();
+
+    private:
+        void ProcessPendingResizes();
+        std::optional<double> NextResizeDeadline() const;
     };
 
     extern thread_local CrystalApplication_X11 *AppX11;

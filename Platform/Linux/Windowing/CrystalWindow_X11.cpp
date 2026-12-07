@@ -72,6 +72,7 @@ namespace NewAge {
     void CrystalWindow_X11::Close(){
         if (is_closed) return;
         is_closed = true;
+        resizeDebouncer.Cancel();
         clipboard_pending = false;
         clipboard_persist_pending = false;
         current_clipboard_provide_data = nullptr;
@@ -120,8 +121,8 @@ namespace NewAge {
     }
 
     void CrystalWindow_X11::GetSize(int32_t& width, int32_t& height) {
-        XWindowAttributes gwa;
-        XGetWindowAttributes(display, window, &gwa);
+        XWindowAttributes gwa{};
+        if (window) XGetWindowAttributes(display, window, &gwa);
         width = gwa.width;
         height = gwa.height;
     }
@@ -137,7 +138,7 @@ namespace NewAge {
     }
 
     void CrystalWindow_X11::SetCursor(utf8_string_struct pixformat, P_ELEMENTS(void) pixdata, size_t pixdata_length, int32_t width, int32_t height, int32_t hot_x, int32_t hot_y) {
-        if (!pixdata || !pixformat) return;
+        if (is_closed || resizeDebouncer.HasPending() || !pixdata || !pixformat) return;
         PixData proxy = Pixels_ConvertPixels(pixformat, "bgra:int8", pixdata, pixdata_length, width, height);
         if (!proxy && proxy.pix_format.c_str && strcmp(proxy.pix_format.c_str, "error") == 0) return;
 
@@ -393,7 +394,71 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
 
 
 
+    std::optional<double> CrystalWindow_X11::ResizeDeadline() const {
+        return is_closed || hidden || committingResize ? std::nullopt : resizeDebouncer.Deadline();
+    }
+
+    void CrystalWindow_X11::PollResize(double now) {
+        if (!ResizeDeadline()) return;
+        if (auto size = resizeDebouncer.Poll(now)) CommitResize(*size);
+    }
+
+    void CrystalWindow_X11::CommitResize(ResizeDebouncer::Size size) {
+        reportedSize = size;
+        const Window id = window;
+        auto* app = AppX11;
+        committingResize = true;
+        if (callbacks.on_resize) callbacks.on_resize(myHandle, size.width, size.height);
+
+        // The callback can pump X11 events, close the window or remove its handle.
+        if (auto* live = app->FindWindow(id)) {
+            live->committingResize = false;
+            live->QueueRedraw();
+        }
+    }
+
+    void CrystalWindow_X11::ConfigureSize(ResizeDebouncer::Size size) {
+        width = size.width;
+        height = size.height;
+        if (hidden) return;
+        if (reportedSize && *reportedSize == size) {
+            if (resizeDebouncer.HasPending()) {
+                resizeDebouncer.Cancel();
+                QueueRedraw();
+            }
+            return;
+        }
+        if (!reportedSize) {
+            CommitResize(size);
+            return;
+        }
+
+        const bool starting = !resizeDebouncer.HasPending();
+        resizeDebouncer.Submit(size, CrystalApplication_X11::ResizeTime());
+        if (starting) InterruptPointer();
+    }
+
+    void CrystalWindow_X11::InterruptPointer() {
+        const auto interrupted = pressedButtons;
+        pressedButtons.reset();
+        suppressedButtons |= interrupted;
+
+        // Keep the X server's implicit grab until the physical release, but end
+        // each delivered application gesture now through the existing callbacks.
+        auto* app = AppX11;
+        const Window id = window;
+        if (callbacks.on_mouse_leave) callbacks.on_mouse_leave(myHandle);
+        if (interrupted.none()) return;
+        for (unsigned int button = 0; button < interrupted.size(); ++button) {
+            if (!interrupted.test(button)) continue;
+            auto* live = app->FindWindow(id);
+            if (!live || live->is_closed) return;
+            if (live->callbacks.on_mouse_up) live->callbacks.on_mouse_up(live->myHandle, button, -1, -1);
+        }
+    }
+
     bool CrystalWindow_X11::handle_xevent(P_INSTANCE(XEvent)  event) {
+        if (is_closed) return false;
         if (!received_first_message) { reset_uptime(); received_first_message = true; }
 
         get_user_time(event);
@@ -403,20 +468,19 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
         if (handle_drop_xevents(event)) return true;
         if (handle_selection_request(event)) return true;
 
-        Atom NET_ACTIVE = XInternAtom(display, "_NET_ACTIVE_WINDOW", False);
-
-        auto name = [&](Atom a){ if (a==None) return std::string("<None>");
-            char* n = XGetAtomName(event->xproperty.display, a);
-            std::string s = n ? n : "<null>"; if (n) XFree(n); return s; };
-
         int32_t keyCode;
         switch (event->type) {
             case Expose:
-                if (callbacks.on_draw) {
-                    callbacks.on_draw(myHandle);
+                drawQueued = false;
+                if (hidden || committingResize || resizeDebouncer.HasPending()) return true;
+                if (!reportedSize) {
+                    int32_t initialWidth, initialHeight;
+                    GetSize(initialWidth, initialHeight);
+                    if (initialWidth > 0 && initialHeight > 0)
+                        ConfigureSize({initialWidth, initialHeight});
+                    return true;
                 }
-
-                draw_queued = false;
+                if (callbacks.on_draw) callbacks.on_draw(myHandle);
                 return true;
             case KeyPress:
                 if (callbacks.on_key_down) {
@@ -437,43 +501,70 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
                 }
             return true;
             case MotionNotify:
-                if (callbacks.on_mouse_move) {
+                if (!hidden && !committingResize && !resizeDebouncer.HasPending() &&
+                    callbacks.on_mouse_move)
                     callbacks.on_mouse_move(myHandle, event->xmotion.x, event->xmotion.y);
-                }
-            return true;
+                return true;
             case EnterNotify:
-                if (callbacks.on_mouse_enter) {
+                if (!hidden && !committingResize && !resizeDebouncer.HasPending() && callbacks.on_mouse_enter)
                     callbacks.on_mouse_enter(myHandle);
-                }
-            return true;
+                return true;
             case LeaveNotify:
-                if (callbacks.on_mouse_leave) {
-                    callbacks.on_mouse_leave(myHandle);
+                if (callbacks.on_mouse_leave) callbacks.on_mouse_leave(myHandle);
+                return true;
+            case ButtonPress: {
+                const auto button = event->xbutton.button;
+                if (button >= pressedButtons.size()) return true;
+                if (hidden || committingResize || resizeDebouncer.HasPending()) {
+                    suppressedButtons.set(button);
+                    return true;
                 }
-            return true;
-            case ButtonPress:
-                if (callbacks.on_mouse_down) {
-                    callbacks.on_mouse_down(myHandle, event->xbutton.button, event->xbutton.x, event->xbutton.y);
-                }
-            return true;
-            case ButtonRelease:
-                if (callbacks.on_mouse_up) {
-                    callbacks.on_mouse_up(myHandle, event->xbutton.button, event->xbutton.x, event->xbutton.y);
-                }
-            return true;
+                suppressedButtons.reset(button);
+                pressedButtons.set(button);
+                if (callbacks.on_mouse_down)
+                    callbacks.on_mouse_down(myHandle, button, event->xbutton.x, event->xbutton.y);
+                return true;
+            }
+            case ButtonRelease: {
+                const auto button = event->xbutton.button;
+                if (button >= pressedButtons.size()) return true;
+                pressedButtons.reset(button);
+                const bool suppressed = suppressedButtons.test(button);
+                suppressedButtons.reset(button);
+                if (!suppressed && callbacks.on_mouse_up)
+                    callbacks.on_mouse_up(myHandle, button, event->xbutton.x, event->xbutton.y);
+                return true;
+            }
             case ConfigureNotify:
-                if (callbacks.on_resize) {
-                    if (width != event->xconfigure.width || height != event->xconfigure.height) {
-                        bool r = width == 0;
-
-                        width = event->xconfigure.width;
-                        height = event->xconfigure.height;
-
-                        callbacks.on_resize(myHandle, width, height);
-                        if (r) QueueRedraw();
-                    }
+                ConfigureSize({event->xconfigure.width, event->xconfigure.height});
+                return true;
+            case UnmapNotify:
+                hidden = true;
+                resizeDebouncer.Cancel();
+                drawQueued = false;
+                InterruptPointer();
+                return true;
+            case MapNotify: {
+                const bool remapping = hidden;
+                hidden = false;
+                if (remapping) {
+                    int32_t mappedWidth, mappedHeight;
+                    GetSize(mappedWidth, mappedHeight);
+                    width = mappedWidth;
+                    height = mappedHeight;
+                    if (committingResize) ConfigureSize({width, height});
+                    else if (width > 0 && height > 0 &&
+                             (!reportedSize || !(*reportedSize == ResizeDebouncer::Size{width, height})))
+                        CommitResize({width, height});
+                    else QueueRedraw();
                 }
-            return true;
+                return true;
+            }
+            case DestroyNotify:
+                XDeleteContext(display, window, AppX11->windowContext);
+                window = None;
+                Close();
+                return true;
             case FocusIn:
                 if (callbacks.on_focus_in) {
                     callbacks.on_focus_in(myHandle);
@@ -539,11 +630,11 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
 
     void CrystalWindow_X11::QueueRedraw()
     {
-        if (draw_queued) return;
-        draw_queued = true;
+        if (is_closed || hidden || committingResize || resizeDebouncer.HasPending() || drawQueued) return;
+        drawQueued = true;
 
         // Trigger an Expose event to force a redraw
-        XEvent event;
+        XEvent event{};
         event.type = Expose;
         event.xexpose.window = window;
         event.xexpose.x = 0;
@@ -867,7 +958,7 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
     }
 
     void CrystalWindow_X11::GLPresent() {
-        glXSwapBuffers(display, window);
+        if (!is_closed && !resizeDebouncer.HasPending()) glXSwapBuffers(display, window);
     }
 
     void* CrystalWindow_X11::GLGetProcAddress(const char* name) {
