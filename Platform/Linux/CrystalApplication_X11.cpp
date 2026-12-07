@@ -298,6 +298,28 @@ namespace NewAge {
         return earliest;
     }
 
+    void CrystalApplication_X11::ProcessPendingDraws()
+    {
+        std::vector<Window> pending;
+        for (auto* node = window_head.next; node; node = node->next) {
+            auto* win = static_cast<CrystalWindow_X11*>(node->handle->crystal_window);
+            if (win->CanDrawPending()) pending.push_back(win->window);
+        }
+        for (Window id : pending) {
+            if (CloseSignalled) break;
+            if (auto* win = FindWindow(id)) win->DrawPending();
+        }
+    }
+
+    bool CrystalApplication_X11::HasPendingDraw() const
+    {
+        for (auto* node = window_head.next; node; node = node->next) {
+            auto* win = static_cast<CrystalWindow_X11*>(node->handle->crystal_window);
+            if (win->CanDrawPending()) return true;
+        }
+        return false;
+    }
+
     static bool CanCoalesceConfigure(const XConfigureEvent& first, const XEvent& next)
     {
         if (next.type != ConfigureNotify) return false;
@@ -315,28 +337,35 @@ namespace NewAge {
     {
         XEvent event;
 
-        while (!CloseSignalled && XPending(globalDisplay)) {
+        // Give paint and application idle a turn even when input stays queued.
+        constexpr int dispatchBudget = 256;
+        for (int dispatched = 0; dispatched < dispatchBudget &&
+             !CloseSignalled && XPending(globalDisplay); ++dispatched) {
             XNextEvent(globalDisplay, &event);
             if (event.type == ConfigureNotify) {
                 // Only consume the adjacent run already in Xlib's queue. Movement,
                 // stacking, and unrelated events keep their own dispatch positions.
-                for (int queued = XEventsQueued(globalDisplay, QueuedAlready); queued > 0; --queued) {
+                int queued = std::min(XEventsQueued(globalDisplay, QueuedAlready),
+                                      dispatchBudget - dispatched - 1);
+                for (; queued > 0; --queued) {
                     XEvent next;
                     XPeekEvent(globalDisplay, &next);
                     if (!CanCoalesceConfigure(event.xconfigure, next)) break;
                     XNextEvent(globalDisplay, &event);
+                    ++dispatched;
                 }
             }
             DispatchEvent(event);
             ProcessPendingResizes();
         }
         ProcessPendingResizes();
+        ProcessPendingDraws();
     }
 
     bool CrystalApplication_X11::HasMessage()
     {
         if (CloseSignalled) return false;
-        if (XPending(globalDisplay)) return true;
+        if (HasPendingDraw() || XPending(globalDisplay)) return true;
 
         auto deadline = NextResizeDeadline();
         int waitMs = 16;

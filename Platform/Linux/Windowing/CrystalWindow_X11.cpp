@@ -73,6 +73,7 @@ namespace NewAge {
         if (is_closed) return;
         is_closed = true;
         resizeDebouncer.Cancel();
+        drawPending = false;
         clipboard_pending = false;
         clipboard_persist_pending = false;
         current_clipboard_provide_data = nullptr;
@@ -434,8 +435,15 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
         }
 
         const bool starting = !resizeDebouncer.HasPending();
-        resizeDebouncer.Submit(size, CrystalApplication_X11::ResizeTime());
-        if (starting) InterruptPointer();
+        const double now = CrystalApplication_X11::ResizeTime();
+        resizeDebouncer.Submit(size, now);
+        if (!committingResize) {
+            if (auto readySize = resizeDebouncer.Poll(now)) {
+                CommitResize(*readySize);
+                return;
+            }
+        }
+        if (starting && *resizeDebouncer.Deadline() > now) InterruptPointer();
     }
 
     void CrystalWindow_X11::InterruptPointer() {
@@ -471,16 +479,7 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
         int32_t keyCode;
         switch (event->type) {
             case Expose:
-                drawQueued = false;
-                if (hidden || committingResize || resizeDebouncer.HasPending()) return true;
-                if (!reportedSize) {
-                    int32_t initialWidth, initialHeight;
-                    GetSize(initialWidth, initialHeight);
-                    if (initialWidth > 0 && initialHeight > 0)
-                        ConfigureSize({initialWidth, initialHeight});
-                    return true;
-                }
-                if (callbacks.on_draw) callbacks.on_draw(myHandle);
+                QueueRedraw();
                 return true;
             case KeyPress:
                 if (callbacks.on_key_down) {
@@ -540,14 +539,16 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
                 return true;
             case UnmapNotify:
                 hidden = true;
+                mapped = false;
                 resizeDebouncer.Cancel();
-                drawQueued = false;
+                drawPending = false;
                 InterruptPointer();
                 return true;
             case MapNotify: {
                 const bool remapping = hidden;
                 hidden = false;
-                if (remapping) {
+                mapped = true;
+                if (remapping || !reportedSize) {
                     int32_t mappedWidth, mappedHeight;
                     GetSize(mappedWidth, mappedHeight);
                     width = mappedWidth;
@@ -630,21 +631,22 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
 
     void CrystalWindow_X11::QueueRedraw()
     {
-        if (is_closed || hidden || committingResize || resizeDebouncer.HasPending() || drawQueued) return;
-        drawQueued = true;
+        if (!is_closed) drawPending = true;
+    }
 
-        // Trigger an Expose event to force a redraw
-        XEvent event{};
-        event.type = Expose;
-        event.xexpose.window = window;
-        event.xexpose.x = 0;
-        event.xexpose.y = 0;
-        event.xexpose.width = 0;
-        event.xexpose.height = 0;
-        event.xexpose.count = 0;
+    bool CrystalWindow_X11::CanDrawPending() const
+    {
+        return drawPending && mapped && reportedSize && !is_closed &&
+               !committingResize && !resizeDebouncer.HasPending();
+    }
 
-        XSendEvent(display, window, False, ExposureMask, &event);
-        XFlush(display);
+    void CrystalWindow_X11::DrawPending()
+    {
+        if (!CanDrawPending()) return;
+
+        // Preserve requests made by the callback for the next dispatch pass.
+        drawPending = false;
+        if (callbacks.on_draw) callbacks.on_draw(myHandle);
     }
 
     void CrystalWindow_X11::MouseCapture() {

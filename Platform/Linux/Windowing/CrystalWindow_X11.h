@@ -93,17 +93,20 @@ namespace NewAge {
 
         std::optional<double> ResizeDeadline() const;
         void PollResize(double now);
+        bool CanDrawPending() const;
+        void DrawPending();
 
     private:
         void InterruptPointer();
         void ConfigureSize(ResizeDebouncer::Size size);
         void CommitResize(ResizeDebouncer::Size size);
 
-        ResizeDebouncer resizeDebouncer{0.100, 0.250};
+        ResizeDebouncer resizeDebouncer{0.0, 0.250};
         std::optional<ResizeDebouncer::Size> reportedSize;
         bool hidden = false;
         bool committingResize = false;
-        bool drawQueued = false;
+        bool mapped = false;
+        bool drawPending = false;
         std::bitset<256> pressedButtons;
         std::bitset<256> suppressedButtons;
     };

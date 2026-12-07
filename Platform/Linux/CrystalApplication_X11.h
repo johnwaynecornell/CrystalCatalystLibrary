@@ -134,6 +134,8 @@ namespace NewAge {
 
     private:
         void ProcessPendingResizes();
+        void ProcessPendingDraws();
+        bool HasPendingDraw() const;
         std::optional<double> NextResizeDeadline() const;
     };
 
