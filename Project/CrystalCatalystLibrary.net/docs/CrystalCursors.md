@@ -95,6 +95,8 @@ thread. A tick alone schedules neither a native cursor replacement nor a
 panel redraw. Shared providers share their animation state. Use separate
 instances when independent windows or controls need independent phases.
 
+`CustomCrystalCursor` exposes two activation-relative timing properties, measured in seconds. `AnimationTime` reports the elapsed time since activation, while `DeltaTime` reports the elapsed time since the previous lifecycle clock update. Both reset to zero upon activation and are updated before tick and deactivation callbacks. These properties complement the window uptime supplied to lifecycle callbacks and require no additional timers.
+
 ## Borrowed custom pixels
 
 ```csharp
