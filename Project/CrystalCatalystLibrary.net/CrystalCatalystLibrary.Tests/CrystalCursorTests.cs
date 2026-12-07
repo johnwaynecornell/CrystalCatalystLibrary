@@ -22,7 +22,7 @@ public sealed class CrystalCursorTests
         var applied = new List<(IntPtr, byte)>();
         var standard = new List<CrystalCursor>();
         int redraws = 0;
-        var cursors = new CrystalCursorPresentation(standard.Add,
+        var cursors = CreatePresentation(standard.Add,
             (pixels, _, _) => applied.Add((pixels.pix_data, Marshal.ReadByte(pixels.pix_data))));
         using var session = new CrystalPanelSession(panel, false, new(), () => redraws++, _ => { },
             cursorPresentation: cursors);
@@ -33,12 +33,15 @@ public sealed class CrystalCursorTests
 
         session.PointerMove(5, 5);
         Assert.Equal(1, rootCursor.Realizations);
+        Assert.Equal(1, rootCursor.Activations);
         Assert.Equal(0, childCursor.Realizations);
         Assert.True(childCursor.Subscribers > 0); // None is observed too.
         childCursor.Kind = CrystalCursorKind.Custom;
         childCursor.Change();
         session.Idle(1);
         Assert.Equal(1, childCursor.Realizations);
+        Assert.Equal(1, rootCursor.Deactivations);
+        Assert.Equal(1, childCursor.Activations);
         session.Draw();
         int baselineRedraws = redraws;
 
@@ -67,6 +70,7 @@ public sealed class CrystalCursorTests
         second.Change();
         session.Idle(5);
         Assert.Equal(2, rootCursor.Realizations);
+        Assert.Equal(2, rootCursor.Activations);
         session.PointerLeave();
         Assert.Equal(new[] { CrystalCursor.Arrow, CrystalCursor.Default }, standard);
         Assert.Equal(0, rootCursor.Subscribers);
@@ -83,7 +87,7 @@ public sealed class CrystalCursorTests
         var second = new Target(new StandardCrystalCursor(CrystalCursor.Hand));
         using var panel = new Panel(first, second);
         var standard = new List<CrystalCursor>();
-        var cursor = new CrystalCursorPresentation(standard.Add, (_, _, _) => { });
+        var cursor = CreatePresentation(standard.Add, (_, _, _) => { });
         using var session = new CrystalPanelSession(panel, false, new(), () => { }, _ => { },
             cursorPresentation: cursor);
         session.Resize(100, 60);
@@ -93,11 +97,14 @@ public sealed class CrystalCursorTests
         session.PointerLeave();
         Assert.Empty(standard);
         Assert.Equal(1, drag.Realizations);
+        Assert.Equal(1, drag.Activations);
+        Assert.Equal(0, drag.Deactivations);
         drag.Change();
         session.Idle(1);
         Assert.Equal(2, drag.Realizations);
         session.PointerUp(28, 5, CrystalMouseButton.Left);
         Assert.Equal(CrystalCursor.Hand, Assert.Single(standard));
+        Assert.Equal(1, drag.Deactivations);
 
         session.PointerDown(5, 5, CrystalMouseButton.Left);
         session.PointerMove(28, 5);
@@ -120,15 +127,15 @@ public sealed class CrystalCursorTests
         router.Add(under);
         router.Add(over);
         over.Moved = point => { if (point.X >= 8) custom.Change(); };
-        var cursor = new CrystalCursorPresentation(_ => { }, (_, _, _) => { });
+        var cursor = CreatePresentation(_ => { }, (_, _, _) => { });
         using var dispose = cursor;
         router.PointerMove(3, 4);
-        cursor.Reconcile(router.ResolveCursor());
+        cursor.Reconcile(router.ResolveCursor);
         router.PointerMove(6, 4);
-        cursor.Reconcile(router.ResolveCursor());
+        cursor.Reconcile(router.ResolveCursor);
         Assert.Equal(1, custom.Realizations);
         router.PointerMove(9, 4);
-        cursor.Reconcile(router.ResolveCursor());
+        cursor.Reconcile(router.ResolveCursor);
         Assert.Equal(2, custom.Realizations);
         Assert.Equal(new[] { true }, over.Hover);
         Assert.Equal(new PointF(9, 4), over.LocalPosition);
@@ -144,7 +151,7 @@ public sealed class CrystalCursorTests
         router.Refresh(new PointF(35, 5));
         Assert.Same(custom, router.ResolveCursor());
         router.Remove(over);
-        cursor.Reconcile(router.ResolveCursor());
+        cursor.Reconcile(router.ResolveCursor);
         Assert.Null(router.ResolveCursor());
         Assert.Equal(0, custom.Subscribers);
     }
@@ -180,24 +187,233 @@ public sealed class CrystalCursorTests
     {
         using var provider = new CursorProbe(CrystalCursorKind.Custom);
         bool fail = true;
-        using var presentation = new CrystalCursorPresentation(_ => { }, (pix, x, y) =>
+        using var presentation = CreatePresentation(_ => { }, (pix, x, y) =>
         {
             Assert.Equal((1, 0), (x, y));
             Assert.True(pix);
             if (fail) throw new InvalidOperationException("native error");
         });
-        Assert.Throws<InvalidOperationException>(() => presentation.Reconcile(provider));
+        Assert.Throws<InvalidOperationException>(() => presentation.Reconcile(() => provider));
         Assert.False(provider.Freed);
         fail = false;
-        presentation.Reconcile(provider);
+        presentation.Reconcile(() => provider);
         provider.Change();
-        presentation.Reconcile(provider);
+        presentation.Reconcile(() => provider);
         Assert.Equal(3, provider.Realizations);
         Assert.False(provider.Freed);
         presentation.Dispose();
         Assert.Equal(0, provider.Subscribers);
         Assert.False(provider.Freed);
     }
+
+    [Fact]
+    public void SharedProviderTicksOncePerIdleAndOnlyInvalidationAppliesANewFrame()
+    {
+        using var backing = new CursorProbe(CrystalCursorKind.Custom);
+        var events = new List<string>();
+        var ticks = new List<double>();
+        var transitions = new List<double>();
+        double uptime = 0.75;
+        var pointers = new List<IntPtr>();
+        bool animate = false;
+        CrystalPanelSession? session = null;
+        var cursor = new CustomCrystalCursor(() =>
+        {
+            events.Add("realize");
+            return backing.GetCustomCursor();
+        })
+        {
+            OnCursorActivated = (self, time) =>
+            {
+                events.Add("activate");
+                transitions.Add(time);
+                self.Invalidate();
+            },
+            OnCursorDeactivated = (_, time) =>
+            {
+                events.Add("deactivate");
+                transitions.Add(time);
+            },
+            OnCursorTick = (self, time) =>
+            {
+                ticks.Add(time);
+                session!.Idle(time); // An idle callback cannot reenter this cycle.
+                if (animate) self.Invalidate();
+            }
+        };
+        var first = new Target(cursor);
+        var second = new Target(cursor);
+        using var panel = new Panel(first, second);
+        int redraws = 0;
+        using var presenter = CreatePresentation(_ => { }, (pix, _, _) => pointers.Add(pix.pix_data), () => uptime);
+        using (session = new CrystalPanelSession(panel, false, new(), () => redraws++, _ => { },
+                   cursorPresentation: presenter))
+        {
+            session.Resize(100, 60);
+            session.PointerMove(5, 5);
+            Assert.Equal(new[] { "activate", "realize" }, events);
+            session.PointerMove(26, 5);
+            session.Draw();
+            int baselineRedraws = redraws;
+
+            session.Idle(1.25);
+            Assert.Single(pointers);
+            animate = true;
+            session.Idle(2.5);
+            Assert.Equal(new[] { 1.25, 2.5 }, ticks);
+            Assert.Equal(baselineRedraws, redraws);
+            Assert.Equal(2, pointers.Count);
+            Assert.Equal(pointers[0], pointers[1]);
+            Assert.Equal(new[] { "activate", "realize", "realize" }, events);
+
+            uptime = 2.75;
+            session.Dispose();
+            session.Idle(3);
+        }
+        Assert.Equal("deactivate", events[^1]);
+        Assert.Equal(new[] { 0.75, 2.75 }, transitions);
+        Assert.Single(events, value => value == "deactivate");
+        Assert.Equal(2, ticks.Count);
+        Assert.False(backing.Freed);
+    }
+
+    [Fact]
+    public void DistinctStandardProvidersHaveIndependentLifecyclesEvenWithIdenticalNativeValues()
+    {
+        using var first = new CursorProbe(CrystalCursorKind.Standard);
+        using var second = new CursorProbe(CrystalCursorKind.Standard);
+        var native = new List<CrystalCursor>();
+        using var presentation = CreatePresentation(native.Add, (_, _, _) => { });
+
+        presentation.Reconcile(() => first);
+        presentation.Reconcile(() => second);
+        Assert.Equal(CrystalCursor.Hand, Assert.Single(native));
+        Assert.Equal(1, first.Activations);
+        Assert.Equal(1, first.Deactivations);
+        Assert.Equal(0, first.Subscribers);
+        Assert.Equal(1, second.Activations);
+
+        presentation.Dispose();
+        presentation.Dispose();
+        Assert.Equal(1, second.Deactivations);
+        Assert.Equal(0, second.Subscribers);
+    }
+
+    [Fact]
+    public void LifecycleAndTickCallbacksCanRedirectSelectionBeforeFrameRealization()
+    {
+        using var skipped = new CursorProbe(CrystalCursorKind.Custom);
+        using var first = new CursorProbe(CrystalCursorKind.Custom);
+        using var second = new CursorProbe(CrystalCursorKind.Custom);
+        using var last = new CursorProbe(CrystalCursorKind.Custom);
+        ICrystalCursor? selection = skipped;
+        skipped.Activated = () => selection = first;
+        first.Tick = _ => selection = second;
+        first.Deactivated = () => selection = last;
+        int applications = 0;
+        using var presentation = CreatePresentation(_ => { }, (_, _, _) => applications++);
+
+        presentation.Reconcile(() => selection, 2);
+        Assert.Equal(1, skipped.Activations);
+        Assert.Equal(1, skipped.Deactivations);
+        Assert.Equal(1, first.Activations);
+        Assert.Equal(1, first.Deactivations);
+        Assert.Equal(1, first.Ticks);
+        Assert.Equal(0, skipped.Ticks);
+        Assert.Equal(0, second.Activations);
+        Assert.Equal(1, last.Activations);
+        Assert.Equal(2d, last.ActivationTime);
+        Assert.Equal(2d, first.DeactivationTime);
+        Assert.Equal(0, last.Ticks);
+        Assert.Equal(0, skipped.Realizations + first.Realizations + second.Realizations);
+        Assert.Equal(1, last.Realizations);
+        Assert.Equal(1, applications);
+
+        selection = null;
+        presentation.Reconcile(() => selection, 3);
+        Assert.Equal(1, last.Deactivations);
+        Assert.Equal(0, last.Subscribers);
+    }
+
+    [Fact]
+    public void TickCanDisableTheHoveredChildAndRestoreTheParentImmediately()
+    {
+        using var child = new CursorProbe(CrystalCursorKind.Custom);
+        using var parent = new CursorProbe(CrystalCursorKind.Custom);
+        var first = new Target(child);
+        child.Tick = _ => first.Enabled = false;
+        using var panel = new Panel(first, new Target());
+        panel.Nested.Cursor = parent;
+        using var presenter = CreatePresentation(_ => { }, (_, _, _) => { });
+        using var session = new CrystalPanelSession(panel, false, new(), () => { }, _ => { },
+            cursorPresentation: presenter);
+        session.Resize(100, 60);
+        session.PointerMove(5, 5);
+        session.Idle(1);
+        Assert.Equal(1, child.Ticks);
+        Assert.Equal(1, child.Deactivations);
+        Assert.Equal(1, parent.Activations);
+        Assert.Equal(0, parent.Ticks);
+        Assert.Equal(1, parent.Realizations);
+
+        session.Idle(2);
+        Assert.Equal(1, parent.Ticks);
+        Assert.Equal(1, child.Ticks);
+    }
+
+    [Fact]
+    public void LayoutRelocationAndProviderRemovalDeactivateWithoutPointerMotion()
+    {
+        using var first = new CursorProbe(CrystalCursorKind.Custom);
+        using var second = new CursorProbe(CrystalCursorKind.Custom);
+        var target = new Target(first);
+        using var panel = new Panel(target, new Target());
+        using var presentation = CreatePresentation(_ => { }, (_, _, _) => { });
+        bool relocated = false;
+        using var session = new CrystalPanelSession(panel, false,
+            new() { PlaceRoot = (_, offer) => relocated ? new PointF(50, 0) : offer.Location },
+            () => { }, _ => { }, cursorPresentation: presentation);
+        session.Resize(100, 60);
+        session.PointerMove(5, 5);
+
+        target.Provider = second;
+        session.Idle(1);
+        Assert.Equal(1, first.Deactivations);
+        Assert.Equal(1, second.Activations);
+        Assert.Equal(1, second.Ticks);
+
+        target.Provider = null;
+        session.Idle(2);
+        Assert.Equal(1, second.Deactivations);
+        Assert.Equal(1, second.Ticks);
+
+        target.Provider = first;
+        session.Idle(3);
+        relocated = true;
+        session.Relocate();
+        Assert.Equal(2, first.Activations);
+        Assert.Equal(2, first.Deactivations);
+        Assert.Equal(0, first.Subscribers);
+    }
+
+    [Fact]
+    public void DisposalInsideActivationDoesNotTickOrRealizeTheProvider()
+    {
+        using var provider = new CursorProbe(CrystalCursorKind.Custom);
+        using var presentation = CreatePresentation(_ => { }, (_, _, _) => { });
+        provider.Activated = presentation.Dispose;
+
+        presentation.Reconcile(() => provider, 1);
+
+        Assert.Equal(1, provider.Activations);
+        Assert.Equal(1, provider.Deactivations);
+        Assert.Equal(0, provider.Ticks);
+        Assert.Equal(0, provider.Realizations);
+        Assert.Equal(0, provider.Subscribers);
+    }
+
+    private static CrystalCursorPresentation CreatePresentation(Action<CrystalCursor> standard,
+        Action<PixData, int, int> custom, Func<double>? uptime = null) => new(standard, custom, uptime ?? (() => 0));
 
     private sealed class CursorProbe : ICrystalCursor, IDisposable
     {
@@ -221,6 +437,29 @@ public sealed class CrystalCursorTests
         internal int Subscribers => changed?.GetInvocationList().Length ?? 0;
         internal bool Freed { get; private set; }
         internal int Realizations { get; private set; }
+        internal int Activations { get; private set; }
+        internal int Deactivations { get; private set; }
+        internal int Ticks { get; private set; }
+        internal Action? Activated { get; set; }
+        internal Action? Deactivated { get; set; }
+        internal Action<double>? Tick { get; set; }
+
+        internal double ActivationTime { get; private set; }
+        internal double DeactivationTime { get; private set; }
+
+        public void CursorActivated(double timeSeconds)
+        {
+            Activations++;
+            ActivationTime = timeSeconds;
+            Activated?.Invoke();
+        }
+        public void CursorDeactivated(double timeSeconds)
+        {
+            Deactivations++;
+            DeactivationTime = timeSeconds;
+            Deactivated?.Invoke();
+        }
+        public void CursorTick(double timeSeconds) { Ticks++; Tick?.Invoke(timeSeconds); }
         public event Action? CursorChanged { add => changed += value; remove => changed -= value; }
 
         public (PixData pix, int hot_x, int hot_y) GetCustomCursor()

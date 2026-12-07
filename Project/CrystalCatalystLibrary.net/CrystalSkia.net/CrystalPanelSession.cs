@@ -17,12 +17,14 @@ internal sealed class CrystalPanelSession : IDisposable
     private readonly Action? releaseNativeCapture;
     private readonly CrystalCursorPresentation? cursorPresentation;
     private readonly CrystalInteraction input = new();
+    private readonly Func<ICrystalCursor?> resolveCursor;
     private readonly HashSet<KeyCode> modifiers = [];
     private SKBitmap? frame;
     private SKCanvas? canvas;
     private bool layoutPending = true;
     private bool frameQueued;
     private bool disposed;
+    private bool idling;
     private bool sizeInitialized;
     private (int Width, int Height, double Deadline, double TimeoutAt)? pendingResize;
     internal LayoutProposition? Accepted { get; private set; }
@@ -38,6 +40,7 @@ internal sealed class CrystalPanelSession : IDisposable
         this.present = present;
         this.releaseNativeCapture = releaseNativeCapture;
         this.cursorPresentation = cursorPresentation;
+        resolveCursor = ResolveCursor;
         root = panel.Host;
         input.Add(root);
         panel.LayoutChanged += RequestLayout;
@@ -169,8 +172,9 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void Draw()
     {
         frameQueued = false;
-        if (disposed || pendingResize is not null || canvas is not { } drawing || frame is not { } bitmap) return;
+        if (disposed || pendingResize is not null || canvas is null) return;
         if (layoutPending || Accepted is { IsCurrent: false }) Negotiate();
+        if (disposed || pendingResize is not null || canvas is not { } drawing || frame is not { } bitmap) return;
         drawing.Clear(options.Background);
         var size = new Size(bitmap.Width, bitmap.Height);
         InvokeDraw(options.BeforeDraw);
@@ -292,21 +296,32 @@ internal sealed class CrystalPanelSession : IDisposable
 
     internal void Idle(double time)
     {
-        if (disposed) return;
-        if (pendingResize is { } resize && time >= resize.Deadline) CommitPendingResize();
-        if (disposed) return;
-        input.OnIdle(time);
-        if (disposed) return;
-        panel.AfterIdle();
-        if (disposed) return;
-        input.ReconcilePointer();
-        ReconcileCursor();
+        if (disposed || idling) return;
+        idling = true;
+        try
+        {
+            if (pendingResize is { } resize && time >= resize.Deadline) CommitPendingResize();
+            if (disposed) return;
+            input.OnIdle(time);
+            if (disposed) return;
+            panel.AfterIdle();
+            if (disposed) return;
+            if (cursorPresentation is null) input.ReconcilePointer();
+            else cursorPresentation.Reconcile(resolveCursor, time);
+        }
+        finally { idling = false; }
     }
 
     internal void ReconcileCursor()
     {
-        if (!disposed && cursorPresentation is not null)
-            cursorPresentation.Reconcile(input.ResolveCursor());
+        if (!disposed) cursorPresentation?.Reconcile(resolveCursor);
+    }
+
+    private ICrystalCursor? ResolveCursor()
+    {
+        if (disposed) return null;
+        input.ReconcilePointer();
+        return disposed ? null : input.ResolveCursor();
     }
 
     private void CommitPendingResize()
@@ -342,10 +357,15 @@ internal sealed class CrystalPanelSession : IDisposable
     {
         if (disposed) return;
         disposed = true;
-        cursorPresentation?.Dispose();
         pendingResize = null;
         panel.LayoutChanged -= RequestLayout;
         panel.RedrawRequested -= RequestRedraw;
+        try { cursorPresentation?.Dispose(); }
+        finally { ReleaseContent(); }
+    }
+
+    private void ReleaseContent()
+    {
         try { input.Remove(root); }
         finally
         {

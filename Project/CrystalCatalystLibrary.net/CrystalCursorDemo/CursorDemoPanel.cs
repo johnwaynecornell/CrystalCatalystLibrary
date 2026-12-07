@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Drawing;
 using CrystalCatalystLibrary.net;
 using CrystalLayout;
@@ -10,17 +9,14 @@ namespace CrystalCursorDemo;
 internal sealed class CursorDemoPanel : ICrystalPanel
 {
     private readonly List<IDisposable> resources = [];
-    private readonly Stopwatch clock = Stopwatch.StartNew();
-    private readonly CursorArtwork spin;
     private readonly CrystalText status;
-    private long lastFrame = -1;
 
     internal CursorDemoPanel()
     {
         var renderer = new AnsiSkiaRenderer { FontSize = 16 };
         var title = Keep(new CrystalText("Crystal cursors", new AnsiSkiaRenderer { FontSize = 25 }));
         var custom = Keep(new CursorArtwork("Custom Cursor"));
-        spin = Keep(new CursorArtwork("Spin", animated: true));
+        var spin = Keep(new CursorArtwork("Spin").WithSpin());
         var position = Keep(new CursorArtwork("Left"));
         var drag = Keep(new CursorArtwork("Drag Me"));
         var parent = Keep(new CursorArtwork("Inherited"));
@@ -33,6 +29,13 @@ internal sealed class CursorDemoPanel : ICrystalPanel
         var standard = Button("Standard hand", hand);
         var artwork = Button("Custom cursor", custom.Provider);
         var animated = Button("Stationary spin", spin.Provider);
+        bool spinning = true;
+        animated.Activated += _ =>
+        {
+            spinning = !spinning;
+            if (spinning) spin.WithText("Spin").WithSpin();
+            else spin.WithText("Paused").StopSpin();
+        };
         var assign = Button("Click to change my cursor", null);
         var toolbar = new LayoutGroup(new FlowLayout(8, 8),
             [new(ordinary.Layout), new(standard.Layout), new(artwork.Layout), new(animated.Layout), new(assign.Layout)]);
@@ -65,7 +68,7 @@ internal sealed class CursorDemoPanel : ICrystalPanel
         nested.Bind(replaces);
 
         var hierarchy = Label("Hierarchy · try a child, then the panel padding");
-        status = Label("Hover the examples. The spin continues with the pointer still.");
+        status = Label("Hover to spin. Click to pause or restart.");
         var stack = new LayoutGroup(new StripLayout(14),
             [new(title.Layout), new(toolbar, Orientation: LayoutOrientation.Horizontal),
              new(dynamicRow, Orientation: LayoutOrientation.Horizontal), new(hierarchy.Layout),
@@ -98,14 +101,6 @@ internal sealed class CursorDemoPanel : ICrystalPanel
         RedrawRequested?.Invoke();
     }
 
-    public void AfterIdle()
-    {
-        long frame = clock.ElapsedMilliseconds / 35;
-        if (frame == lastFrame) return;
-        lastFrame = frame;
-        spin.SetAngle((frame % 60) * 6);
-    }
-
     private T Keep<T>(T value) where T : IDisposable { resources.Add(value); return value; }
 
     public void Dispose()
@@ -134,7 +129,8 @@ internal sealed class CursorDemoPanel : ICrystalPanel
 
         public ILayoutParticipant Layout { get; }
         public RectangleF Bounds { get; set; }
-        public CrystalCursorKind CursorKind => CrystalCursorKind.Custom;
+        public CrystalCursorKind CursorKind => artwork.Provider.CursorKind;
+        public ICrystalCursor ResolveCursor() => artwork.Provider;
         public (PixData pix, int hot_x, int hot_y) GetCustomCursor() => artwork.Provider.GetCustomCursor();
         public event Action? CursorChanged
         {
@@ -178,7 +174,7 @@ internal sealed class CursorDemoPanel : ICrystalPanel
             if (!draggingEnabled)
             {
                 thumb = Math.Clamp(position.X / Bounds.Width, 0, 1);
-                artwork.SetText(thumb < .5f ? "Left" : "Right");
+                artwork.WithText(thumb < .5f ? "Left" : "Right");
             }
         }
 
@@ -186,7 +182,7 @@ internal sealed class CursorDemoPanel : ICrystalPanel
         {
             if (!draggingEnabled || button != CrystalMouseButton.Left) return;
             dragging = true;
-            artwork.SetText("Dragging");
+            artwork.WithText("Dragging");
             PointerMove(position);
         }
 
@@ -204,7 +200,7 @@ internal sealed class CursorDemoPanel : ICrystalPanel
         {
             if (!dragging) return;
             dragging = false;
-            artwork.SetText("Drag Me");
+            artwork.WithText("Drag Me");
         }
 
         public void OnIdle(double timeSeconds) { }

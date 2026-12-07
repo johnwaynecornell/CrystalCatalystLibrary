@@ -43,7 +43,7 @@ public sealed class CrystalPanelWindow : IDisposable
             panel = createPanel(supplyClipboard ? CreateServices() : new())
                 ?? throw new InvalidOperationException("The panel factory returned null.");
             session = new CrystalPanelSession(panel, ownsPanel, options, Window.QueueRedraw, Present, ReleaseNativeCapture,
-                new CrystalCursorPresentation(Window.SetStandardCursor, ApplyCustomCursor));
+                new CrystalCursorPresentation(Window.SetStandardCursor, ApplyCustomCursor, Window.uptimeSeconds));
             AttachCallbacks();
             session.Resize(width, height);
             session.FocusRoot();

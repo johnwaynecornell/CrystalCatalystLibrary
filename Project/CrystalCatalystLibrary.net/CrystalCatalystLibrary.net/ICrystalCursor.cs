@@ -22,6 +22,15 @@ public interface ICrystalCursor
     /// <summary>Raised on the UI thread when the preference, pixels, or hotspot may have changed.</summary>
     event Action? CursorChanged;
 
+    /// <summary>Called on the window thread when this becomes the effective provider, with window uptime in seconds.</summary>
+    void CursorActivated(double timeSeconds) { }
+
+    /// <summary>Called on the window thread when this ceases to be effective or the session closes, with window uptime in seconds.</summary>
+    void CursorDeactivated(double timeSeconds) { }
+
+    /// <summary>Called while effective during window idle, using the same time basis as ICrystal.OnIdle.</summary>
+    void CursorTick(double timeSeconds) { }
+
     /// <summary>Returns the effective provider identity, or null to inherit. Composite providers can return a descendant.</summary>
     ICrystalCursor? ResolveCursor() => CursorKind == CrystalCursorKind.None ? null : this;
 }
@@ -47,6 +56,8 @@ public sealed class StandardCrystalCursor(CrystalCursor value) : ICrystalCursor
     public event Action? CursorChanged;
 }
 
+public delegate void CustomCrystalCursorDelegate(CustomCrystalCursor This, double time);
+
 /// <summary>A cursor that uses caller-owned pixel data. The factory runs only on application of a changed frame.</summary>
 public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)> getFrame) : ICrystalCursor
 {
@@ -57,4 +68,12 @@ public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)
     public (PixData pix, int hot_x, int hot_y) GetCustomCursor() => frame();
     public event Action? CursorChanged;
     public void Invalidate() => CursorChanged?.Invoke();
+
+    public CustomCrystalCursorDelegate? OnCursorActivated { get; set; }
+    public CustomCrystalCursorDelegate? OnCursorDeactivated { get; set; }
+    public CustomCrystalCursorDelegate? OnCursorTick { get; set; }
+
+    public void CursorActivated(double timeSeconds) => OnCursorActivated?.Invoke(this, timeSeconds);
+    public void CursorDeactivated(double timeSeconds) => OnCursorDeactivated?.Invoke(this, timeSeconds);
+    public void CursorTick(double timeSeconds) => OnCursorTick?.Invoke(this, timeSeconds);
 }
