@@ -20,7 +20,6 @@ public sealed class CrystalPanelSessionTests
         float shift = 0;
         using var session = new CrystalPanelSession(panel, false, new CrystalPanelWindowOptions
         {
-            ResizeDebounce = TimeSpan.Zero,
             Margins = new LayoutMargins(4, 6, 4, 6),
             PlaceRoot = (_, area) => new PointF(area.X + shift, area.Y),
             BeforeDraw = (canvas, _) => canvas.Translate(500, 500),
