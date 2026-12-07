@@ -1,25 +1,25 @@
 # Native X11 resize normalization
 
-Crystal delivers initial X11 sizing immediately. During subsequent
-size changes, each window keeps its latest size and reports it after a
-100 ms quiet period or 250 ms from the start of the burst, whichever
-comes first. A report starts a new burst. Repeated dimensions do not
-restart the quiet period. A return to the reported size cancels the
-pending report and makes drawing available again.
+Crystal delivers initial X11 sizing immediately. After that, each
+window keeps the latest dimensions seen in a bounded event batch.
+At the end of the batch, the dispatcher delivers at most one resize
+callback per window and then paints each window that needs a redraw.
+Adjacent compatible `ConfigureNotify` events are also coalesced as
+they are read from the queue. The batch limit gives resize delivery,
+painting and application idle a turn even while events keep arriving.
 
-Adjacent compatible `ConfigureNotify` events are still coalesced
-without waiting for future events. The dispatcher checks deadlines
-during event traffic and before returning to application idle.
-The X11 connection wait is capped at the nearest resize deadline so
-the final size can be reported when no more events arrive. All work
-happens on the application thread. A long-running application callback
-can delay delivery until control returns to dispatch.
+The native X11 policy uses a zero quiet period. A pending resize
+is eligible in the current batch, with no timed wait. The portable
+`Windowing/ResizeDebouncer.h` still supports a nonzero quiet period
+and a maximum deferral. X11 configures a 250 ms cap for use with a
+nonzero quiet period. Each window has its own state and uses
+caller-supplied monotonic timestamps. Repeated dimensions leave the
+deadline alone, and returning to the last reported size cancels the
+pending report. The X11 connection wait accounts for pending deadlines.
 
-`Windowing/ResizeDebouncer.h` implements the timing and pending-size
-mechanism with caller-supplied monotonic timestamps. It has no platform
-dependencies. X11 owns the policy and keeps independent instances per
-window. Windows continues to report its native `WM_SIZE` notifications
-directly.
+All callbacks run on the application thread. A long-running callback
+can delay the next batch. Windows continues to report its native
+`WM_SIZE` notifications directly.
 
 ## Geometry and presentation
 
@@ -28,22 +28,23 @@ of the most recent resize callback. Use callback dimensions for backing
 stores and viewports. Programmatic `SetSize()` requests go through the
 same X11 configure path once the server reports their geometry.
 
-Expose-driven draws, CPU presentation and GL buffer swaps pause while
-a new size is pending. A commit reports the size before rescheduling a
-draw. Redraw requests received during deferral are covered by that draw.
-Unmapping cancels deferral and mapping again synchronizes the size.
-Closing or destroying the window cancels pending work.
+Expose events, explicit redraw requests and resize commits all set the
+same pending draw flag. Drawing, CPU presentation and GL buffer swaps
+pause while a new size is pending. The resize callback runs before
+the draw callback, so the application can update its backing store or
+viewport first. A redraw requested from inside the draw callback can
+run in the next batch. Unmapping cancels pending work, and remapping
+synchronizes the size before painting. Closing or destroying a window
+cancels its pending work.
 
 ## Pointer behavior
 
-During deferral, ordinary pointer movement, entry and new presses pause.
-On entering deferral, X11 sends a leave notification and completes
-already-delivered presses with an outside release at `(-1, -1)`.
-The matching physical releases are filtered, and X11 can retain its
-implicit grab until the physical button comes up. This uses the existing
-pointer callbacks to clear hover and capture. A normal pointer sample
-restores hover when drawing and input resume. Keyboard, focus, idle and
-clipboard dispatch continue.
+While geometry is pending, ordinary pointer movement, entry and new
+presses pause. Zero quiet time does not synthesize an outside release
+on resize. If a nonzero native quiet period is used, X11 clears hover
+at the start of the timed deferral and ends already-delivered presses
+with an outside release at `(-1, -1)`. The matching physical releases
+are filtered. Keyboard, focus, idle and clipboard dispatch continue.
 
 `CrystalPanelWindowOptions.ResizeDebounce` is disabled by default.
 Applications can enable it on either platform for expensive
@@ -55,5 +56,6 @@ native notification. ConstructorTransformDemo uses the default unless
 
 `test_resize_debouncer` uses supplied timestamps and runs without a
 display. On an X11 display, run `test_x11_resize_queue` for event ordering
-and `test_x11_resize_policy` for real window resize delivery. Run the
-latter with `--gl` to exercise the GLX presentation path.
+and `test_x11_resize_policy` for resize and paint ordering, including
+interleaved configure events across windows. Run the latter with
+`--gl` to exercise the GLX presentation path.

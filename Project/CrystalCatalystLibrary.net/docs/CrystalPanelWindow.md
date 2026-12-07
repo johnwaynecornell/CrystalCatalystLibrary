@@ -46,8 +46,10 @@ Raise `LayoutChanged` when the next frame needs a new layout offer. Raise
 `RedrawRequested` for display-only changes. The window coalesces redraw requests.
 Initial dimensions apply immediately. `ResizeDebounce` defaults to zero
 on all platforms, so the panel applies each delivered native resize
-immediately. Explicitly enabling it adds application-level deferral,
-including on top of [native X11 resize normalization](../../../docs/x11-resize.md).
+immediately. On X11, the native backend delivers the latest size once per
+event batch before painting, with no timed wait by default. Explicitly
+enabling managed debounce adds an application-level wait after native
+delivery. See [native X11 resize normalization](../../../docs/x11-resize.md).
 
 The managed session applies the latest dimensions after the quiet period
 or after `ResizeDebounceTimeout` from the first pending request, whichever
