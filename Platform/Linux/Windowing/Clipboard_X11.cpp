@@ -29,7 +29,7 @@ namespace NewAge {
     // Mark the backend chosen at format discovery so Select uses the same backend.
     static char waylandPasteContext;
 
-    static bool UseWaylandClipboard(const char* operation, CrystalWindow_X11* interactiveWindow = nullptr) {
+    bool ShouldUseWaylandClipboard(CrystalWindow_X11* interactiveWindow) {
         const char* display = getenv("WAYLAND_DISPLAY");
         bool wayland = display && *display;
         if (wayland && interactiveWindow) {
@@ -41,6 +41,11 @@ namespace NewAge {
                 wayland = false;
             }
         }
+        return wayland;
+    }
+
+    static bool UseWaylandClipboard(const char* operation, CrystalWindow_X11* interactiveWindow = nullptr) {
+        const bool wayland = ShouldUseWaylandClipboard(interactiveWindow);
         std::string message = std::string("Clipboard backend: ") +
             (wayland ? "Wayland (wl-copy/wl-paste)" : "X11") + " operation=" + operation;
         Application_DiagnosticMessage(message.c_str());

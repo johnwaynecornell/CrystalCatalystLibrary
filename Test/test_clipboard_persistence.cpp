@@ -42,6 +42,11 @@ extern "C" Window XGetSelectionOwner(Display*, Atom) {
     ++ownerQueries;
     return fakeOwner;
 }
+// The fixture represents an unmapped utility window without a real X connection.
+extern "C" Status XGetWindowAttributes(Display*, Window, XWindowAttributes* attributes) {
+    attributes->map_state = IsUnmapped;
+    return 1;
+}
 static void script(const std::string& path, const std::string& body) {
     std::ofstream(path) << "#!/bin/sh\n" << body;
     assert(chmod(path.c_str(), 0700) == 0);
@@ -106,19 +111,18 @@ fi
     assert(!DataInterchange_FormatExists(paste, "text/plain"));
     DataInterchange_Select(paste, "text/file-uri");
     checkPayload(paste, payload);
-    DataInterchange_Free(paste);
 
     // A process that emits data and then fails must never deliver that data.
     script(dir + "/wl-paste", "printf stale\nprintf denied >&2\nexit 7\n");
     int before = received;
-    DataInterchange_Select(files, "text/file-uri");
+    DataInterchange_Select(paste, "text/file-uri");
     assert(received == before);
     assert(lastError.find("denied") != std::string::npos);
     lastError.clear();
-    paste = CrystalWindow_ClipboardPaste(&handle);
+    auto* failedPaste = CrystalWindow_ClipboardPaste(&handle);
     assert(lastError.find("denied") != std::string::npos);
-    assert(DataInterchange_FormatEnum(paste) == nullptr);
-    DataInterchange_Free(paste);
+    assert(DataInterchange_FormatEnum(failedPaste) == nullptr);
+    DataInterchange_Free(failedPaste);
     script(dir + "/wl-copy", "printf rejected >&2\nexit 9\n");
     lastError.clear();
     CrystalWindow_ClipboardCopyPersist(&handle, files);
@@ -129,7 +133,7 @@ fi
     assert(lastError.find("wl-copy") != std::string::npos);
     std::filesystem::remove(dir + "/wl-paste");
     lastError.clear();
-    DataInterchange_Select(files, "text/file-uri");
+    DataInterchange_Select(paste, "text/file-uri");
     assert(lastError.find("wl-paste") != std::string::npos);
     assert(received == before);
     script(dir + "/wl-copy", "printf rejected >&2\nexit 9\n");
@@ -141,11 +145,12 @@ fi
     script(dir + "/wl-paste", "printf stale\n/bin/sleep 30\n");
     lastError.clear();
     auto started = std::chrono::steady_clock::now();
-    DataInterchange_Select(files, "text/file-uri");
+    DataInterchange_Select(paste, "text/file-uri");
     assert(lastError.find("timed out") != std::string::npos);
     assert(std::chrono::steady_clock::now() - started < std::chrono::seconds(8));
     assert(received == before);
     assert(ownerQueries == 0);
+    DataInterchange_Free(paste);
     DataInterchange_Free(files);
     std::filesystem::remove_all(dir);
 }
