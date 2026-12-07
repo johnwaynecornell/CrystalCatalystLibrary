@@ -33,8 +33,10 @@
  # Assertions are the native regression contract, including Release builds.
  if(MSVC)
      target_compile_options(test_clipboard_persistence PRIVATE /UNDEBUG)
+     target_compile_options(test_data_interchange PRIVATE /UNDEBUG)
  else()
      target_compile_options(test_clipboard_persistence PRIVATE -UNDEBUG)
+     target_compile_options(test_data_interchange PRIVATE -UNDEBUG)
  endif()
 
  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../Project/CrystalCatalystLibrary.net/CrystalCatalystLibrary.net/KeyCode.cs" MANAGED_KEYCODE_CONTRACT)

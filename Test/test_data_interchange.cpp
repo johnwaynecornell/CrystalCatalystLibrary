@@ -4,10 +4,16 @@
 #include <cstring>
 #include <thread>
 #include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <string_view>
+#include <stdexcept>
 
 #include "CrystalCatalystLibrary/CrystalCatalystLibrary.h"
 
 #if defined(__linux__)
+#include <poll.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include "../Platform/Linux/CrystalApplication_X11.h"
@@ -17,6 +23,29 @@
 #endif
 
 using namespace NewAge;
+
+#if defined(__linux__)
+using TestClock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+
+static void check_deadline(TestClock::time_point deadline, const char* description) {
+    if (TestClock::now() >= deadline) {
+        std::cerr << "[FAIL] Timed out waiting for " << description << '\n';
+        std::abort();
+    }
+}
+
+static void next_x_event(Display* display, XEvent* event, TestClock::time_point deadline) {
+    check_deadline(deadline, "X11 clipboard selection event");
+    while (!XPending(display)) {
+        pollfd connection{ConnectionNumber(display), POLLIN, 0};
+        poll(&connection, 1, 20);
+        check_deadline(deadline, "X11 clipboard selection event");
+    }
+    XNextEvent(display, event);
+}
+#endif
+
 
 // Helper to generate binary test buffer with embedded null bytes
 static std::vector<uint8_t> create_binary_png_data() {
@@ -413,8 +442,9 @@ void test_x11_clipboard_persistence_with_manager() {
         // Process events for manager
         XEvent ev;
         bool save_targets_done = false;
+        const auto deadline = TestClock::now() + 8s;
         while (!save_targets_done) {
-            XNextEvent(dpy, &ev);
+            next_x_event(dpy, &ev, deadline);
             if (ev.type == SelectionRequest && ev.xselectionrequest.selection == cm_atom) {
                 auto* req = &ev.xselectionrequest;
                 if (req->target == st_atom) {
@@ -429,7 +459,7 @@ void test_x11_clipboard_persistence_with_manager() {
                     std::vector<Atom> targets_to_save;
 
                     while (!got_targets) {
-                        XNextEvent(dpy, &notify_ev);
+                        next_x_event(dpy, &notify_ev, deadline);
                         if (notify_ev.type == SelectionNotify && notify_ev.xselection.target == targets_atom) {
                             if (notify_ev.xselection.property != None) {
                                 Atom actual_type;
@@ -457,7 +487,7 @@ void test_x11_clipboard_persistence_with_manager() {
 
                         bool got_data = false;
                         while (!got_data) {
-                            XNextEvent(dpy, &notify_ev);
+                            next_x_event(dpy, &notify_ev, deadline);
                             if (notify_ev.type == SelectionNotify && notify_ev.xselection.target == t) {
                                 if (notify_ev.xselection.property != None) {
                                     Atom actual_type;
@@ -498,7 +528,9 @@ void test_x11_clipboard_persistence_with_manager() {
         }
 
         manager_success = true;
+        const auto teardown_deadline = TestClock::now() + 8s;
         while (!manager_done) {
+            check_deadline(teardown_deadline, "clipboard producer teardown");
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
 
@@ -508,7 +540,9 @@ void test_x11_clipboard_persistence_with_manager() {
     });
 
     // Wait until manager thread is ready
+    const auto ready_deadline = TestClock::now() + 8s;
     while (!manager_ready) {
+        check_deadline(ready_deadline, "clipboard manager startup");
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
@@ -538,6 +572,9 @@ void test_x11_clipboard_persistence_with_manager() {
         TheApplication = nullptr;
     }
 
+    manager_done = true;
+    manager_thread.join();
+
     // Verify simulated manager received and saved both payloads
     assert(manager_success == true);
     assert(mgr_saved_png.size() == png_expected.size());
@@ -545,8 +582,6 @@ void test_x11_clipboard_persistence_with_manager() {
     assert(mgr_saved_bmp.size() == bmp_expected.size());
     assert(memcmp(mgr_saved_bmp.data(), bmp_expected.data(), bmp_expected.size()) == 0);
 
-    manager_done = true;
-    manager_thread.join();
 
     std::cout << "[TEST] test_x11_clipboard_persistence_with_manager PASSED." << std::endl;
 }
@@ -681,8 +716,9 @@ void test_x11_files_selection_request_allowed_and_rejected() {
         XFlush(dpy);
 
         XEvent ev;
+        const auto deadline = TestClock::now() + 8s;
         while (true) {
-            XNextEvent(dpy, &ev);
+            next_x_event(dpy, &ev, deadline);
             // Dispatch to application so window handles SelectionRequest
             static_cast<CrystalApplication_X11*>(TheApplication)->DispatchEvent(ev);
             if (ev.type == SelectionNotify && ev.xselection.requestor == client_win && ev.xselection.target == target) {
@@ -806,8 +842,9 @@ void test_x11_files_clipboard_persistence_with_manager() {
         // Process events for manager
         XEvent ev;
         bool save_targets_done = false;
+        const auto deadline = TestClock::now() + 8s;
         while (!save_targets_done) {
-            XNextEvent(dpy, &ev);
+            next_x_event(dpy, &ev, deadline);
             if (ev.type == SelectionRequest && ev.xselectionrequest.selection == cm_atom) {
                 auto* req = &ev.xselectionrequest;
                 if (req->target == st_atom) {
@@ -822,7 +859,7 @@ void test_x11_files_clipboard_persistence_with_manager() {
                     std::vector<Atom> targets_to_save;
 
                     while (!got_targets) {
-                        XNextEvent(dpy, &notify_ev);
+                        next_x_event(dpy, &notify_ev, deadline);
                         if (notify_ev.type == SelectionNotify && notify_ev.xselection.target == targets_atom) {
                             if (notify_ev.xselection.property != None) {
                                 Atom actual_type;
@@ -854,7 +891,7 @@ void test_x11_files_clipboard_persistence_with_manager() {
 
                         bool got_reply = false;
                         while (!got_reply) {
-                            XNextEvent(dpy, &notify_ev);
+                            next_x_event(dpy, &notify_ev, deadline);
                             if (notify_ev.type == SelectionNotify && notify_ev.xselection.target == plain_atom) {
                                 if (notify_ev.xselection.property != None) {
                                     mgr_saw_plain_text = true;
@@ -872,7 +909,7 @@ void test_x11_files_clipboard_persistence_with_manager() {
 
                         bool got_data = false;
                         while (!got_data) {
-                            XNextEvent(dpy, &notify_ev);
+                            next_x_event(dpy, &notify_ev, deadline);
                             if (notify_ev.type == SelectionNotify && notify_ev.xselection.target == uri_list_atom) {
                                 if (notify_ev.xselection.property != None) {
                                     Atom actual_type;
@@ -909,7 +946,9 @@ void test_x11_files_clipboard_persistence_with_manager() {
         }
 
         manager_success = true;
+        const auto teardown_deadline = TestClock::now() + 8s;
         while (!manager_done) {
+            check_deadline(teardown_deadline, "clipboard producer teardown");
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
 
@@ -919,7 +958,9 @@ void test_x11_files_clipboard_persistence_with_manager() {
     });
 
     // Wait until manager thread is ready
+    const auto ready_deadline = TestClock::now() + 8s;
     while (!manager_ready) {
+        check_deadline(ready_deadline, "clipboard manager startup");
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
@@ -946,15 +987,105 @@ void test_x11_files_clipboard_persistence_with_manager() {
         TheApplication = nullptr;
     }
 
+    manager_done = true;
+    manager_thread.join();
+
     // Verify simulated manager results
     assert(manager_success == true);
     assert(!mgr_saw_plain_text);
     assert(mgr_saved_uri_list.find("file:///home/jwc/Edge.txt") != std::string::npos);
 
-    manager_done = true;
-    manager_thread.join();
 
     std::cout << "[TEST] test_x11_files_clipboard_persistence_with_manager PASSED." << std::endl;
+}
+
+static void require_wayland(bool condition, const char* description) {
+    if (!condition) throw std::runtime_error(description);
+}
+
+static WindowHandle* create_wayland_test_window() {
+    struct_array_struct<utf8_string_struct> args;
+    args.Alloc(0);
+    Application_Init(args);
+    auto* win = CrystalWindow_CreateSimple(100, 100, "Wayland Clipboard Test");
+    require_wayland(win != nullptr, "could not create hidden clipboard window");
+    require_wayland(ShouldUseWaylandClipboard(static_cast<CrystalWindow_X11*>(win->crystal_window)),
+                    "hidden clipboard window did not select Wayland");
+    win->crystal_window->callbacks.on_clipboard_provide_chosen = on_clipboard_provide_cb;
+    return win;
+}
+
+static void close_clipboard_test_application() {
+    delete TheApplication;
+    TheApplication = nullptr;
+}
+
+static void assert_wayland_image(WindowHandle* win, const char* format,
+                                 const std::vector<uint8_t>& expected, bool pngPriority = false) {
+    auto* paste = CrystalWindow_ClipboardPaste(win);
+    require_wayland(paste && DataInterchange_FormatExists(paste, format), "expected image MIME type is missing");
+    if (pngPriority)
+        require_wayland(!DataInterchange_FormatExists(paste, "image/bmp"), "BMP was offered alongside PNG");
+
+    DataInterchange_Select(paste, format);
+    utf8_string_struct selected;
+    void* bytes = nullptr;
+    size_t size = 0;
+    DataInterchange_SelectionReveal(paste, &selected, &bytes, &size);
+    require_wayland(selected && strcmp(selected, format) == 0, "unexpected selected image format");
+    require_wayland(bytes && size == expected.size() && memcmp(bytes, expected.data(), size) == 0,
+                    "selected image bytes differ from the producer payload");
+    DataInterchange_Free(paste);
+}
+
+static void test_wayland_clipboard() {
+    struct Cleanup {
+        ~Cleanup() {
+            if (TheApplication) {
+                CrystalWindow_ClipboardClear();
+                close_clipboard_test_application();
+            }
+        }
+    } cleanup;
+    auto* win = create_wayland_test_window();
+    s_png_payload = create_binary_png_data();
+    s_bmp_payload = create_binary_bmp_data();
+
+    for (const char* format : {"image/png", "image/bmp"}) {
+        std::cout << "[TEST] Wayland roundtrip " << format << std::endl;
+        auto* copy = DataInterchange_Create();
+        DataInterchange_FormatAdd(copy, format);
+        CrystalWindow_ClipboardCopy(win, copy);
+        assert_wayland_image(win, format, strcmp(format, "image/png") == 0 ? s_png_payload : s_bmp_payload);
+        DataInterchange_Free(copy);
+        std::cout << "[PASS] Wayland roundtrip " << format << std::endl;
+    }
+
+    std::cout << "[TEST] Wayland PNG priority and persistence after producer teardown" << std::endl;
+    auto* copy = DataInterchange_Create();
+    DataInterchange_FormatAdd(copy, "image/bmp");
+    DataInterchange_FormatAdd(copy, "image/png");
+    CrystalWindow_ClipboardCopyPersist(win, copy);
+    DataInterchange_Free(copy);
+    close_clipboard_test_application();
+    win = create_wayland_test_window();
+    assert_wayland_image(win, "image/png", s_png_payload, true);
+    std::cout << "[PASS] Wayland PNG priority and persistence after producer teardown" << std::endl;
+
+    for (const char* command : {"timeout 8s wl-copy --type image/x-bmp",
+                                "timeout 8s wl-copy --type image/x-MS-bmp"}) {
+        std::cout << "[TEST] Wayland MIME alias via " << command << std::endl;
+        // An external owner supplies the alias through the real Wayland MIME protocol.
+        ++s_bmp_payload.back(); // Distinguish the two offers even if an old owner remains.
+        FILE* producer = popen(command, "w");
+        require_wayland(producer != nullptr, "could not start wl-copy for MIME alias");
+        const auto written = fwrite(s_bmp_payload.data(), 1, s_bmp_payload.size(), producer);
+        const int status = pclose(producer);
+        require_wayland(written == s_bmp_payload.size() && status == 0, "wl-copy alias publication failed");
+        assert_wayland_image(win, "image/bmp", s_bmp_payload);
+        std::cout << "[PASS] Wayland MIME alias" << std::endl;
+    }
+
 }
 
 void test_native_file_uri_helpers() {
@@ -1050,21 +1181,77 @@ void test_native_file_uri_helpers() {
 
 #endif
 
-int main() {
+int main(int argc, char** argv) {
+    const std::string_view group = argc == 2 ? argv[1] : "--auto";
+    if (argc > 2 || (group != "--auto" && group != "--common" &&
+                     group != "--x11" && group != "--wayland")) {
+        std::cerr << "Usage: test_data_interchange [--common|--x11|--wayland]\n";
+        return 2;
+    }
+
     std::cout << "=== Running CrystalCatalyst DataInterchange Image Tests ===" << std::endl;
     test_common_data_interchange_formats();
     test_bmp_dib_conversion_invariants();
 #if defined(__linux__)
     test_native_file_uri_helpers();
+    if (group == "--common") {
+        std::cout << "[SKIP] X11 atom utilities and clipboard integration groups: --common requested.\n";
+        return 0;
+    }
+
+    XInitThreads(); // Must precede the display probe and the simulated manager threads.
+    auto* display = XOpenDisplay(nullptr);
+    if (!display) {
+        std::cout << "[SKIP] X11 atom utilities and clipboard integration groups: no reachable X11 display.\n";
+        return group == "--auto" ? 0 : 1;
+    }
+    // All clipboard fixtures run with hidden X11 windows.
+    const bool wayland = ShouldUseWaylandClipboard();
+    const bool managerPresent = !wayland &&
+        XGetSelectionOwner(display, XInternAtom(display, "CLIPBOARD_MANAGER", False)) != None;
+    XCloseDisplay(display);
     test_x11_atom_format_mapping_and_aliases();
-    test_x11_clipboard_image_roundtrip();
-    test_x11_bmp_alias_roundtrip();
-    test_x11_clipboard_persistence_without_manager();
-    test_x11_clipboard_persistence_with_manager();
     test_x11_files_advertisement_and_validation();
-    test_x11_files_selection_request_allowed_and_rejected();
-    test_x11_files_clipboard_persistence_with_manager();
+
+    std::cout << "[BACKEND] Clipboard for hidden test windows: "
+              << (wayland ? "Wayland (wl-copy/wl-paste)" : "X11") << std::endl;
+    if ((group == "--x11" && wayland) || (group == "--wayland" && !wayland)) {
+        std::cerr << "[FAIL] Requested clipboard backend differs from production selection.\n";
+        return 1;
+    }
+    if (wayland) {
+        std::cout << "[SKIP] X11 clipboard integration: Wayland selected.\n";
+        if (std::system("command -v wl-copy >/dev/null && command -v wl-paste >/dev/null && command -v timeout >/dev/null") != 0) {
+            std::cout << "[SKIP] Wayland clipboard integration: wl-copy, wl-paste and timeout are required.\n";
+            return group == "--auto" ? 0 : 1;
+        }
+        try {
+            test_wayland_clipboard();
+        } catch (const std::exception& error) {
+            std::cerr << "[FAIL] Wayland clipboard integration: " << error.what() << '\n';
+            return 1;
+        }
+    } else {
+        std::cout << "[SKIP] Wayland clipboard integration: X11 selected.\n";
+        test_x11_clipboard_image_roundtrip();
+        test_x11_bmp_alias_roundtrip();
+        test_x11_files_selection_request_allowed_and_rejected();
+        if (managerPresent) {
+            std::cout << "[SKIP] X11 persistence fixtures require an isolated display without a clipboard manager.\n";
+            if (group == "--x11") return 1;
+        } else {
+            test_x11_clipboard_persistence_without_manager();
+            test_x11_clipboard_persistence_with_manager();
+            test_x11_files_clipboard_persistence_with_manager();
+        }
+    }
+#else
+    if (group == "--x11" || group == "--wayland") {
+        std::cerr << "[SKIP] Linux clipboard integration requires Linux.\n";
+        return 1;
+    }
+    std::cout << "[SKIP] Linux clipboard integration groups on this platform.\n";
 #endif
-    std::cout << "=== ALL DATA INTERCHANGE TESTS PASSED ===" << std::endl;
+    std::cout << "=== DataInterchange test run complete ===" << std::endl;
     return 0;
 }
