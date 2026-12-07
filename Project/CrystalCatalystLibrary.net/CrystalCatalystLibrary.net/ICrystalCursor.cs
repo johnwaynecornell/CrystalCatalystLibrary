@@ -79,6 +79,7 @@ public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)
 
     public double AnimationTime => _animationClockSeconds - _animationStartSeconds;
     public double DeltaTime => _animationClockSeconds - _lastAnimationClockSeconds;
+    public double TickInterval { get; set; } = 0;
 
     public void CursorActivated(double timeSeconds)
     {
@@ -97,6 +98,9 @@ public sealed class CustomCrystalCursor(Func<(PixData pix, int hot_x, int hot_y)
 
     public void CursorTick(double timeSeconds)
     {
+        if (timeSeconds - _animationClockSeconds < TickInterval)
+            return;
+        
         _lastAnimationClockSeconds = _animationClockSeconds;
         _animationClockSeconds = timeSeconds;
         OnCursorTick?.Invoke(this, timeSeconds);

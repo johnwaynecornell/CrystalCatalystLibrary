@@ -97,6 +97,23 @@ instances when independent windows or controls need independent phases.
 
 `CustomCrystalCursor` exposes two activation-relative timing properties, measured in seconds. `AnimationTime` reports the elapsed time since activation, while `DeltaTime` reports the elapsed time since the previous lifecycle clock update. Both reset to zero upon activation and are updated before tick and deactivation callbacks. These properties complement the window uptime supplied to lifecycle callbacks and require no additional timers.
 
+`TickInterval` specifies the minimum elapsed time, in seconds, between accepted cursor ticks. The default value of zero permits unrestricted ticking. Skipped ticks do not advance the animation clock, so `DeltaTime` reflects the actual elapsed time between accepted updates. Activation and deactivation are not rate-limited.
+
+```
+var cursor = new CustomCrystalCursor(Render)
+{
+    TickInterval = 1.0 / 30.0,
+
+    OnCursorTick = (self, time) =>
+    {
+        angle += 180f * (float)self.DeltaTime;
+        angle %= 360;
+
+        self.Invalidate();
+    }
+};
+```
+
 ## Borrowed custom pixels
 
 ```csharp
