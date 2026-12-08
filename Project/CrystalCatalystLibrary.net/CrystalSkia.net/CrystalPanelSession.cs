@@ -43,6 +43,8 @@ internal sealed class CrystalPanelSession : IDisposable
         resolveCursor = ResolveCursor;
         root = panel.Host;
         input.Add(root);
+        root.LayoutChanged += RequestLayout;
+        root.RedrawRequested += RequestRedraw;
         panel.LayoutChanged += RequestLayout;
         panel.RedrawRequested += RequestRedraw;
     }
@@ -358,6 +360,8 @@ internal sealed class CrystalPanelSession : IDisposable
         if (disposed) return;
         disposed = true;
         pendingResize = null;
+        root.LayoutChanged -= RequestLayout;
+        root.RedrawRequested -= RequestRedraw;
         panel.LayoutChanged -= RequestLayout;
         panel.RedrawRequested -= RequestRedraw;
         try { cursorPresentation?.Dispose(); }

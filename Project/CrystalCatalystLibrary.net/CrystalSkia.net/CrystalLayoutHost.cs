@@ -80,6 +80,15 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     }
 
     public ILayoutParticipant Layout => participant;
+
+    /// <summary>Requests negotiation and repaint when this host or a typed binding changes geometry.</summary>
+    public event Action? LayoutChanged;
+
+    /// <summary>Requests repaint while keeping the current layout.</summary>
+    public event Action? RedrawRequested;
+
+    private void NotifyLayoutChanged() => LayoutChanged?.Invoke();
+    private void NotifyRedrawRequested() => RedrawRequested?.Invoke();
     public LayoutProposition? Accepted => accepted is { IsCurrent: true } ? accepted : null;
     public ICrystal? FocusedChild => AcceptsInput && focused && interaction.Focused is { } child && Eligible(child)
         ? child : null;
@@ -145,29 +154,76 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
 
     /// <summary>Registers borrowed visual and input capabilities at one plan node.</summary>
     public void Bind(ILayoutParticipant item, Action<SKCanvas>? draw = null, ICrystal? target = null)
+        => BindCore(item, draw, target, null);
+
+    private void BindCore(ILayoutParticipant item, Action<SKCanvas>? draw, ICrystal? target, object? source)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(item);
         if (ReferenceEquals(item, Layout) || ReferenceEquals(target, this))
             throw new ArgumentException("A host cannot bind itself.", nameof(item));
+        if (source is CrystalLayoutHost host && host.ContainsHost(this))
+            throw new ArgumentException("Host bindings cannot form a cycle.", nameof(target));
         if (target is not null && bindings.Values.Any(binding => ReferenceEquals(binding.Target, target)))
             throw new ArgumentException("The input target is already bound.", nameof(target));
-        bindings.Add(item, new Binding(draw, target));
+        bindings.Add(item, new Binding(draw, target, source));
         try { Rebind(); }
         catch { bindings.Remove(item); throw; }
+        Observe(source, true);
     }
 
     public void Bind(ILayoutParticipant item, ICrystalSkia control) => Bind(item, control.OnDraw, control);
-    public void Bind(CrystalLayoutHost host) => Bind(host.Layout, host);
-    public void Bind(CrystalButton button) => Bind(button.Layout, button);
-    public void Bind(CrystalText text) => Bind(text.Layout, text.Draw);
-    public void Bind(CrystalImage image) => Bind(image.Layout, image.Draw);
+    public void Bind(CrystalLayoutHost host) => BindCore(host.Layout, host.OnDraw, host, host);
+    public void Bind(CrystalButton button) => BindCore(button.Layout, button.OnDraw, button, button);
+    public void Bind(CrystalText text) => BindCore(text.Layout, text.Draw, null, text);
+    public void Bind(CrystalImage image) => BindCore(image.Layout, image.Draw, null, image);
+
+    private bool ContainsHost(CrystalLayoutHost host) => ReferenceEquals(this, host) ||
+        bindings.Values.Any(binding => binding.Source is CrystalLayoutHost child && child.ContainsHost(host));
+
+    private void Observe(object? source, bool attach)
+    {
+        switch (source)
+        {
+            case CrystalLayoutHost host when attach:
+                host.LayoutChanged += NotifyLayoutChanged;
+                host.RedrawRequested += NotifyRedrawRequested;
+                break;
+            case CrystalLayoutHost host:
+                host.LayoutChanged -= NotifyLayoutChanged;
+                host.RedrawRequested -= NotifyRedrawRequested;
+                break;
+            case CrystalButton button when attach:
+                button.LayoutChanged += NotifyLayoutChanged;
+                button.RedrawRequested += NotifyRedrawRequested;
+                break;
+            case CrystalButton button:
+                button.LayoutChanged -= NotifyLayoutChanged;
+                button.RedrawRequested -= NotifyRedrawRequested;
+                break;
+            case CrystalImage image when attach:
+                image.LayoutChanged += NotifyLayoutChanged;
+                image.RedrawRequested += NotifyRedrawRequested;
+                break;
+            case CrystalImage image:
+                image.LayoutChanged -= NotifyLayoutChanged;
+                image.RedrawRequested -= NotifyRedrawRequested;
+                break;
+            case CrystalText text when attach:
+                text.Changed += NotifyLayoutChanged;
+                break;
+            case CrystalText text:
+                text.Changed -= NotifyLayoutChanged;
+                break;
+        }
+    }
 
     public bool Unbind(ILayoutParticipant item)
     {
         if (!bindings.Remove(item, out var binding)) return false;
         try { Rebind(); }
         catch { bindings.Add(item, binding); throw; }
+        Observe(binding.Source, false);
         if (ReferenceEquals(previousFocus, binding.Target)) previousFocus = null;
         return true;
     }
@@ -177,6 +233,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     {
         participant.Invalidate();
         Unarrange(rememberFocus: true);
+        NotifyLayoutChanged();
     }
 
     private IEnumerable<LayoutProposition> Suggest(LayoutParticipant owner, (float Width, float Height) offer,
@@ -431,7 +488,9 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     {
         if (disposed) return;
         disposed = true;
-        InvalidateLayout();
+        participant.Invalidate();
+        Unarrange();
+        foreach (var binding in bindings.Values) Observe(binding.Source, false);
         bindings.Clear();
         StopObservingCursor();
         cursor.Dispose();
@@ -439,7 +498,8 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         cursorChanged = null;
         listeners?.Invoke();
         previousFocus = null;
+        NotifyLayoutChanged();
     }
 
-    private sealed record Binding(Action<SKCanvas>? Draw, ICrystal? Target);
+    private sealed record Binding(Action<SKCanvas>? Draw, ICrystal? Target, object? Source);
 }
