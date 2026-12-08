@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "id": "CrystalLayout.Tests",
+      "project": "Project/CrystalCatalystLibrary.net/CrystalLayout.Tests/CrystalLayout.Tests.csproj"
+    },
+    {
+      "id": "CrystalCatalystLibrary.Tests",
+      "project": "Project/CrystalCatalystLibrary.net/CrystalCatalystLibrary.Tests/CrystalCatalystLibrary.Tests.csproj"
+    },
+    {
+      "id": "SlideScramble.Tests",
+      "project": "Project/CrystalCatalystLibrary.net/SlideScramble.Tests/SlideScramble.Tests.csproj"
+    },
+    {
+      "id": "ClipFlow.Tests",
+      "project": "Project/ClipFlowPack/ClipFlow.Tests/ClipFlow.Tests.csproj"
+    }
+  ],
+  "exclusions": {
+    "Project/OutOfBand/StreamerTrial/StreamerTrial.Tests/StreamerTrial.Tests.csproj": "Out-of-band trial outside the coordinated managed build."
+  }
+}
