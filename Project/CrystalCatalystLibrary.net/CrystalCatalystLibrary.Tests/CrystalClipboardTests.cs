@@ -150,10 +150,11 @@ public sealed class CrystalClipboardTests
             new LayoutPlacement(host, (0, 0)).Arrange();
             var content = host.Children[0];
             var toolbar = content.Proposition.Children[0];
-            var button = toolbar.Proposition.Children[index];
+            var commands = toolbar.Proposition.Children[0];
+            var button = commands.Proposition.Children[index];
             var point = new System.Drawing.PointF(
-                content.Offset.X + toolbar.Offset.X + button.Offset.X + button.Proposition.Size.Width / 2,
-                content.Offset.Y + toolbar.Offset.Y + button.Offset.Y + button.Proposition.Size.Height / 2);
+                content.Offset.X + toolbar.Offset.X + commands.Offset.X + button.Offset.X + button.Proposition.Size.Width / 2,
+                content.Offset.Y + toolbar.Offset.Y + commands.Offset.Y + button.Offset.Y + button.Proposition.Size.Height / 2);
             panel.Host.PointerDown(point, CrystalMouseButton.Left);
             panel.Host.PointerUp(point, CrystalMouseButton.Left);
         }

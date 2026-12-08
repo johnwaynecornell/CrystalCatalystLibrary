@@ -28,7 +28,7 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
     private readonly CrystalTextEditor source;
     private readonly CrystalTextEditor result;
     private readonly CrystalText status;
-    private readonly LayoutGroup toolbar;
+    private readonly CrystalToolBar toolbar;
     private readonly LayoutGroup headings;
     private readonly LayoutGroup editors;
     private readonly LayoutGroup images;
@@ -55,17 +55,16 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         ConfigureTextClipboard(result);
         source.Text = drafts[selected];
 
-        var commands = new List<LayoutChild>();
+        toolbar = new CrystalToolBar();
+        Host.Bind(toolbar.Host);
         foreach (var type in Types)
         {
             var selector = MakeButton(type.Label, () => Select(type.Name));
             selectors.Add(type.Name, selector);
-            commands.Add(new(selector.Layout));
         }
-        commands.Add(new(MakeButton("Read Clipboard", Read).Layout));
-        commands.Add(new(MakeButton("Write Clipboard", Write).Layout));
-        commands.Add(new(MakeButton("Copy Result Image", () => WriteImage(useResult: true)).Layout));
-        toolbar = new LayoutGroup(new FlowLayout(itemSpacing: 6, runSpacing: 6), commands);
+        MakeButton("Read Clipboard", Read);
+        MakeButton("Write Clipboard", Write);
+        MakeButton("Copy Result Image", () => WriteImage(useResult: true));
         SetSelectorColor(selectors[selected], active: true);
 
         status = MakeLabel("Choose a type, then read or write the system clipboard.");
@@ -95,7 +94,7 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
             var text = Keep(new CrystalText(label, renderer));
             var button = Keep(new CrystalButton(text));
             button.Activated += _ => execute();
-            Host.Bind(button);
+            toolbar.Add(button);
             return button;
         }
 
@@ -120,7 +119,11 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
     }
 
     public CrystalLayoutHost Host { get; }
-    public event Action? LayoutChanged;
+    public event Action? LayoutChanged
+    {
+        add => Host.LayoutChanged += value;
+        remove => Host.LayoutChanged -= value;
+    }
     public event Action? RedrawRequested;
 
     public void ShowStatus(string message)
@@ -129,8 +132,6 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         message = string.Concat(message.Select(character => char.IsControl(character) ? ' ' : character));
         if (status.Text == message) return;
         status.Text = message;
-        LayoutChanged?.Invoke();
-        RequestRedraw();
     }
 
     public void AfterIdle()
@@ -146,6 +147,7 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
     private void Select(string type)
     {
         if (type == selected) return;
+        bool changesContent = (selected == "image") != (type == "image");
         if (selected != "image") drafts[selected] = source.Text;
         SetSelectorColor(selectors[selected], active: false);
         selected = type;
@@ -153,8 +155,7 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         SetSelectorColor(selectors[selected], active: true);
         if (type != "image") source.Text = drafts[type];
         result.Text = string.Empty;
-        Host.InvalidateLayout();
-        LayoutChanged?.Invoke();
+        if (changesContent) Host.InvalidateLayout();
         ShowStatus(type == "image" ? "Write Clipboard copies the sample. Read Clipboard fills the image preview."
             : $"Selected {type}. Source and result show the original text.");
     }
@@ -176,14 +177,12 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
                 {
                     preview.Image = BlankImage();
                     hasImage = false;
-                    LayoutChanged?.Invoke();
                 }
                 ShowStatus("The clipboard does not contain a raster image.");
                 return;
             }
             preview.Image = image;
             hasImage = true;
-            LayoutChanged?.Invoke();
             ShowStatus($"Read image · {image.Width} × {image.Height}");
             return;
         }
@@ -258,7 +257,7 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         LayoutOrientation orientation)
     {
         if (available.Width < 160 || available.Height < 140) yield break;
-        var commands = toolbar.Suggest(available, LayoutOrientation.Horizontal).FirstOrDefault();
+        var commands = toolbar.Layout.Suggest(available, LayoutOrientation.Horizontal).FirstOrDefault();
         var labels = headings.Suggest((available.Width, 24), LayoutOrientation.Horizontal).FirstOrDefault();
         var info = status.Layout.Suggest((available.Width, 28)).FirstOrDefault();
         if (commands is null || labels is null || info is null) yield break;
@@ -305,6 +304,7 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         if (disposed) return;
         disposed = true;
         Host.Dispose();
+        toolbar.Dispose();
         for (int i = resources.Count - 1; i >= 0; i--) resources[i].Dispose();
     }
 }

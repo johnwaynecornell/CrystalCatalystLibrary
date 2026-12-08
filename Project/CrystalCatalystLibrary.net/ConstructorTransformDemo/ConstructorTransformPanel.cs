@@ -34,7 +34,7 @@ public sealed class ConstructorTransformPanel : ICrystalPanel
     private readonly CrystalText[] headings;
     private readonly CrystalButton[] buttons;
     private readonly EditorTarget[] editors;
-    private readonly CrystalLayoutHost toolbar;
+    private readonly CrystalToolBar toolbar;
     private readonly Func<string?>? readClipboard;
     private RectangleF statusBounds;
     private GlyphLine? statusLine;
@@ -57,9 +57,8 @@ public sealed class ConstructorTransformPanel : ICrystalPanel
         headings = [MakeLabel("Source"), MakeLabel("Constructor"), MakeLabel("Result")];
         buttons = labels.Select(label => new CrystalButton(label)
             { PermittedPresentations = ButtonPresentation.Text }).ToArray();
-        toolbar = new CrystalLayoutHost(new LayoutGroup(new FlowLayout(Gap, Gap),
-            buttons.Select(button => new LayoutChild(button.Layout))));
-        foreach (var button in buttons) toolbar.Bind(button);
+        toolbar = new CrystalToolBar(new FlowLayout(Gap, Gap));
+        foreach (var button in buttons) toolbar.Add(button, useSharedStyle: true);
 
         var editorOptions = new CrystalTextEditorOptions { MultiLine = true, WordWrap = true, AcceptsTab = true };
         editors = Enumerable.Range(0, 3).Select(_ => new EditorTarget(new CrystalTextEditor(RectangleF.Empty, renderer)
@@ -87,7 +86,7 @@ public sealed class ConstructorTransformPanel : ICrystalPanel
         {
             Padding = new SizeF(14, 12), CornerRadius = 8, BorderThickness = 1
         };
-        Host.Bind(toolbar);
+        Host.Bind(toolbar.Host);
         foreach (var heading in headings) Host.Bind(heading);
         foreach (var editor in editors) Host.Bind(editor.Layout, editor.Editor.OnDraw, editor);
         Host.Bind(status, DrawStatus);
@@ -164,7 +163,7 @@ public sealed class ConstructorTransformPanel : ICrystalPanel
             editor.Editor.TextColor = next.EditorText;
             editor.Editor.AccentColor = next.EditorAccent;
         }
-        foreach (var button in buttons) button.Style = buttonStyle;
+        toolbar.Style = buttonStyle;
 
         if (typography || labelPaint || statusPaint) statusLine = null;
         if (statusPaint && !typography && !labelPaint) statusGlyphs.Invalidate();
