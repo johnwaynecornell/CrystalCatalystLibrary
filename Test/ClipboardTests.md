@@ -27,12 +27,19 @@ the library. X11 atom tests run whenever a reachable X11 display is
 available.
 
 ```sh
+cmake --build "$BUILD" --target test_data_interchange crystal-clipboard
 "$BUILD/Test/test_data_interchange" --wayland-native
 ```
 
 The native group requires native clipboard routing. It tests independent
 PNG and BMP publication, simultaneous formats after producer teardown,
-and a 2 MiB replacement transfer. It requires no clipboard utilities.
+and a 2 MiB replacement transfer. It checks native publication separately
+from native paste and requires no clipboard utilities. If the test reports a
+missing owner, the diagnostic names the loaded library path. Use
+`ldd "$BUILD/Test/test_data_interchange"` to check whether the test is picking
+up a copy of the library from another build or staging directory. Deploy the
+executable `crystal-clipboard` beside that library and preserve its execute
+permission.
 
 Running without a flag chooses the X11 group or the Wayland utility
 fallback group according to the test session. `--wayland` explicitly

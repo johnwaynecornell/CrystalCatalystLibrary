@@ -53,6 +53,24 @@ add_executable(crystal-clipboard
         Platform/Linux/Wayland/ClipboardOwnerMain.cpp
         Platform/DynamicLibrary.cpp
         ${WAYLAND_CLIPBOARD_SOURCES})
+# The native library resolves the helper relative to its loaded location.
+# Mirror the shared-library layout even when a preset separates bin and lib.
+get_target_property(clipboard_library_directory CrystalCatalystLibrary LIBRARY_OUTPUT_DIRECTORY)
+if(clipboard_library_directory STREQUAL "clipboard_library_directory-NOTFOUND")
+    set(clipboard_library_directory "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+set_property(TARGET crystal-clipboard PROPERTY RUNTIME_OUTPUT_DIRECTORY "${clipboard_library_directory}")
+foreach(configuration IN ITEMS ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
+    string(TOUPPER "${configuration}" configuration_upper)
+    get_target_property(clipboard_library_directory CrystalCatalystLibrary
+        "LIBRARY_OUTPUT_DIRECTORY_${configuration_upper}")
+    if(clipboard_library_directory)
+        set_property(TARGET crystal-clipboard PROPERTY
+            "RUNTIME_OUTPUT_DIRECTORY_${configuration_upper}" "${clipboard_library_directory}")
+    else()
+        set_property(TARGET crystal-clipboard PROPERTY "RUNTIME_OUTPUT_DIRECTORY_${configuration_upper}")
+    endif()
+endforeach()
 target_link_libraries(crystal-clipboard PRIVATE ${CMAKE_DL_LIBS})
 add_dependencies(CrystalCatalystLibrary crystal-clipboard)
 

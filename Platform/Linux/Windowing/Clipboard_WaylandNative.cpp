@@ -95,14 +95,38 @@ namespace NewAge::NativeWaylandClipboard {
             handle->crystal_window->callbacks.on_clipboard_receive_data(handle, data);
     }
 
-    static std::string OwnerPath() {
+    static std::string OwnerPath(std::string& error) {
         Dl_info location{};
-        if (!dladdr(&pasteContext, &location) || !location.dli_fname) return {};
-        std::error_code error;
-        const auto library = std::filesystem::canonical(location.dli_fname, error);
-        if (error) return {};
-        const auto executable = library.parent_path() / "crystal-clipboard";
-        return access(executable.c_str(), X_OK) == 0 ? executable.string() : std::string{};
+        if (!dladdr(&pasteContext, &location) || !location.dli_fname) {
+            error = "could not identify the loaded Crystal native library";
+            return {};
+        }
+
+        std::error_code pathError;
+        const auto loaded = std::filesystem::absolute(location.dli_fname, pathError);
+        if (pathError) {
+            error = std::string("could not resolve the loaded library path: ") + location.dli_fname;
+            return {};
+        }
+        const auto findOwner = [](const std::filesystem::path& library) -> std::string {
+            const auto executable = library.parent_path() / "crystal-clipboard";
+            std::error_code error;
+            if (std::filesystem::is_regular_file(executable, error) && access(executable.c_str(), X_OK) == 0)
+                return executable.string();
+            return {};
+        };
+        // A deployment can place the helper beside the library's symlink.
+        auto owner = findOwner(loaded);
+        if (!owner.empty()) return owner;
+        const auto resolved = std::filesystem::canonical(loaded, pathError);
+        if (!pathError && resolved.parent_path() != loaded.parent_path()) {
+            owner = findOwner(resolved);
+            if (!owner.empty()) return owner;
+        }
+        error = "no executable crystal-clipboard beside " + loaded.string();
+        if (!pathError && resolved.parent_path() != loaded.parent_path())
+            error += " or beside " + resolved.string();
+        return {};
     }
 
     static int StartOwner(const std::string& path, bool persistent,
@@ -182,13 +206,12 @@ namespace NewAge::NativeWaylandClipboard {
             DataControlClipboard clipboard;
             if (!Open(clipboard, persistent ? "copy-persist" : "copy")) return false;
         }
-        const auto path = OwnerPath();
+        std::string pathError;
+        const auto path = OwnerPath(pathError);
         if (path.empty()) {
-            Diagnostic("Native Wayland clipboard copy unavailable: crystal-clipboard is missing beside the native library");
+            Diagnostic("Native Wayland clipboard copy unavailable: " + pathError);
             return false;
         }
-        Diagnostic(persistent ? "Clipboard backend: Wayland (native data control) operation=copy-persist" :
-                                "Clipboard backend: Wayland (native data control) operation=copy");
         std::vector<std::string> names;
         for (auto* node = DataInterchange_FormatEnum(data); node; node = DataInterchange_FormatEnumNext(node)) {
             utf8_string_struct format;
@@ -238,6 +261,8 @@ namespace NewAge::NativeWaylandClipboard {
         if (lifetimeFd >= 0) close(std::exchange(lifetimeFd, -1));
         if (persistent) close(owner);
         else lifetimeFd = owner;
+        Diagnostic(persistent ? "Clipboard backend: Wayland (native data control) operation=copy-persist" :
+                                "Clipboard backend: Wayland (native data control) operation=copy");
         return true;
     }
 

@@ -1042,6 +1042,32 @@ static void assert_wayland_image(WindowHandle* win, const char* format,
                     "selected image bytes differ from the producer payload");
 }
 
+static void copy_wayland_test_selection(WindowHandle* window, DataInterchange* data,
+                                        bool native, bool persistent = false) {
+    static thread_local bool published = false;
+    static thread_local std::string lastDiagnostic;
+    struct RestoreDiagnostics {
+        DiagnosticMessageCallback previous;
+        ~RestoreDiagnostics() { TheApplication->on_diagnostic_message = previous; }
+    } restore{TheApplication->on_diagnostic_message};
+    published = false;
+    lastDiagnostic.clear();
+    if (native) {
+        TheApplication->on_diagnostic_message = [](utf8_string_struct message) {
+            const std::string_view diagnostic(message.c_str);
+            published |= diagnostic == "Clipboard backend: Wayland (native data control) operation=copy" ||
+                         diagnostic == "Clipboard backend: Wayland (native data control) operation=copy-persist";
+            if (diagnostic.find("Native Wayland clipboard") == 0 || lastDiagnostic.empty())
+                lastDiagnostic = diagnostic;
+            std::cerr << diagnostic << '\n';
+        };
+    }
+    if (persistent) CrystalWindow_ClipboardCopyPersist(window, data);
+    else CrystalWindow_ClipboardCopy(window, data);
+    if (native && !published)
+        throw std::runtime_error("native Wayland publication did not succeed: " + lastDiagnostic);
+}
+
 static void test_wayland_clipboard(bool native) {
     struct Cleanup {
         ~Cleanup() {
@@ -1057,30 +1083,32 @@ static void test_wayland_clipboard(bool native) {
 
     for (const char* format : {"image/png", "image/bmp"}) {
         std::cout << "[TEST] Wayland roundtrip " << format << std::endl;
-        auto* copy = DataInterchange_Create();
-        DataInterchange_FormatAdd(copy, format);
-        CrystalWindow_ClipboardCopy(win, copy);
+        std::unique_ptr<DataInterchange, decltype(&DataInterchange_Free)> copy(
+            DataInterchange_Create(), DataInterchange_Free);
+        DataInterchange_FormatAdd(copy.get(), format);
+        copy_wayland_test_selection(win, copy.get(), native);
         assert_wayland_image(win, format, strcmp(format, "image/png") == 0 ? s_png_payload : s_bmp_payload, native);
-        DataInterchange_Free(copy);
         std::cout << "[PASS] Wayland roundtrip " << format << std::endl;
     }
 
     std::cout << "[TEST] Wayland formats and persistence after producer teardown" << std::endl;
-    auto* copy = DataInterchange_Create();
-    DataInterchange_FormatAdd(copy, "image/bmp");
-    DataInterchange_FormatAdd(copy, "image/png");
-    CrystalWindow_ClipboardCopyPersist(win, copy);
-    DataInterchange_Free(copy);
+    {
+        std::unique_ptr<DataInterchange, decltype(&DataInterchange_Free)> copy(
+            DataInterchange_Create(), DataInterchange_Free);
+        DataInterchange_FormatAdd(copy.get(), "image/bmp");
+        DataInterchange_FormatAdd(copy.get(), "image/png");
+        copy_wayland_test_selection(win, copy.get(), native, true);
+    }
     close_clipboard_test_application();
     win = create_wayland_test_window();
     assert_wayland_image(win, "image/png", s_png_payload, native, !native);
     if (native) {
         assert_wayland_image(win, "image/bmp", s_bmp_payload, true);
         s_png_payload.resize(2 * 1024 * 1024, 0xa5);
-        auto* large = DataInterchange_Create();
-        DataInterchange_FormatAdd(large, "image/png");
-        CrystalWindow_ClipboardCopy(win, large);
-        DataInterchange_Free(large);
+        std::unique_ptr<DataInterchange, decltype(&DataInterchange_Free)> large(
+            DataInterchange_Create(), DataInterchange_Free);
+        DataInterchange_FormatAdd(large.get(), "image/png");
+        copy_wayland_test_selection(win, large.get(), true);
         assert_wayland_image(win, "image/png", s_png_payload, true);
         std::cout << "[PASS] Native Wayland multi-format persistence and large replacement" << std::endl;
         return;
