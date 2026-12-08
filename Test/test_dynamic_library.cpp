@@ -1,9 +1,21 @@
 #include "../Platform/DynamicLibrary.h"
 #include <cassert>
+#include <iostream>
+#include <string_view>
 #include <utility>
 
 int main(int argc, char** argv) {
-    assert(argc == 2);
+    constexpr auto usage = "Usage: test_dynamic_library <absolute-path-to-fixture-library>\n";
+    if (argc != 2) {
+        std::cerr << usage;
+        return 2;
+    }
+    const std::string_view argument = argv[1];
+    if (argument == "--help" || argument == "-h") {
+        std::cout << usage;
+        return 0;
+    }
+
     NewAge::DynamicLibrary library;
     assert(!library.IsLoaded());
     assert(!library.Load("crystal_missing_library_21c81"));

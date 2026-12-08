@@ -42,9 +42,8 @@ stages the executable `crystal-clipboard` beside the shared library in the
 same NewAge `lib` lane. Package both together and preserve the helper's
 execute permission.
 
-Running without a flag prints usage and exits with status 2.
-Use `--help` to show usage with status 0. Pass `--auto` to choose the X11
-group or the Wayland utility fallback group according to the test session. `--wayland` explicitly
+Running without a flag chooses the X11 group or the Wayland utility
+fallback group according to the test session. `--wayland` explicitly
 exercises the utility fallback by setting
 `CRYSTAL_DISABLE_NATIVE_WAYLAND_CLIPBOARD=1` in the test process. With an explicit group, a missing prerequisite or route mismatch
 returns a failure status. The output labels skipped groups separately.

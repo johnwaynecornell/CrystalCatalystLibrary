@@ -1269,20 +1269,7 @@ void test_native_file_uri_helpers() {
 #endif
 
 int main(int argc, char** argv) {
-    const std::string_view group = argc == 2 ? argv[1] : "";
-    const auto usage = [](std::ostream& output) {
-        output << "Usage: test_data_interchange --common|--auto|--x11|--wayland|--wayland-native\n"
-               << "  --common          Run display-independent tests.\n"
-               << "  --auto            Run the group selected for the current session.\n"
-               << "  --x11             Run X11 clipboard integration.\n"
-               << "  --wayland         Run Wayland utility fallback integration.\n"
-               << "  --wayland-native  Run native Wayland clipboard integration.\n"
-               << "  -h, --help        Show this usage.\n";
-    };
-    if (group == "--help" || group == "-h") {
-        usage(std::cout);
-        return 0;
-    }
+    const std::string_view group = argc == 2 ? argv[1] : "--auto";
 #if defined(__linux__)
     if (group == "--wayland-native-produce" || group == "--wayland-native-consume" ||
         group == "--wayland-native-clear")
@@ -1290,7 +1277,7 @@ int main(int argc, char** argv) {
 #endif
     if (argc > 2 || (group != "--auto" && group != "--common" &&
                      group != "--x11" && group != "--wayland" && group != "--wayland-native")) {
-        usage(std::cerr);
+        std::cerr << "Usage: test_data_interchange [--common|--x11|--wayland|--wayland-native]\n";
         return 2;
     }
 
