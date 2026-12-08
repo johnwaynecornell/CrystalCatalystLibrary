@@ -93,4 +93,67 @@ public class CrystalToolBarTests
         group.Dispose();
         Assert.NotEmpty(run.Layout.Suggest((150, 80)));
     }
+
+    [Fact]
+    public void CursorFollowsEligibleTargetsAfterRelocationAndStateChanges()
+    {
+        using var text = new CrystalText("Toggle", new AnsiSkiaRenderer());
+        using var button = new CrystalButton(text) { Cursor = new StandardCrystalCursor(CrystalCursor.Hand) };
+        using var fallbackText = new CrystalText("Other", new AnsiSkiaRenderer());
+        using var fallback = new CrystalButton(fallbackText);
+        using var bar = new CrystalToolBar(new StripLayout(4));
+        bar.Host.Cursor = new StandardCrystalCursor(CrystalCursor.Arrow);
+        bar.Add(button);
+        bar.Add(fallback);
+        var router = new CrystalInteraction();
+        var plan = bar.Layout.Suggest((200, 100), LayoutOrientation.Horizontal).First();
+        bar.Layout.Arrange(plan, (30, 40));
+        router.Add(bar.Host);
+
+        router.PointerMove(31, 41);
+        Assert.True(button.IsHovered);
+        Assert.Equal(CrystalCursor.Hand, router.ResolveCursor()?.GetStandardCursor());
+        router.PointerDown(31, 41, CrystalMouseButton.Left);
+        Assert.True(button.IsPressed);
+
+        button.Enabled = false;
+        router.Refresh();
+        Assert.Same(plan, bar.Host.Accepted);
+        Assert.False(button.IsPressed);
+        Assert.False(button.IsHovered);
+        Assert.Equal(CrystalCursor.Arrow, router.ResolveCursor()?.GetStandardCursor());
+        button.Enabled = true;
+        router.Refresh();
+        Assert.True(button.IsHovered);
+        Assert.Equal(CrystalCursor.Hand, router.ResolveCursor()?.GetStandardCursor());
+
+        bar.Layout.Arrange(plan, (70, 80));
+        router.Refresh();
+        Assert.False(button.IsHovered);
+        Assert.Null(router.ResolveCursor());
+        router.PointerMove(71, 81);
+        Assert.Equal(CrystalCursor.Hand, router.ResolveCursor()?.GetStandardCursor());
+        router.Remove(bar.Host);
+    }
+
+    [Fact]
+    public void ArrangementCommitsTheButtonPresentationRetainedInTheToolbarPlan()
+    {
+        using var bitmap = new SKBitmap(16, 16);
+        using var image = new CrystalImage(SKImage.FromBitmap(bitmap), ownsImage: true);
+        using var text = new CrystalText("Open", new AnsiSkiaRenderer());
+        using var button = new CrystalButton(text, image);
+        using var bar = new CrystalToolBar(new StripLayout());
+        bar.Add(button);
+        var wide = bar.Layout.Suggest((200, 90), LayoutOrientation.Horizontal).First();
+        bar.Layout.Arrange(wide, (4, 7));
+        Assert.Equal(ButtonPresentation.ImageAndText, button.CurrentPresentation);
+        Assert.Same(wide.Children[0].Proposition.Children[0].Proposition, button.Accepted);
+
+        button.PermittedPresentations = ButtonPresentation.Image;
+        Assert.False(wide.IsCurrent);
+        var constrained = bar.Layout.Suggest((36, 29), LayoutOrientation.Horizontal).First();
+        bar.Layout.Arrange(constrained, (4, 7));
+        Assert.Equal(ButtonPresentation.Image, button.CurrentPresentation);
+    }
 }

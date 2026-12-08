@@ -80,6 +80,8 @@ public sealed class ToolBarDemoPanel : ICrystalPanel
         remove => Host.RedrawRequested -= value;
     }
 
+    public string Status => status.Text;
+
     public void ShowStatus(string message) => status.Text = message;
 
     private void ChangeLayout()

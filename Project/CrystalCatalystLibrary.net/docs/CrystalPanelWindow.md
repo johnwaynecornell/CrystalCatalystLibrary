@@ -84,8 +84,10 @@ text without requiring editor checks in the generic window.
 Each tick dispatches idle through the root host once, then calls the panel's
 `AfterIdle()`. A panel can observe a caret or animation transition and request a
 redraw from that hook. An outer panel can forward the hook to embedded panels,
-whose controls already received idle through the root. Embedded panels can
-forward their layout and redraw events to the parent window's subscriptions.
+whose controls already received idle through the root. The window observes
+layout and redraw events from the root host and the panel. Typed host bindings
+propagate control changes through nested hosts. Forward embedded panel events
+when they carry application-specific changes beyond those host notifications.
 Clipboard failures go to `ShowStatus`. Panels still verify their own paste target
 and focus before applying clipboard data.
 

@@ -17,6 +17,7 @@
   <ItemGroup>
     <Reference Include="$(NewAge)\DotNet\Libs\lib\$(Configuration)\$(TargetFramework)\JWCEssentials.net.dll" />
     <ProjectReference Include="../CrystalClipboardDemo/CrystalClipboardDemo.csproj" />
+    <ProjectReference Include="../CrystalToolBarDemo/CrystalToolBarDemo.csproj" />
     <ProjectReference Include="../CrystalCatalystLibrary.net/CrystalCatalystLibrary.net.csproj" />
     <ProjectReference Include="../CrystalSkia.net/CrystalSkia.net.csproj" />
     <ProjectReference Include="../ConstructorTransformDemo/ConstructorTransformDemo.csproj" />
