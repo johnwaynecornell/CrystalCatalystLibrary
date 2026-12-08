@@ -30,10 +30,33 @@ confirms that the compositor processed the requests. Reading the data from a
 separate process verifies that the selection is available to consumers. Survival
 after disconnection depends on another process taking ownership. The probe
 handles transfers on its own thread of execution with nonblocking writes and
-a deadline. A production implementation needs independent transfer progress
-and must keep provider callbacks on their expected application thread. A
-persistent helper would need to own fully materialized payloads and the
-Wayland connection after its producer exits.
+a deadline.
+
+## Production backend
+
+Crystal probes registry and seat capabilities when a Wayland display is
+configured. Discovery and selection share an offer connection owned by
+the paste DataInterchange object. Transfers use a five-second deadline
+and preserve the bytes supplied by the sender. Incoming file URIs and
+recognized BMP and text aliases map to the Crystal format names.
+
+The native build stages `crystal-clipboard` next to the shared library.
+The executable owns the Wayland source in a separate process and serves
+already materialized representations. It multiplexes Wayland events and
+nonblocking transfer pipes. No managed provider runs on that process or
+on a native background thread. Ordinary copy uses a lifetime socket
+closed with the producer window. Persistent copy detaches after the
+compositor processes the publication request, and the helper exits on
+replacement or disconnection. Startup waits up to ten seconds for a
+confirmation. An offer may contain up to 256 representations with a
+combined byte limit of 256 MiB.
+
+The first advertised seat is used for both directions. Access to the
+data-control global is compositor-dependent. Set
+`CRYSTAL_DISABLE_NATIVE_WAYLAND_CLIPBOARD=1` to exercise the compatibility
+route. X11 bridges remain available for visible XWayland windows when
+native clipboard support is unavailable. The optional Wayland utility
+route retains its single-format behavior.
 
 ## Build and provenance
 

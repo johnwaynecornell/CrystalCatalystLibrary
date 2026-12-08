@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <memory>
+#include <poll.h>
 #include <string>
 
 namespace NewAge::Wayland {
@@ -15,6 +16,7 @@ namespace NewAge::Wayland {
         bool Open();
         bool Sync();
         bool Pump(Clock::time_point deadline);
+        int Poll(pollfd* fds, nfds_t count, int timeout);
         void Destroy(wl_proxy*& proxy, uint32_t opcode);
 
         WaylandClientAPI api;

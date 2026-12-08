@@ -1,4 +1,5 @@
 #include <iostream>
+#include <memory>
 #include <vector>
 #include <cassert>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include "../Platform/Linux/CrystalApplication_X11.h"
 #include "../Platform/Linux/Windowing/CrystalWindow_X11.h"
 #include "../Platform/Linux/Windowing/Clipboard_X11.h"
+#include "../Platform/Linux/Windowing/Clipboard_WaylandNative.h"
 #include "../Platform/Linux/Windowing/FileUri_Linux.h"
 #endif
 
@@ -1021,24 +1023,26 @@ static void close_clipboard_test_application() {
 }
 
 static void assert_wayland_image(WindowHandle* win, const char* format,
-                                 const std::vector<uint8_t>& expected, bool pngPriority = false) {
-    auto* paste = CrystalWindow_ClipboardPaste(win);
-    require_wayland(paste && DataInterchange_FormatExists(paste, format), "expected image MIME type is missing");
+                                 const std::vector<uint8_t>& expected, bool native, bool pngPriority = false) {
+    std::unique_ptr<DataInterchange, decltype(&DataInterchange_Free)> paste(
+        CrystalWindow_ClipboardPaste(win), DataInterchange_Free);
+    require_wayland(paste && NativeWaylandClipboard::IsPaste(paste.get()) == native,
+                    "unexpected Wayland clipboard backend");
+    require_wayland(DataInterchange_FormatExists(paste.get(), format), "expected image MIME type is missing");
     if (pngPriority)
-        require_wayland(!DataInterchange_FormatExists(paste, "image/bmp"), "BMP was offered alongside PNG");
+        require_wayland(!DataInterchange_FormatExists(paste.get(), "image/bmp"), "BMP was offered alongside PNG");
 
-    DataInterchange_Select(paste, format);
+    DataInterchange_Select(paste.get(), format);
     utf8_string_struct selected;
     void* bytes = nullptr;
     size_t size = 0;
-    DataInterchange_SelectionReveal(paste, &selected, &bytes, &size);
+    DataInterchange_SelectionReveal(paste.get(), &selected, &bytes, &size);
     require_wayland(selected && strcmp(selected, format) == 0, "unexpected selected image format");
     require_wayland(bytes && size == expected.size() && memcmp(bytes, expected.data(), size) == 0,
                     "selected image bytes differ from the producer payload");
-    DataInterchange_Free(paste);
 }
 
-static void test_wayland_clipboard() {
+static void test_wayland_clipboard(bool native) {
     struct Cleanup {
         ~Cleanup() {
             if (TheApplication) {
@@ -1056,12 +1060,12 @@ static void test_wayland_clipboard() {
         auto* copy = DataInterchange_Create();
         DataInterchange_FormatAdd(copy, format);
         CrystalWindow_ClipboardCopy(win, copy);
-        assert_wayland_image(win, format, strcmp(format, "image/png") == 0 ? s_png_payload : s_bmp_payload);
+        assert_wayland_image(win, format, strcmp(format, "image/png") == 0 ? s_png_payload : s_bmp_payload, native);
         DataInterchange_Free(copy);
         std::cout << "[PASS] Wayland roundtrip " << format << std::endl;
     }
 
-    std::cout << "[TEST] Wayland PNG priority and persistence after producer teardown" << std::endl;
+    std::cout << "[TEST] Wayland formats and persistence after producer teardown" << std::endl;
     auto* copy = DataInterchange_Create();
     DataInterchange_FormatAdd(copy, "image/bmp");
     DataInterchange_FormatAdd(copy, "image/png");
@@ -1069,8 +1073,19 @@ static void test_wayland_clipboard() {
     DataInterchange_Free(copy);
     close_clipboard_test_application();
     win = create_wayland_test_window();
-    assert_wayland_image(win, "image/png", s_png_payload, true);
-    std::cout << "[PASS] Wayland PNG priority and persistence after producer teardown" << std::endl;
+    assert_wayland_image(win, "image/png", s_png_payload, native, !native);
+    if (native) {
+        assert_wayland_image(win, "image/bmp", s_bmp_payload, true);
+        s_png_payload.resize(2 * 1024 * 1024, 0xa5);
+        auto* large = DataInterchange_Create();
+        DataInterchange_FormatAdd(large, "image/png");
+        CrystalWindow_ClipboardCopy(win, large);
+        DataInterchange_Free(large);
+        assert_wayland_image(win, "image/png", s_png_payload, true);
+        std::cout << "[PASS] Native Wayland multi-format persistence and large replacement" << std::endl;
+        return;
+    }
+    std::cout << "[PASS] Wayland utility PNG priority and persistence after producer teardown" << std::endl;
 
     for (const char* command : {"timeout 8s wl-copy --type image/x-bmp",
                                 "timeout 8s wl-copy --type image/x-MS-bmp"}) {
@@ -1082,7 +1097,7 @@ static void test_wayland_clipboard() {
         const auto written = fwrite(s_bmp_payload.data(), 1, s_bmp_payload.size(), producer);
         const int status = pclose(producer);
         require_wayland(written == s_bmp_payload.size() && status == 0, "wl-copy alias publication failed");
-        assert_wayland_image(win, "image/bmp", s_bmp_payload);
+        assert_wayland_image(win, "image/bmp", s_bmp_payload, false);
         std::cout << "[PASS] Wayland MIME alias" << std::endl;
     }
 
@@ -1184,8 +1199,8 @@ void test_native_file_uri_helpers() {
 int main(int argc, char** argv) {
     const std::string_view group = argc == 2 ? argv[1] : "--auto";
     if (argc > 2 || (group != "--auto" && group != "--common" &&
-                     group != "--x11" && group != "--wayland")) {
-        std::cerr << "Usage: test_data_interchange [--common|--x11|--wayland]\n";
+                     group != "--x11" && group != "--wayland" && group != "--wayland-native")) {
+        std::cerr << "Usage: test_data_interchange [--common|--x11|--wayland|--wayland-native]\n";
         return 2;
     }
 
@@ -1207,6 +1222,7 @@ int main(int argc, char** argv) {
     }
     // All clipboard fixtures run with hidden X11 windows.
     const bool wayland = ShouldUseWaylandClipboard();
+    const bool nativeWayland = group == "--wayland-native";
     const bool managerPresent = !wayland &&
         XGetSelectionOwner(display, XInternAtom(display, "CLIPBOARD_MANAGER", False)) != None;
     XCloseDisplay(display);
@@ -1214,19 +1230,21 @@ int main(int argc, char** argv) {
     test_x11_files_advertisement_and_validation();
 
     std::cout << "[BACKEND] Clipboard for hidden test windows: "
-              << (wayland ? "Wayland (wl-copy/wl-paste)" : "X11") << std::endl;
-    if ((group == "--x11" && wayland) || (group == "--wayland" && !wayland)) {
+              << (nativeWayland ? "Wayland (native data control)" : wayland ? "Wayland (wl-copy/wl-paste)" : "X11") << std::endl;
+    if ((group == "--x11" && wayland) || ((group == "--wayland" || nativeWayland) && !wayland)) {
         std::cerr << "[FAIL] Requested clipboard backend differs from production selection.\n";
         return 1;
     }
     if (wayland) {
+        // This group covers the utility fallback, including its one-format policy.
+        if (!nativeWayland) setenv("CRYSTAL_DISABLE_NATIVE_WAYLAND_CLIPBOARD", "1", 1);
         std::cout << "[SKIP] X11 clipboard integration: Wayland selected.\n";
-        if (std::system("command -v wl-copy >/dev/null && command -v wl-paste >/dev/null && command -v timeout >/dev/null") != 0) {
+        if (!nativeWayland && std::system("command -v wl-copy >/dev/null && command -v wl-paste >/dev/null && command -v timeout >/dev/null") != 0) {
             std::cout << "[SKIP] Wayland clipboard integration: wl-copy, wl-paste and timeout are required.\n";
             return group == "--auto" ? 0 : 1;
         }
         try {
-            test_wayland_clipboard();
+            test_wayland_clipboard(nativeWayland);
         } catch (const std::exception& error) {
             std::cerr << "[FAIL] Wayland clipboard integration: " << error.what() << '\n';
             return 1;
@@ -1246,7 +1264,7 @@ int main(int argc, char** argv) {
         }
     }
 #else
-    if (group == "--x11" || group == "--wayland") {
+    if (group == "--x11" || group == "--wayland" || group == "--wayland-native") {
         std::cerr << "[SKIP] Linux clipboard integration requires Linux.\n";
         return 1;
     }

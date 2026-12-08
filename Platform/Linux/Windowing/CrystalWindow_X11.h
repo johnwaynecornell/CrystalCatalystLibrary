@@ -31,6 +31,8 @@ namespace NewAge {
         Atom property_atom = None;   // the property we expect data on (e.g., CRYSTAL_SELECTION)
         Atom expected_selection = None;
         std::vector<Atom> advertised_atoms;
+        int waylandClipboardOwner = -1;
+        void ReleaseWaylandClipboard();
         bool clipboard_pending = false;
         bool clipboard_persist_pending = false;
         bool clipboard_persist_success = false;

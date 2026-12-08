@@ -78,22 +78,30 @@ large selections.
 
 Windows writes materialize formats before transferring ownership. X11
 typically provides data on request while the window owns the selection.
-Persistence after that window closes depends on an external clipboard
-manager. Visible XWayland windows use the desktop's X11 bridge. When the
-existing Wayland command backend is selected, it uses `wl-copy` and
-`wl-paste` and publishes one preferred MIME representation per write.
-PNG takes priority when offered. Otherwise, it uses the first supported
-BMP, plain text, HTML, or file URI representation in enumeration order,
-or the first offered format if none of those are present. This is a
-policy of the current command backend. Wayland can represent multiple
-MIME types in a single offer.
+X11 persistence transfers bytes to an external clipboard manager via
+`SAVE_TARGETS`.
 
-The Wayland publisher keeps serving the selection after the Crystal
-producer exits, while the compositor and `wl-copy` owner remain
-available. The X11 persistence path transfers bytes to an external
-clipboard manager via `SAVE_TARGETS`. See the
-[native clipboard test guide](../../../Test/ClipboardTests.md) for backend
-selection, isolation, and test commands.
+On Wayland, Crystal prefers the native backend when it can bind
+`ext_data_control_manager_v1` and a seat. It advertises the supplied MIME
+representations together and reads each representation independently.
+For native publication, deploy the Crystal-built `crystal-clipboard`
+executable beside `libCrystalCatalystLibrary.so`. The build stages them
+together. Crystal materializes the offered bytes on the calling thread
+and passes them to the owner through a private socket. Ordinary copy
+ends when the source window closes. Persistent copy keeps serving the
+materialized bytes after the producer exits, until another owner replaces
+the selection or the compositor disconnects.
+
+When native support is unavailable, visible XWayland windows can use
+the desktop's X11 bridge for interactive copy and paste. The utility
+fallback uses `wl-copy` and `wl-paste`. It publishes one representation
+per write, with PNG first, then the first BMP, plain text, HTML, or file
+URI in enumeration order, then the first format if none match. Utility
+publication lasts as long as the compositor and `wl-copy` owner are
+available.
+
+See the [native clipboard test guide](../../../Test/ClipboardTests.md)
+for backend prerequisites and isolated test commands.
 
 ## ClipboardDemoPanel
 

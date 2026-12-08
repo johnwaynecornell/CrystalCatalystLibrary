@@ -66,4 +66,7 @@ add_subdirectory(Test)
 add_subdirectory(Tools/clipboard_html)
 
 shuttle(CrystalCatalystLibrary lib)
+if(TARGET crystal-clipboard)
+    shuttle(crystal-clipboard lib)
+endif()
  

@@ -1,5 +1,6 @@
 #include "Clipboard_X11.h"
 #include "Clipboard_Wayland.h"
+#include "Clipboard_WaylandNative.h"
 
 #include <algorithm>
 #include <chrono>
@@ -196,6 +197,7 @@ namespace NewAge {
         data->selection_type = DataInterchange::E_CLIPBOARD;
 
         auto* xwin = static_cast<CrystalWindow_X11*>(handle->crystal_window);
+        if (NativeWaylandClipboard::TryPaste(data)) return data;
         if (UseWaylandClipboard("paste/show-avail", xwin)) {
             data->context = &waylandPasteContext;
             Clipboard_Wayland::Paste(handle, data);
@@ -243,6 +245,7 @@ namespace NewAge {
         data->selection_type = DataInterchange::E_CLIPBOARD;
 
         data->provide_chosen = DataInterchange::provide_for_clipboard;
+        if (NativeWaylandClipboard::TryCopy(handle, data, false, xwin->waylandClipboardOwner)) return;
         if (UseWaylandClipboard("copy", xwin)) {
             Clipboard_Wayland::CopyPersist(handle, data);
             return;
@@ -296,8 +299,7 @@ namespace NewAge {
         data->selection_type = DataInterchange::E_CLIPBOARD;
         data->provide_chosen = DataInterchange::provide_for_clipboard;
 
-        xwin->current_clipboard_provide_data = data;
-
+        if (NativeWaylandClipboard::TryCopy(handle, data, true, xwin->waylandClipboardOwner)) return;
         if (UseWaylandClipboard("copy-persist")) {
             Clipboard_Wayland::CopyPersist(handle, data);
             return;
@@ -308,6 +310,8 @@ namespace NewAge {
             handleDataInterchangeError(handle, data, "Clipboard persistence failed: no clipboard manager running (CLIPBOARD_MANAGER owner is None).");
             return;
         }
+
+        xwin->current_clipboard_provide_data = data;
 
         // 2. Acquire CLIPBOARD selection ownership
         XSetSelectionOwner(xwin->display, AppX11->atoms.clipboard, xwin->window, CurrentTime);
@@ -360,6 +364,7 @@ namespace NewAge {
 
     void CrystalWindow_ClipboardClear()
     {
+        if (NativeWaylandClipboard::TryClear()) return;
         if (UseWaylandClipboard("clear")) {
             Clipboard_Wayland::Clear();
             return;
@@ -437,6 +442,10 @@ namespace NewAge {
 
 
     void DataInterchange_Select(DataInterchange* data, utf8_string_struct format) {
+        if (NativeWaylandClipboard::IsPaste(data)) {
+            NativeWaylandClipboard::Select(data, format);
+            return;
+        }
         if (data->context == &waylandPasteContext) {
             Clipboard_Wayland::Select(data, format);
             return;

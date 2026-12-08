@@ -42,6 +42,20 @@ set(PLATFORM_SOURCES
         Platform/Linux/Fonts/Fonts.h
 )
 
+set(WAYLAND_CLIPBOARD_SOURCES
+        Platform/Linux/Wayland/WaylandClientAPI.cpp
+        Platform/Linux/Wayland/DataControlConnection.cpp
+        Platform/Linux/Wayland/DataControlClipboard.cpp
+)
+list(APPEND PLATFORM_SOURCES ${WAYLAND_CLIPBOARD_SOURCES}
+        Platform/Linux/Windowing/Clipboard_WaylandNative.cpp)
+add_executable(crystal-clipboard
+        Platform/Linux/Wayland/ClipboardOwnerMain.cpp
+        Platform/DynamicLibrary.cpp
+        ${WAYLAND_CLIPBOARD_SOURCES})
+target_link_libraries(crystal-clipboard PRIVATE ${CMAKE_DL_LIBS})
+add_dependencies(CrystalCatalystLibrary crystal-clipboard)
+
 target_link_libraries(CrystalCatalystLibrary PUBLIC pthread X11 GL Xcursor)
 
 #include_directories(${CMAKE_CURRENT_LIST_DIR})

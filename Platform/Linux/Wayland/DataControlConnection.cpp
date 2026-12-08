@@ -92,30 +92,32 @@ namespace NewAge::Wayland {
         return done && error.empty();
     }
 
-    bool DataControlConnection::Pump(Clock::time_point deadline) {
-        if (!error.empty()) return false;
-        if (Clock::now() >= deadline) {
-            error = "Wayland clipboard connection timed out";
-            return false;
-        }
+    int DataControlConnection::Poll(pollfd* fds, nfds_t count, int timeout) {
+        if (!error.empty()) return -1;
         const int pending = api.dispatchPending(display);
-        if (pending > 0) return error.empty();
-        if (pending == 0) {
+        if (pending >= 0 && error.empty()) {
             const int flushed = api.flush(display);
             if (flushed >= 0 || errno == EAGAIN) {
-                pollfd socket{api.fd(display), static_cast<short>(POLLIN | (flushed < 0 ? POLLOUT : 0)), 0};
-                const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
-                int ready = poll(&socket, 1, remaining.count() > 0 ? remaining.count() : 0);
-                if (ready < 0 && errno == EINTR) return true;
-                if (ready == 0) {
-                    error = "Wayland clipboard connection timed out";
-                    return false;
-                }
-                if (ready > 0 && !(socket.revents & (POLLERR | POLLHUP | POLLNVAL)) &&
-                    (!(socket.revents & POLLIN) || api.dispatch(display) >= 0)) return error.empty();
+                fds[0] = {api.fd(display), static_cast<short>(POLLIN | (flushed < 0 ? POLLOUT : 0)), 0};
+                const int ready = poll(fds, count, pending ? 0 : timeout);
+                if (ready < 0 && errno == EINTR) return 1;
+                if (ready >= 0 && !(fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) &&
+                    (!(fds[0].revents & POLLIN) || api.dispatch(display) >= 0))
+                    return error.empty() ? (pending && !ready ? 1 : ready) : -1;
             }
         }
-        error = "Wayland clipboard connection lost";
+        if (error.empty()) error = "Wayland clipboard connection lost";
+        return -1;
+    }
+
+    bool DataControlConnection::Pump(Clock::time_point deadline) {
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
+        pollfd socket{};
+        if (remaining.count() > 0) {
+            const int ready = Poll(&socket, 1, remaining.count());
+            if (ready != 0) return ready > 0;
+        }
+        error = "Wayland clipboard connection timed out";
         return false;
     }
 }

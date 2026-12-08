@@ -20,15 +20,24 @@ clipboard file persistence and replaces the current selection.
 ## Linux integration
 
 The clipboard integration fixtures use hidden X11 windows, including on
-a Wayland desktop. They consult the production selector. A hidden window
-in a session with a configured `WAYLAND_DISPLAY` uses `wl-copy` and
-`wl-paste`. A visible XWayland window can use the X11 clipboard bridge
-for interactive copy and paste. X11 atom tests run whenever a reachable
-X11 display is available, even when the clipboard fixtures use Wayland.
+a Wayland desktop. The native Wayland group requires a compositor that
+exposes `ext_data_control_manager_v1`, plus a reachable XWayland display
+for window creation. The native build places `crystal-clipboard` beside
+the library. X11 atom tests run whenever a reachable X11 display is
+available.
 
-Running without a flag automatically chooses the applicable group.
-`--x11` and `--wayland` check that production selects the requested
-route. With an explicit group, a missing prerequisite or route mismatch
+```sh
+"$BUILD/Test/test_data_interchange" --wayland-native
+```
+
+The native group requires native clipboard routing. It tests independent
+PNG and BMP publication, simultaneous formats after producer teardown,
+and a 2 MiB replacement transfer. It requires no clipboard utilities.
+
+Running without a flag chooses the X11 group or the Wayland utility
+fallback group according to the test session. `--wayland` explicitly
+exercises the utility fallback by setting
+`CRYSTAL_DISABLE_NATIVE_WAYLAND_CLIPBOARD=1` in the test process. With an explicit group, a missing prerequisite or route mismatch
 returns a failure status. The output labels skipped groups separately.
 
 Integration runs replace the active clipboard. Prefer a disposable
@@ -71,7 +80,7 @@ dotnet run --project Project/ClipFlowPack/ClipFlow.Smoke/ClipFlow.Smoke.csproj
 
 Use an isolated clipboard for the smoke suite. Real X11 smoke runs
 require a clipboard manager for cross-process persistence. Real Wayland
-smoke runs require the clipboard utilities in the compositor session.
+smoke runs can use the native backend or the utility fallback.
 See the [ClipFlow smoke guide](../Project/ClipFlowPack/ClipFlow.Smoke/README.md).
 
 ## Native Wayland data-control probe

@@ -160,6 +160,9 @@ namespace NewAge {
 
         if (formats.empty()) return ToolError(handle, data, "copy", "no advertised formats");
 
+        if (formats.size() > 1)
+            Application_DiagnosticMessage("Wayland utility clipboard fallback publishes one of the offered formats.");
+
         std::string target_format;
         for (const auto& fmt : formats) {
             if (fmt == "image/png") { target_format = fmt; break; }
