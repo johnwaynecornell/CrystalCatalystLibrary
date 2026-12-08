@@ -97,3 +97,24 @@ See [the publication probe](../Platform/Linux/Wayland/README.md) for the
 independent PNG and BMP retrieval test on a compositor exposing
 `ext_data_control_manager_v1`. The existing utility fallback tests continue
 to exercise single-representation publication.
+
+## Packaged Wayland lifecycle
+
+Run this from the repository root in a disposable Wayland session with
+XWayland and `ext_data_control_manager_v1`. The script requires Python 3,
+`readelf`, and `ldd`. It replaces and clears the session clipboard.
+
+```sh
+cmake --build "$BUILD" --target test_data_interchange crystal-clipboard
+python3 Test/test_wayland_clipboard_package.py "$BUILD"
+```
+
+The script copies the library, owner, and test into a temporary directory
+whose path contains spaces. It verifies that the test resolves the copied
+library, checks linkage for both packaged binaries, and runs the producer
+and consumer from a separate working directory. The consumer reads PNG,
+BMP via an offered alias, plain text, HTML, and file URIs after the
+producer process exits. The script tracks the owner processes by their
+packaged executable path and verifies exit after replacement and clear.
+It then removes only the temporary helper and checks the missing-helper
+diagnostic and the compatibility copy attempt with a local stub.

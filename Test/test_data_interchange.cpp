@@ -1022,13 +1022,13 @@ static void close_clipboard_test_application() {
     TheApplication = nullptr;
 }
 
-static void assert_wayland_image(WindowHandle* win, const char* format,
+static void assert_wayland_payload(WindowHandle* win, const char* format,
                                  const std::vector<uint8_t>& expected, bool native, bool pngPriority = false) {
     std::unique_ptr<DataInterchange, decltype(&DataInterchange_Free)> paste(
         CrystalWindow_ClipboardPaste(win), DataInterchange_Free);
     require_wayland(paste && NativeWaylandClipboard::IsPaste(paste.get()) == native,
                     "unexpected Wayland clipboard backend");
-    require_wayland(DataInterchange_FormatExists(paste.get(), format), "expected image MIME type is missing");
+    require_wayland(DataInterchange_FormatExists(paste.get(), format), "expected clipboard MIME type is missing");
     if (pngPriority)
         require_wayland(!DataInterchange_FormatExists(paste.get(), "image/bmp"), "BMP was offered alongside PNG");
 
@@ -1037,9 +1037,9 @@ static void assert_wayland_image(WindowHandle* win, const char* format,
     void* bytes = nullptr;
     size_t size = 0;
     DataInterchange_SelectionReveal(paste.get(), &selected, &bytes, &size);
-    require_wayland(selected && strcmp(selected, format) == 0, "unexpected selected image format");
+    require_wayland(selected && strcmp(selected, format) == 0, "unexpected selected clipboard format");
     require_wayland(bytes && size == expected.size() && memcmp(bytes, expected.data(), size) == 0,
-                    "selected image bytes differ from the producer payload");
+                    "selected bytes differ from the producer payload");
 }
 
 static void copy_wayland_test_selection(WindowHandle* window, DataInterchange* data,
@@ -1068,6 +1068,50 @@ static void copy_wayland_test_selection(WindowHandle* window, DataInterchange* d
         throw std::runtime_error("native Wayland publication did not succeed: " + lastDiagnostic);
 }
 
+static std::vector<uint8_t> process_fixture_bytes(std::string_view format) {
+    if (format == "image/png") return create_binary_png_data();
+    if (format == "image/x-bmp" || format == "image/bmp") return create_binary_bmp_data();
+    std::string_view text;
+    if (format == "text/plain") text = "Clipboard fixture\r\n";
+    if (format == "text/html") text = "<p>Clipboard fixture</p>\n";
+    if (format == "text/file-uri") text = "/tmp/Crystal clipboard # test.txt\n";
+    return {text.begin(), text.end()};
+}
+
+// Invoked in separate processes by test_wayland_clipboard_package.py.
+static int run_wayland_process_fixture(std::string_view operation) {
+    try {
+        XInitThreads();
+        auto* display = XOpenDisplay(nullptr);
+        require_wayland(display != nullptr, "process fixture requires a reachable XWayland display");
+        XCloseDisplay(display);
+        auto* window = create_wayland_test_window();
+        if (operation == "--wayland-native-produce") {
+            window->crystal_window->callbacks.on_clipboard_provide_chosen =
+                [](WindowHandle*, DataInterchange* data, utf8_string_struct format) {
+                    auto bytes = process_fixture_bytes(format.c_str);
+                    DataInterchange_SelectionSet(data, format, bytes.data(), bytes.size());
+                };
+            std::unique_ptr<DataInterchange, decltype(&DataInterchange_Free)> copy(
+                DataInterchange_Create(), DataInterchange_Free);
+            for (const char* format : {"image/png", "image/x-bmp", "text/plain", "text/html", "text/file-uri"})
+                DataInterchange_FormatAdd(copy.get(), format);
+            copy_wayland_test_selection(window, copy.get(), true, true);
+        } else if (operation == "--wayland-native-consume") {
+            for (const char* format : {"image/png", "image/bmp", "text/plain", "text/html", "text/file-uri"})
+                assert_wayland_payload(window, format, process_fixture_bytes(format), true);
+        } else {
+            CrystalWindow_ClipboardClear();
+        }
+        close_clipboard_test_application();
+        return 0;
+    } catch (const std::exception& error) {
+        if (TheApplication) close_clipboard_test_application();
+        std::cerr << "[FAIL] " << error.what() << '\n';
+        return 1;
+    }
+}
+
 static void test_wayland_clipboard(bool native) {
     struct Cleanup {
         ~Cleanup() {
@@ -1087,7 +1131,7 @@ static void test_wayland_clipboard(bool native) {
             DataInterchange_Create(), DataInterchange_Free);
         DataInterchange_FormatAdd(copy.get(), format);
         copy_wayland_test_selection(win, copy.get(), native);
-        assert_wayland_image(win, format, strcmp(format, "image/png") == 0 ? s_png_payload : s_bmp_payload, native);
+        assert_wayland_payload(win, format, strcmp(format, "image/png") == 0 ? s_png_payload : s_bmp_payload, native);
         std::cout << "[PASS] Wayland roundtrip " << format << std::endl;
     }
 
@@ -1101,15 +1145,15 @@ static void test_wayland_clipboard(bool native) {
     }
     close_clipboard_test_application();
     win = create_wayland_test_window();
-    assert_wayland_image(win, "image/png", s_png_payload, native, !native);
+    assert_wayland_payload(win, "image/png", s_png_payload, native, !native);
     if (native) {
-        assert_wayland_image(win, "image/bmp", s_bmp_payload, true);
+        assert_wayland_payload(win, "image/bmp", s_bmp_payload, true);
         s_png_payload.resize(2 * 1024 * 1024, 0xa5);
         std::unique_ptr<DataInterchange, decltype(&DataInterchange_Free)> large(
             DataInterchange_Create(), DataInterchange_Free);
         DataInterchange_FormatAdd(large.get(), "image/png");
         copy_wayland_test_selection(win, large.get(), true);
-        assert_wayland_image(win, "image/png", s_png_payload, true);
+        assert_wayland_payload(win, "image/png", s_png_payload, true);
         std::cout << "[PASS] Native Wayland multi-format persistence and large replacement" << std::endl;
         return;
     }
@@ -1125,7 +1169,7 @@ static void test_wayland_clipboard(bool native) {
         const auto written = fwrite(s_bmp_payload.data(), 1, s_bmp_payload.size(), producer);
         const int status = pclose(producer);
         require_wayland(written == s_bmp_payload.size() && status == 0, "wl-copy alias publication failed");
-        assert_wayland_image(win, "image/bmp", s_bmp_payload, false);
+        assert_wayland_payload(win, "image/bmp", s_bmp_payload, false);
         std::cout << "[PASS] Wayland MIME alias" << std::endl;
     }
 
@@ -1226,6 +1270,11 @@ void test_native_file_uri_helpers() {
 
 int main(int argc, char** argv) {
     const std::string_view group = argc == 2 ? argv[1] : "--auto";
+#if defined(__linux__)
+    if (group == "--wayland-native-produce" || group == "--wayland-native-consume" ||
+        group == "--wayland-native-clear")
+        return run_wayland_process_fixture(group);
+#endif
     if (argc > 2 || (group != "--auto" && group != "--common" &&
                      group != "--x11" && group != "--wayland" && group != "--wayland-native")) {
         std::cerr << "Usage: test_data_interchange [--common|--x11|--wayland|--wayland-native]\n";
