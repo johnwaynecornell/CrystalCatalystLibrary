@@ -37,9 +37,10 @@ and a 2 MiB replacement transfer. It checks native publication separately
 from native paste and requires no clipboard utilities. If the test reports a
 missing owner, the diagnostic names the loaded library path. Use
 `ldd "$BUILD/Test/test_data_interchange"` to check whether the test is picking
-up a copy of the library from another build or staging directory. Deploy the
-executable `crystal-clipboard` beside that library and preserve its execute
-permission.
+up a copy of the library from another build or staging directory. The build
+stages the executable `crystal-clipboard` beside the shared library in the
+same NewAge `lib` lane. Package both together and preserve the helper's
+execute permission.
 
 Running without a flag chooses the X11 group or the Wayland utility
 fallback group according to the test session. `--wayland` explicitly
