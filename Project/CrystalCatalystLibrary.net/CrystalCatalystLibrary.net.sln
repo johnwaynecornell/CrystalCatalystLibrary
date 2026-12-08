@@ -32,6 +32,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		docs\GlyphRealization.md = docs\GlyphRealization.md
 		docs\README.md = docs\README.md
 		docs\CrystalCursors.md = docs\CrystalCursors.md
+		docs\CrystalControlExtensibility.md = docs\CrystalControlExtensibility.md
+		docs\CrystalInvalidation.md = docs\CrystalInvalidation.md
+		docs\CrystalToolBar.md = docs\CrystalToolBar.md
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenGLCrystalTest_Ribbon", "OpenGLCrystalTest_Ribbon\OpenGLCrystalTest_Ribbon.csproj", "{39F8C3B9-333C-48C4-866B-823E4D0B0537}"
@@ -61,6 +64,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalClipboardDemo", "CrystalClipboardDemo\CrystalClipboardDemo.csproj", "{EBDBF833-EB8C-4A9F-B4FD-8B2A35D0665B}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalCursorDemo", "CrystalCursorDemo\CrystalCursorDemo.csproj", "{F7553A13-FA35-4F77-B80E-C7891F2EA7E4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalToolBarDemo", "CrystalToolBarDemo\CrystalToolBarDemo.csproj", "{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -348,6 +353,18 @@ Global
 		{F7553A13-FA35-4F77-B80E-C7891F2EA7E4}.Release|x64.Build.0 = Release|Any CPU
 		{F7553A13-FA35-4F77-B80E-C7891F2EA7E4}.Release|x86.ActiveCfg = Release|Any CPU
 		{F7553A13-FA35-4F77-B80E-C7891F2EA7E4}.Release|x86.Build.0 = Release|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Debug|x64.Build.0 = Debug|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Debug|x86.Build.0 = Debug|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|x64.ActiveCfg = Release|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|x64.Build.0 = Release|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|x86.ActiveCfg = Release|Any CPU
+		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

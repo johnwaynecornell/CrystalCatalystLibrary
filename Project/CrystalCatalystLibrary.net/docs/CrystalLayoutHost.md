@@ -34,8 +34,10 @@ those slots according to its own layout contract.
 The owner of a binding retains responsibility for disposal. Unbind or detach
 borrowed controls before disposal. Unbinding, removing an active target from the
 next plan, and disposing the host clear the associated router state. The host
-maintains no subscriptions to child layout events. Remove the host from its
-parent router before disposal.
+forwards notifications from the binding's `ICrystalInvalidation` source.
+Generic bindings observe the input target when it implements the interface,
+or accept an explicit source, including a passive visual element. Unbinding
+and disposal detach those subscriptions. See [Crystal invalidation](CrystalInvalidation.md). Remove the host from its parent router before disposal.
 
 The accepted host proposition contains the exact child proposition and padding
 offset. Its outer bounds are in parent-surface coordinates; all content bounds
@@ -61,7 +63,10 @@ including unbound layout participants. Group arrangement checks the tree before
 committing siblings. As elsewhere in CrystalLayout, a custom participant must
 explicitly invalidate mutable sizing inputs. Font policy changes discovered lazily
 by an element remain subject to that element's existing invalidation behavior.
-After changes, negotiate a new plan and refresh the parent router.
+`LayoutChanged` asks the container to negotiate a new plan and repaint.
+`RedrawRequested` asks it to repaint the current plan. Host frame changes
+and same-dimension image replacements follow the redraw path. After
+renegotiation, refresh the parent router.
 
 ## Nested input and focus
 

@@ -47,7 +47,10 @@ glyphs in a line. The fitter treats over-budget sizes as infeasible.
 
 `CrystalImage` draws a Skia image with linear sampling and preserves non-square
 aspect ratios. By default the image is borrowed. With `ownsImage: true`, replacing
-or disposing the image element disposes its old image.
+or disposing the image element disposes its old image. Replacing an image
+with another of the same dimensions preserves its layout and emits
+`RedrawRequested`. Different dimensions expire saved plans and emit
+`LayoutChanged`.
 
 ## Button composition and input
 
@@ -99,7 +102,9 @@ receives the canvas and button and can inspect `Bounds`, `Enabled`, `IsFocused`,
 `Bounds`. The button restores the canvas state before drawing its content. Treat
 the supplied button and canvas as borrowed during the call. Frame properties are
 visual and leave layout and glyph realization intact. Change `Padding` if a
-different frame needs more space for content.
+different frame needs more space for content. Frame and enabled-state changes
+emit `RedrawRequested` through [ICrystalInvalidation](CrystalInvalidation.md). Call `RequestRedraw()` when state read by a frame
+delegate changes. See [CrystalToolBar](CrystalToolBar.md) for examples.
 
 CrystalText uses its existing renderer, explicit font, or injected GlyphContext for
 styling. Paint policy and sizing remain independent of the button frame.

@@ -16,7 +16,7 @@ public enum ButtonPresentation
 }
 
 /// <summary>An interaction target with borrowed, independently arranged visual content.</summary>
-public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalCursor
+public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalInvalidation, ICrystalCursor
 {
     private readonly CrystalCursorSlot cursor = new();
 
@@ -49,6 +49,7 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     private CrystalButtonStyle style = CrystalButtonStyle.Default;
     private SizeF padding => style.Padding;
     private float gap => style.ContentSpacing;
+    private Action<SKCanvas, CrystalButton>? drawFrame;
     private bool enabled = true;
     private bool pointerDown;
     private bool hovered;
@@ -60,8 +61,12 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
         Text = text;
         Image = image;
         participant = new LayoutParticipant(Suggest, Arrange);
-        if (Text is not null) Text.Changed += ContentChanged;
-        if (Image is not null) Image.Changed += ContentChanged;
+        if (Text is not null) Text.LayoutChanged += ContentChanged;
+        if (Image is not null)
+        {
+            Image.LayoutChanged += ContentChanged;
+            Image.RedrawRequested += RequestRedraw;
+        }
     }
 
     public CrystalText? Text { get; }
@@ -77,6 +82,12 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     /// <summary>Raised when configuration or content invalidates a saved layout.</summary>
     public event Action? LayoutChanged;
 
+    /// <summary>Raised for presentation changes that preserve the arranged geometry.</summary>
+    public event Action? RedrawRequested;
+
+    /// <summary>Requests repaint after application state used by a drawing delegate changes.</summary>
+    public void RequestRedraw() => RedrawRequested?.Invoke();
+
     public CrystalButtonStyle Style
     {
         get => style;
@@ -91,7 +102,9 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
             style = value;
             if (spacingChanged) combined = null;
             // Applying a text override raises the existing content invalidation.
-            if (Text?.ApplyFontAppearance(value.Font) != true && geometryChanged) ContentChanged();
+            if (Text?.ApplyFontAppearance(value.Font) == true) return;
+            if (geometryChanged) ContentChanged();
+            else RequestRedraw();
         }
     }
 
@@ -106,7 +119,16 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
     public float FocusBorderThickness { get => style.FocusBorderThickness; set => Style = style with { FocusBorderThickness = value }; }
 
     /// <summary>Replaces the default frame. Draw in the coordinate system of Bounds.</summary>
-    public Action<SKCanvas, CrystalButton>? DrawFrame { get; set; }
+    public Action<SKCanvas, CrystalButton>? DrawFrame
+    {
+        get => drawFrame;
+        set
+        {
+            if (drawFrame == value) return;
+            drawFrame = value;
+            RequestRedraw();
+        }
+    }
 
     public bool Enabled
     {
@@ -116,6 +138,7 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
             if (enabled == value) return;
             enabled = value;
             if (!value) { hovered = false; ResetPress(); }
+            RequestRedraw();
         }
     }
 
@@ -381,8 +404,12 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
         if (disposed) return;
         disposed = true;
         cursor.Dispose();
-        if (Text is not null) Text.Changed -= ContentChanged;
-        if (Image is not null) Image.Changed -= ContentChanged;
+        if (Text is not null) Text.LayoutChanged -= ContentChanged;
+        if (Image is not null)
+        {
+            Image.LayoutChanged -= ContentChanged;
+            Image.RedrawRequested -= RequestRedraw;
+        }
         ContentChanged();
     }
 }

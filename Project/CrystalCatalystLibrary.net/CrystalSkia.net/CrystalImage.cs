@@ -1,3 +1,4 @@
+using CrystalCatalystLibrary.net;
 using System.Drawing;
 using CrystalLayout;
 using SkiaSharp;
@@ -5,7 +6,7 @@ using SkiaSharp;
 namespace CrystalSkia.net;
 
 /// <summary>A layout participant that draws a proportionally scaled Skia image.</summary>
-public sealed class CrystalImage : IDisposable
+public sealed class CrystalImage : IDisposable, ICrystalInvalidation
 {
     private readonly LayoutParticipant participant;
     private readonly bool ownsImage;
@@ -23,7 +24,11 @@ public sealed class CrystalImage : IDisposable
 
     public ILayoutParticipant Layout => participant;
     public RectangleF Bounds { get; private set; }
-    internal event Action? Changed;
+    /// <summary>Raised when saved layout propositions expire.</summary>
+    public event Action? LayoutChanged;
+
+    /// <summary>Raised when the image changes while its arranged geometry remains valid.</summary>
+    public event Action? RedrawRequested;
 
     public SKImage Image
     {
@@ -33,9 +38,12 @@ public sealed class CrystalImage : IDisposable
             ThrowIfDisposed();
             ArgumentNullException.ThrowIfNull(value);
             if (ReferenceEquals(image, value)) return;
-            if (ownsImage) image.Dispose();
+            var previous = image;
+            bool sameSize = previous.Width == value.Width && previous.Height == value.Height;
             image = value;
-            Invalidate();
+            if (ownsImage) previous.Dispose();
+            if (sameSize) RedrawRequested?.Invoke();
+            else Invalidate();
         }
     }
 
@@ -110,7 +118,7 @@ public sealed class CrystalImage : IDisposable
     {
         Bounds = RectangleF.Empty;
         participant.Invalidate();
-        Changed?.Invoke();
+        LayoutChanged?.Invoke();
     }
 
     public void Dispose()
