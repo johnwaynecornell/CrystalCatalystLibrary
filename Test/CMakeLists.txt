@@ -86,3 +86,48 @@
          ../Platform/Linux/Wayland/DataControlConnection.cpp)
      target_link_libraries(test_wayland_data_control PRIVATE ${CMAKE_DL_LIBS})
  endif()
+
+ foreach(regression IN ITEMS test_keycodes test_resize_debouncer)
+     register_native_test(NAME "${regression}" TARGET "${regression}" LABELS unit TIMEOUT 30)
+ endforeach()
+ register_native_test(NAME test_dynamic_library TARGET test_dynamic_library
+     ARGS "$<TARGET_FILE:dynamic_library_fixture>" LABELS unit dynamic-library TIMEOUT 30)
+ register_native_test(NAME data_interchange_common TARGET test_data_interchange
+     ARGS --common LABELS unit clipboard TIMEOUT 30)
+
+ option(CRYSTAL_DESKTOP_TESTS "Register tests requiring an isolated desktop session" OFF)
+ if(CRYSTAL_PLATFORM STREQUAL "Linux")
+     register_native_test(NAME test_clipboard_persistence TARGET test_clipboard_persistence
+         LABELS unit clipboard TIMEOUT 30)
+ endif()
+ if(CRYSTAL_DESKTOP_TESTS)
+     if(WIN32)
+         register_native_test(NAME test_clipboard_persistence TARGET test_clipboard_persistence
+             LABELS desktop clipboard INTERACTIVE SERIAL TIMEOUT 60)
+     endif()
+     if(MSVC)
+         target_compile_options(test_window_lifecycle PRIVATE /UNDEBUG)
+     else()
+         target_compile_options(test_window_lifecycle PRIVATE -UNDEBUG)
+     endif()
+     register_native_test(NAME test_window_lifecycle TARGET test_window_lifecycle
+         LABELS desktop INTERACTIVE SERIAL TIMEOUT 90)
+     if(CRYSTAL_PLATFORM STREQUAL "Linux")
+         foreach(regression IN ITEMS test_x11_resize_policy test_x11_resize_queue)
+             register_native_test(NAME "${regression}" TARGET "${regression}"
+                 LABELS desktop x11 REQUIRES_ENVIRONMENT DISPLAY INTERACTIVE SERIAL TIMEOUT 60)
+         endforeach()
+         set(CRYSTAL_CLIPBOARD_TEST_BACKEND "" CACHE STRING "Clipboard integration group: x11, wayland, or wayland-native")
+         set(clipboard_test_environment DISPLAY)
+         if(CRYSTAL_CLIPBOARD_TEST_BACKEND MATCHES "^wayland")
+             list(APPEND clipboard_test_environment WAYLAND_DISPLAY XDG_RUNTIME_DIR)
+         endif()
+         if(CRYSTAL_CLIPBOARD_TEST_BACKEND MATCHES "^(x11|wayland|wayland-native)$")
+             register_native_test(NAME "clipboard_${CRYSTAL_CLIPBOARD_TEST_BACKEND}" TARGET test_data_interchange
+                 ARGS "--${CRYSTAL_CLIPBOARD_TEST_BACKEND}" LABELS desktop clipboard
+                 REQUIRES_ENVIRONMENT ${clipboard_test_environment} INTERACTIVE SERIAL TIMEOUT 120)
+         elseif(CRYSTAL_CLIPBOARD_TEST_BACKEND)
+             message(FATAL_ERROR "Invalid CRYSTAL_CLIPBOARD_TEST_BACKEND")
+         endif()
+     endif()
+ endif()

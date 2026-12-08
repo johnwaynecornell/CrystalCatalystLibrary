@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 set(CMAKE_CXX_STANDARD 17)
 
 project(CrystalOptics)
+include(CTest)
 
 # Inherit platform config from parent if built as subdirectory,
 # otherwise load it standalone.
