@@ -2,7 +2,7 @@
 
 After the coordinated upgrade lands, refresh workspace configuration before building. JWCEssentials supplies the shared CMake includes and Bash tooling. Git updates the source checkout while installed copies under the workspace's `bin` still need to be refreshed.
 
-From an entered NewAge workspace, run the block below. It checks the dependency-sorted inventory, asks before updating feature branches, and fetches before fast-forwarding checked-out branches. It prints each successful synchronization and stops on a synchronization or configuration failure.
+From an entered NewAge workspace, run the block below. It checks the dependency-sorted inventory, asks before updating feature branches, and fetches before fast-forwarding checked-out branches. It reports untracked files and stops for changes to tracked files or paths Git would overwrite. It prints each successful synchronization and stops on a synchronization or configuration failure.
 
 ```bash
 (
@@ -23,10 +23,15 @@ repo_path() {
 }
 
 inspect() {
-    local state
+    local state untracked
     branch=$(git -C "$1" symbolic-ref --quiet --short HEAD) || fail "Detached HEAD: $1"
-    state=$(git -C "$1" status --porcelain) || fail "Cannot inspect $1"
-    [[ -z "$state" ]] || fail "Dirty working tree: $1"
+    state=$(git -C "$1" status --porcelain --untracked-files=no) || fail "Cannot inspect $1"
+    [[ -z "$state" ]] || fail "Tracked changes in working tree: $1"
+    untracked=$(git -C "$1" ls-files --others --exclude-standard --directory) ||
+        fail "Cannot inspect untracked files: $1"
+    if [[ -n "$untracked" ]]; then
+        printf 'Untracked paths in %s:\n%s\n' "$1" "$untracked" >&2
+    fi
     upstream=$(git -C "$1" rev-parse --symbolic-full-name '@{upstream}') ||
         fail "Missing upstream: $1 ($branch)"
 }
@@ -82,7 +87,7 @@ for i in "${!repos[@]}"; do
         fail "Checkout changed during synchronization: $repo"
     # Complete the pull using the exact commit checked during preflight.
     if [[ "${heads[i]}" != "${targets[i]}" ]]; then
-        git -C "$repo" merge --ff-only "${targets[i]}" ||
+        git -C "$repo" merge --ff-only --no-autostash --no-overwrite-ignore "${targets[i]}" ||
             fail "Fast-forward failed: $repo. See the preceding synchronization results."
     fi
     printf 'Synchronized: %s\n' "$repo"
