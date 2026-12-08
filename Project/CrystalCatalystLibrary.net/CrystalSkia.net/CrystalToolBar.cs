@@ -59,6 +59,9 @@ public sealed class CrystalToolBar : IDisposable
     public void Add(ILayoutParticipant layout, Action<SKCanvas>? draw = null, ICrystal? target = null) =>
         Insert(Count, layout, draw, target);
 
+    public void Add(ILayoutParticipant layout, Action<SKCanvas>? draw, ICrystal? target,
+        ICrystalInvalidation? invalidationSource) => Insert(Count, layout, draw, target, invalidationSource);
+
     public void Insert(int index, CrystalButton button, bool useSharedStyle = false)
     {
         ArgumentNullException.ThrowIfNull(button);
@@ -88,7 +91,11 @@ public sealed class CrystalToolBar : IDisposable
     }
 
     public void Insert(int index, ILayoutParticipant layout, Action<SKCanvas>? draw = null, ICrystal? target = null) =>
-        InsertCore(index, layout, () => Host.Bind(layout, draw, target));
+        Insert(index, layout, draw, target, null);
+
+    public void Insert(int index, ILayoutParticipant layout, Action<SKCanvas>? draw, ICrystal? target,
+        ICrystalInvalidation? invalidationSource) =>
+        InsertCore(index, layout, () => Host.Bind(layout, draw, target, invalidationSource));
 
     /// <summary>Adds a square passive gap, with the same extent in either orientation.</summary>
     public ILayoutParticipant AddSpace(float extent)

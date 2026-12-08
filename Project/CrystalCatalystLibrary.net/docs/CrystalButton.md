@@ -103,7 +103,7 @@ receives the canvas and button and can inspect `Bounds`, `Enabled`, `IsFocused`,
 the supplied button and canvas as borrowed during the call. Frame properties are
 visual and leave layout and glyph realization intact. Change `Padding` if a
 different frame needs more space for content. Frame and enabled-state changes
-emit `RedrawRequested`. Call `RequestRedraw()` when state read by a frame
+emit `RedrawRequested` through [ICrystalInvalidation](CrystalInvalidation.md). Call `RequestRedraw()` when state read by a frame
 delegate changes. See [CrystalToolBar](CrystalToolBar.md) for examples.
 
 CrystalText uses its existing renderer, explicit font, or injected GlyphContext for

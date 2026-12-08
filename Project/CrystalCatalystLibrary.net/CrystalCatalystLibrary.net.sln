@@ -33,6 +33,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		docs\README.md = docs\README.md
 		docs\CrystalCursors.md = docs\CrystalCursors.md
 		docs\CrystalControlExtensibility.md = docs\CrystalControlExtensibility.md
+		docs\CrystalInvalidation.md = docs\CrystalInvalidation.md
 		docs\CrystalToolBar.md = docs\CrystalToolBar.md
 	EndProjectSection
 EndProject

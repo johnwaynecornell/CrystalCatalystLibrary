@@ -1,13 +1,12 @@
+using CrystalCatalystLibrary.net;
 using JWCEssentials.net.Binding;
 
 namespace CrystalSkia.net;
 
 /// <summary>An application composition that can run in a panel window or be embedded in another panel.</summary>
-public interface ICrystalPanel : IDisposable
+public interface ICrystalPanel : IDisposable, ICrystalInvalidation
 {
     CrystalLayoutHost Host { get; }
-    event Action? LayoutChanged;
-    event Action? RedrawRequested;
 
     void ShowStatus(string message) { }
 

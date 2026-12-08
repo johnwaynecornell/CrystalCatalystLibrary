@@ -16,7 +16,7 @@ public enum ButtonPresentation
 }
 
 /// <summary>An interaction target with borrowed, independently arranged visual content.</summary>
-public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalCursor
+public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalInvalidation, ICrystalCursor
 {
     private readonly CrystalCursorSlot cursor = new();
 
@@ -61,7 +61,7 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
         Text = text;
         Image = image;
         participant = new LayoutParticipant(Suggest, Arrange);
-        if (Text is not null) Text.Changed += ContentChanged;
+        if (Text is not null) Text.LayoutChanged += ContentChanged;
         if (Image is not null)
         {
             Image.LayoutChanged += ContentChanged;
@@ -404,7 +404,7 @@ public sealed class CrystalButton : ICrystalSkia, ICrystalInteractionTarget, IDi
         if (disposed) return;
         disposed = true;
         cursor.Dispose();
-        if (Text is not null) Text.Changed -= ContentChanged;
+        if (Text is not null) Text.LayoutChanged -= ContentChanged;
         if (Image is not null)
         {
             Image.LayoutChanged -= ContentChanged;

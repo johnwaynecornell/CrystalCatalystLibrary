@@ -10,6 +10,37 @@ namespace CrystalCatalystLibrary.Tests;
 public class CrystalToolBarDemoTests
 {
     [Fact]
+    public void ForwardedRootNotificationsCoalesceWithoutLosingLayoutRequests()
+    {
+        using var panel = new ToolBarDemoPanel();
+        int framesQueued = 0, offers = 0;
+        using var session = new CrystalPanelSession(panel, false, new()
+        {
+            SelectProposition = plans =>
+            {
+                offers++;
+                return plans.First(plan => plan.Orientation == LayoutOrientation.Vertical);
+            }
+        }, () => framesQueued++, _ => { });
+        session.Resize(810, 430);
+        session.Draw();
+        int initialQueue = framesQueued;
+        var original = session.Accepted;
+
+        panel.Host.Background = SKColors.Navy;
+        Assert.Equal(initialQueue + 1, framesQueued);
+        session.Draw();
+        Assert.Same(original, session.Accepted);
+        Assert.Equal(1, offers);
+
+        panel.Host.Padding = new(3, 5);
+        Assert.Equal(initialQueue + 2, framesQueued);
+        session.Draw();
+        Assert.NotSame(original, session.Accepted);
+        Assert.Equal(2, offers);
+    }
+
+    [Fact]
     public void PanelSessionExercisesCommandsAndRendersAcrossLayoutChanges()
     {
         using var panel = new ToolBarDemoPanel();

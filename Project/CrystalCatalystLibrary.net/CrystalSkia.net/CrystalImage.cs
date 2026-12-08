@@ -1,3 +1,4 @@
+using CrystalCatalystLibrary.net;
 using System.Drawing;
 using CrystalLayout;
 using SkiaSharp;
@@ -5,7 +6,7 @@ using SkiaSharp;
 namespace CrystalSkia.net;
 
 /// <summary>A layout participant that draws a proportionally scaled Skia image.</summary>
-public sealed class CrystalImage : IDisposable
+public sealed class CrystalImage : IDisposable, ICrystalInvalidation
 {
     private readonly LayoutParticipant participant;
     private readonly bool ownsImage;

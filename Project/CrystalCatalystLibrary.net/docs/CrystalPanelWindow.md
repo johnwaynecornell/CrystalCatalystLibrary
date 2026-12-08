@@ -85,9 +85,12 @@ Each tick dispatches idle through the root host once, then calls the panel's
 `AfterIdle()`. A panel can observe a caret or animation transition and request a
 redraw from that hook. An outer panel can forward the hook to embedded panels,
 whose controls already received idle through the root. The window observes
-layout and redraw events from the root host and the panel. Typed host bindings
-propagate control changes through nested hosts. Forward embedded panel events
-when they carry application-specific changes beyond those host notifications.
+[ICrystalInvalidation](CrystalInvalidation.md) events from the root host and the
+panel. Host bindings propagate control changes through nested hosts. Forward
+embedded panel events when they carry application-specific changes beyond
+those host notifications. A panel that forwards its root host events can deliver
+the same signal twice. The session coalesces both deliveries into one pending
+frame and one pending layout request.
 Clipboard failures go to `ShowStatus`. Panels still verify their own paste target
 and focus before applying clipboard data.
 

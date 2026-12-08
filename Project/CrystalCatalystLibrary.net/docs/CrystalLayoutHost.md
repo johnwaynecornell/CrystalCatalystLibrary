@@ -34,9 +34,10 @@ those slots according to its own layout contract.
 The owner of a binding retains responsibility for disposal. Unbind or detach
 borrowed controls before disposal. Unbinding, removing an active target from the
 next plan, and disposing the host clear the associated router state. The host
-forwards layout and redraw notifications from typed bindings. Unbind and
-disposal detach those subscriptions. For a generic binding, the caller owns
-notification wiring. Remove the host from its parent router before disposal.
+forwards notifications from the binding's `ICrystalInvalidation` source.
+Generic bindings observe the input target when it implements the interface,
+or accept an explicit source, including a passive visual element. Unbinding
+and disposal detach those subscriptions. See [Crystal invalidation](CrystalInvalidation.md). Remove the host from its parent router before disposal.
 
 The accepted host proposition contains the exact child proposition and padding
 offset. Its outer bounds are in parent-surface coordinates; all content bounds

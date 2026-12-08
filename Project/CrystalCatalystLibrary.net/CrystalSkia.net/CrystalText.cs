@@ -1,3 +1,4 @@
+using CrystalCatalystLibrary.net;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using CrystalLayout;
@@ -6,7 +7,7 @@ using SkiaSharp;
 namespace CrystalSkia.net;
 
 /// <summary>A single line of glyphs that participates in layout without receiving input.</summary>
-public sealed class CrystalText : IDisposable
+public sealed class CrystalText : IDisposable, ICrystalInvalidation
 {
     private readonly GlyphContext context;
     private readonly bool ownsContext;
@@ -49,7 +50,10 @@ public sealed class CrystalText : IDisposable
 
     public ILayoutParticipant Layout => participant;
     public RectangleF Bounds { get; private set; }
-    internal event Action? Changed;
+    public event Action? LayoutChanged;
+
+    // Text and glyph-policy changes currently require renegotiation.
+    event Action? ICrystalInvalidation.RedrawRequested { add { } remove { } }
 
     public string Text
     {
@@ -231,7 +235,7 @@ public sealed class CrystalText : IDisposable
         line = null;
         scaledContext?.Dispose();
         scaledContext = null;
-        Changed?.Invoke();
+        LayoutChanged?.Invoke();
     }
 
     private static string ValidateText(string text)
