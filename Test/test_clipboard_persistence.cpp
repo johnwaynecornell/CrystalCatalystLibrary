@@ -58,6 +58,7 @@ static void testRouting() {
     setenv("PATH", dir.c_str(), 1);
     setenv("DISPLAY", ":fake-xwayland", 1);
     setenv("WAYLAND_DISPLAY", "fake-wayland", 1);
+    setenv("CRYSTAL_DISABLE_NATIVE_WAYLAND_CLIPBOARD", "1", 1);
     setenv("CLIPBOARD_TEST_DIR", dir.c_str(), 1);
     script(dir + "/wl-copy", R"SH(
 if [ "$1" = --clear ]; then

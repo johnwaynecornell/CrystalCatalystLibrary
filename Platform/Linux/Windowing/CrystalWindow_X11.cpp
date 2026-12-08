@@ -34,7 +34,14 @@ using namespace JWCEssentials;
 namespace NewAge {
     CrystalWindow_X11::CrystalWindow_X11() {}
 
+    void CrystalWindow_X11::ReleaseWaylandClipboard() {
+        if (waylandClipboardOwner < 0) return;
+        close(waylandClipboardOwner);
+        waylandClipboardOwner = -1;
+    }
+
     CrystalWindow_X11::~CrystalWindow_X11() {
+        ReleaseWaylandClipboard();
         if (drag_provide) {
             delete drag_provide;
             drag_provide = nullptr;
@@ -72,6 +79,7 @@ namespace NewAge {
     void CrystalWindow_X11::Close(){
         if (is_closed) return;
         is_closed = true;
+        ReleaseWaylandClipboard();
         resizeDebouncer.Cancel();
         drawPending = false;
         clipboard_pending = false;

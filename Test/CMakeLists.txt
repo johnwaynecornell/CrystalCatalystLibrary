@@ -67,3 +67,22 @@
      target_link_libraries(test_x11_resize_queue PRIVATE CrystalCatalystLibrary)
      target_compile_options(test_x11_resize_queue PRIVATE -UNDEBUG)
  endif()
+
+ add_library(dynamic_library_fixture SHARED dynamic_library_fixture.cpp)
+ add_executable(test_dynamic_library test_dynamic_library.cpp ../Platform/DynamicLibrary.cpp)
+ add_dependencies(test_dynamic_library dynamic_library_fixture)
+ target_link_libraries(test_dynamic_library PRIVATE ${CMAKE_DL_LIBS})
+ if(MSVC)
+     target_compile_options(test_dynamic_library PRIVATE /UNDEBUG)
+ else()
+     target_compile_options(test_dynamic_library PRIVATE -UNDEBUG)
+ endif()
+
+ if(CRYSTAL_PLATFORM STREQUAL "Linux")
+     add_executable(test_wayland_data_control
+         test_wayland_data_control.cpp
+         ../Platform/DynamicLibrary.cpp
+         ../Platform/Linux/Wayland/WaylandClientAPI.cpp
+         ../Platform/Linux/Wayland/DataControlConnection.cpp)
+     target_link_libraries(test_wayland_data_control PRIVATE ${CMAKE_DL_LIBS})
+ endif()

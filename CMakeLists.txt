@@ -16,7 +16,13 @@ initPlatformConfig()
 
  include(Platform/${CRYSTAL_PLATFORM}/Platform.cmake)
 
- target_sources(CrystalCatalystLibrary PUBLIC
+ # Linux consumers link the shared library. Propagating its implementation
+ # would compile a second copy into each consumer and break module-relative lookup.
+ set(CRYSTAL_SOURCE_SCOPE PUBLIC)
+ if(CRYSTAL_PLATFORM STREQUAL "Linux")
+     set(CRYSTAL_SOURCE_SCOPE PRIVATE)
+ endif()
+ target_sources(CrystalCatalystLibrary ${CRYSTAL_SOURCE_SCOPE}
          CrystalCatalystLibrary.cpp
          include/CrystalCatalystLibrary/CrystalCatalystLibrary.h
 
@@ -47,6 +53,7 @@ initPlatformConfig()
          include/CrystalCatalystLibrary/Application.h
 
          Platform.cpp
+         Platform/DynamicLibrary.cpp
          include/CrystalCatalystLibrary/Platform.h
 
      ${PLATFORM_SOURCES})
@@ -59,9 +66,14 @@ initPlatformConfig()
 
  find_library(LIBJWCEssentials JWCEssentials)
 target_link_libraries(CrystalCatalystLibrary PUBLIC ${LIBJWCEssentials})
+target_link_libraries(CrystalCatalystLibrary PRIVATE ${CMAKE_DL_LIBS})
 
 add_subdirectory(Test)
 add_subdirectory(Tools/clipboard_html)
 
 shuttle(CrystalCatalystLibrary lib)
+if(TARGET crystal-clipboard)
+    # Stage the owner beside the Linux shared library in the same NewAge lane.
+    shuttle(crystal-clipboard lib)
+endif()
  
