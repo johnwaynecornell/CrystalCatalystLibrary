@@ -61,7 +61,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
     public ICrystalCursor? ResolveCursor() => interaction.ResolveCursor() ?? cursor.Resolve();
 
-    private readonly ILayoutParticipant content;
+    private ILayoutParticipant content;
     private readonly LayoutParticipant participant;
     private readonly CrystalInteraction interaction = new();
     private readonly Dictionary<ILayoutParticipant, Binding> bindings = new(ReferenceEqualityComparer.Instance);
@@ -69,6 +69,9 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     private LayoutProposition? accepted;
     private RectangleF bounds;
     private SizeF padding;
+    private bool clipContent = true;
+    private SKColor background = SKColors.Transparent, border = SKColors.Transparent;
+    private Action<SKCanvas, CrystalLayoutHost>? drawFrame;
     private float cornerRadius, borderThickness;
     private bool visible = true, enabled = true, disposed, focused;
     private ICrystal? previousFocus;
@@ -125,32 +128,50 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     public bool Visible
     {
         get => visible;
-        set { if (visible == value) return; visible = value; RefreshInteraction(); }
+        set { if (visible == value) return; visible = value; RefreshInteraction(); NotifyRedrawRequested(); }
     }
 
     public bool Enabled
     {
         get => enabled;
-        set { if (enabled == value) return; enabled = value; RefreshInteraction(); }
+        set { if (enabled == value) return; enabled = value; RefreshInteraction(); NotifyRedrawRequested(); }
     }
 
-    public bool ClipContent { get; set; } = true;
-    public SKColor Background { get; set; } = SKColors.Transparent;
-    public SKColor Border { get; set; } = SKColors.Transparent;
+    public bool ClipContent { get => clipContent; set => SetVisual(ref clipContent, value); }
+    public SKColor Background { get => background; set => SetVisual(ref background, value); }
+    public SKColor Border { get => border; set => SetVisual(ref border, value); }
     public float CornerRadius
     {
         get => cornerRadius;
-        set { Measure(value, nameof(value)); cornerRadius = value; }
+        set { Measure(value, nameof(value)); SetVisual(ref cornerRadius, value); }
     }
 
     public float BorderThickness
     {
         get => borderThickness;
-        set { Measure(value, nameof(value)); borderThickness = value; }
+        set { Measure(value, nameof(value)); SetVisual(ref borderThickness, value); }
     }
 
     /// <summary>Draws in the containing surface using Bounds, before local content is drawn.</summary>
-    public Action<SKCanvas, CrystalLayoutHost>? DrawFrame { get; set; }
+    public Action<SKCanvas, CrystalLayoutHost>? DrawFrame
+    {
+        get => drawFrame;
+        set => SetVisual(ref drawFrame, value);
+    }
+
+    private void SetVisual<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        NotifyRedrawRequested();
+    }
+
+    internal void ReplaceContent(ILayoutParticipant replacement)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        content = replacement;
+        InvalidateLayout();
+    }
 
     /// <summary>Registers borrowed visual and input capabilities at one plan node.</summary>
     public void Bind(ILayoutParticipant item, Action<SKCanvas>? draw = null, ICrystal? target = null)
