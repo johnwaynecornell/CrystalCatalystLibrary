@@ -1,6 +1,6 @@
-# NewAge testing infrastructure upgrade · December 8, 2026
+# NewAge testing infrastructure upgrade · December 9, 2026
 
-After the coordinated upgrade lands, refresh workspace configuration before building. JWCEssentials supplies the shared CMake includes and Bash tooling. Git updates the source checkout while installed copies under the workspace's `bin` still need to be refreshed.
+When upgrading an existing workspace, synchronize the repositories and refresh workspace configuration before building. JWCEssentials supplies the shared CMake includes and Bash tooling. Git updates the source checkout while installed copies under the workspace's `bin` still need to be refreshed.
 
 From an entered NewAge workspace, run the block below. It checks the dependency-sorted inventory, asks before updating feature branches, and fetches before fast-forwarding checked-out branches. It reports untracked files and stops for changes to tracked files or paths Git would overwrite. It prints each successful synchronization and stops on a synchronization or configuration failure.
 
@@ -109,4 +109,11 @@ printf '%s\n' 'Coordinated build complete.'
 )
 ```
 
-Once the relevant features land and configuration installs the updated scripts, use `newage_panic.sh` for subsequent updates. For example, run `newage_panic.sh Release --fresh` to build the Release lane or `newage_panic.sh --dry-run` to inspect local checkout state. The testing rollout adds `./test-native` and `./test-managed` to JWCEssentials and CrystalCatalystLibrary, with `--list` and `--list --json` for discovery. See the [NewAge testing documentation](https://github.com/johnwaynecornell/JWCEssentials/blob/main/docs/NewAge-Testing.md) when the testing rollout lands.
+## After the upgrade
+
+Use `newage_refresh.sh` for future sync-only updates, or `newage_panic.sh Release` to synchronize, configure, and build. Both commands accept `--dry-run` to inspect local checkout state.
+
+From the repository root, use `./test-native` and `./test-managed` for the registered suites.
+Add `--list` for discovery or `--json` for a structured report. Run `newage_test_invoke.sh coordinated all` to test the workspace after building. Managed tests use existing binaries unless you pass `--build`. The test commands require Python 3.9 or later.
+
+[NewAge testing guide](https://github.com/johnwaynecornell/JWCEssentials/blob/main/docs/NewAge-Testing.md)
