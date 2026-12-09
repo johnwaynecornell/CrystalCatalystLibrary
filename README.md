@@ -289,6 +289,22 @@ newage_build_native.sh CrystalCatalystLibrary
 newage_build_managed.sh CrystalCatalystLibrary
 ```
 
+### Run tests
+
+From this repository’s root in a configured NewAge shell, build the configuration you want to test first. The test commands require Python 3.9 or later.
+
+```bash
+newage_build_coordinated.sh CrystalCatalystLibrary Debug
+./test-native Debug
+./test-managed Debug
+```
+
+Add `--list` to either test command to see the registered suites. Managed tests use the binaries for the selected configuration. Add `--build` to build before running.
+
+Desktop and clipboard integration suites require an isolated desktop and explicit opt-in. The testing guide explains how to enable them.
+
+For workspace-wide dispatch, JSON reports, and test registration, see the [NewAge testing guide](https://github.com/johnwaynecornell/JWCEssentials/blob/main/docs/NewAge-Testing.md). Existing workspaces can follow the [upgrade notice](NOTICE.20261209.TestInfrastructure.md) to refresh installed tools.
+
 ### Platform notes
 
 #### Linux/X11

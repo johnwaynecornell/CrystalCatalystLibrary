@@ -20,7 +20,7 @@ Usage:
 
 Options:
   --fresh
-      Run dotnet build --no-restore.
+      Run one non-incremental dotnet build for the selected configuration.
 
   --clean, --target-clean
       Run dotnet clean before building.
