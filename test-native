@@ -2,4 +2,4 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec bash "${NewAge:?Enter a configured NewAge workspace first}/JWCEssentials/Bash/newage_test.sh" native "$repo" "$@"
+exec bash "${NewAge:?Enter a configured NewAge workspace first}/bin/newage_test.sh" native "$repo" "$@"
