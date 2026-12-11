@@ -27,24 +27,70 @@ public class CrystalSplitterTests
         Assert.Equal(CrystalCursor.WEResize, router.ResolveCursor()?.GetStandardCursor());
         router.PointerDown(122, 50, CrystalMouseButton.Left);
         router.PointerMove(62, 50);
+        router.OnIdle(1);
         Assert.True(splitter.IsDragging);
         Assert.InRange(splitter.Ratio, .1999f, .2001f);
         Assert.InRange(splitter.DividerBounds.X, 80, 80.13f);
         router.PointerMove(90, 50);
+        router.OnIdle(2);
         Assert.True(splitter.IsDragging);
         router.PointerMove(112, 50);
+        router.OnIdle(3);
         Assert.Equal(90, splitter.DividerBounds.X);
         Assert.Equal(CrystalCursor.WEResize, router.ResolveCursor()?.GetStandardCursor());
         router.PointerMove(250, 50);
+        router.OnIdle(4);
         Assert.Equal(1, splitter.Ratio);
         Assert.InRange(splitter.DividerBounds.X, 154.87f, 155);
         router.PointerMove(142, 50);
+        router.OnIdle(5);
         Assert.Equal(120, splitter.DividerBounds.X, 3);
         router.PointerUp(142, 50, CrystalMouseButton.Left);
 
         Assert.False(splitter.IsDragging);
         Assert.True(plan.IsCurrent);
         Assert.Equal(0, layout);
+    }
+
+    [Fact]
+    public void DragCoalescesMotionAtIdleAndFlushesReleaseButDropsCanceledMotion()
+    {
+        using var a = new Pane();
+        using var b = new Pane();
+        using var splitter = Make(a, b);
+        Arrange(splitter, (208, 100));
+        var router = new CrystalInteraction();
+        router.Add(splitter);
+        router.PointerDown(102, 20, CrystalMouseButton.Left);
+        int suggestions = a.Suggestions;
+
+        for (int x = 103; x <= 130; x++) router.PointerMove(x, 20);
+        Assert.Equal(suggestions, a.Suggestions);
+        Assert.Equal(.5f, splitter.Ratio);
+        router.OnIdle(1);
+        Assert.Equal(suggestions + 1, a.Suggestions);
+        Assert.Equal(.64f, splitter.Ratio, 3);
+
+        router.PointerMove(142, 20);
+        router.PointerMove(154, 20);
+        router.OnIdle(1.005);
+        Assert.Equal(suggestions + 1, a.Suggestions);
+        router.OnIdle(1.020);
+        Assert.Equal(suggestions + 2, a.Suggestions);
+        Assert.Equal(.76f, splitter.Ratio, 3);
+
+        router.PointerMove(162, 20);
+        router.PointerUp(172, 20, CrystalMouseButton.Left);
+        Assert.Equal(suggestions + 3, a.Suggestions);
+        Assert.Equal(.85f, splitter.Ratio, 3);
+        Assert.False(splitter.IsDragging);
+
+        router.PointerDown(172, 20, CrystalMouseButton.Left);
+        router.PointerMove(128, 20);
+        router.CancelCapture();
+        router.OnIdle(2);
+        Assert.Equal(suggestions + 3, a.Suggestions);
+        Assert.Equal(.85f, splitter.Ratio, 3);
     }
 
     [Fact]
@@ -128,6 +174,7 @@ public class CrystalSplitterTests
         Assert.Equal(CrystalCursor.NSResize, root.ResolveCursor()?.GetStandardCursor());
         root.PointerDown(new PointF(150, 84), CrystalMouseButton.Left);
         root.PointerMove(new PointF(150, 62));
+        root.OnIdle(1);
         Assert.Equal(60, nested.DividerBounds.Y, 3);
         Assert.True(nested.IsDragging);
         root.Unbind(splitter.Layout);
@@ -288,7 +335,11 @@ public class CrystalSplitterTests
             this.minimum = minimum;
             this.cursor = cursor;
             layout = new LayoutParticipant(
-                (owner, offer, _) => offer.Width < this.minimum ? [] : [new(owner, offer, "Test pane")],
+                (owner, offer, _) =>
+                {
+                    Suggestions++;
+                    return offer.Width < this.minimum ? [] : [new(owner, offer, "Test pane")];
+                },
                 (plan, at) => Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
         }
         public CrystalSplitter.Pane Binding => new(layout, this);
@@ -300,6 +351,7 @@ public class CrystalSplitterTests
         public RectangleF Bounds { get; set; }
         public PointF LastPointer { get; private set; }
         public int Keys { get; private set; }
+        public int Suggestions { get; private set; }
         public event Action? LayoutChanged;
         public event Action? RedrawRequested;
         public CrystalCursorKind CursorKind => CrystalCursorKind.Standard;

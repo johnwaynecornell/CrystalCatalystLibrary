@@ -305,8 +305,11 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
 
     private sealed class DividerTarget(CrystalSplitter owner) : ICrystalInteractionTarget, ICrystalCursor
     {
+        private const double DragInterval = 1.0 / 60;
         private readonly StandardCrystalCursor cursor = new(CrystalCursor.WEResize);
         private float? grab;
+        private float? pendingPointer;
+        private double? lastDragUpdate;
         public bool Hovered { get; private set; }
         public bool Focused { get; private set; }
         public bool Dragging => grab.HasValue;
@@ -340,13 +343,15 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
 
         public void PointerMove(PointF position)
         {
-            if (grab is float offset) owner.DragTo(owner.Along(position) + owner.Along(Bounds.Location), offset);
+            // The divider may move before the next sample is applied. Retain splitter-local coordinates.
+            if (Dragging) pendingPointer = owner.Along(position) + owner.Along(Bounds.Location);
         }
 
         public void PointerUp(PointF position, CrystalMouseButton button)
         {
             if (button != CrystalMouseButton.Left) return;
             PointerMove(position);
+            ApplyPendingMove();
             CancelPointerCapture();
         }
 
@@ -354,10 +359,26 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
         {
             if (grab is null) return;
             grab = null;
+            pendingPointer = null;
+            lastDragUpdate = null;
             owner.RequestRedraw();
         }
 
-        public void OnIdle(double timeSeconds) { }
+        public void OnIdle(double timeSeconds)
+        {
+            if (pendingPointer is null) return;
+            if (lastDragUpdate is double last && timeSeconds >= last && timeSeconds - last < DragInterval) return;
+            lastDragUpdate = timeSeconds;
+            ApplyPendingMove();
+        }
+
+        private void ApplyPendingMove()
+        {
+            if (grab is not float offset || pendingPointer is not float pointer) return;
+            pendingPointer = null;
+            owner.DragTo(pointer, offset);
+        }
+
         public void KeyDown(KeyCode key, bool shift, bool control) => owner.AdjustFromKeyboard(key, shift, control);
         public void TextInput(string text) { }
     }

@@ -36,8 +36,10 @@ it implements `ICrystalInvalidation`.
 - Pointer capture starts on primary-button down inside the divider. The
   pointer's absolute position within the splitter, minus the original grab
   offset, determines the request. A constrained divider can therefore move
-  immediately when the pointer retraces into feasible space. Moving the divider
-  within a fixed outer allocation keeps capture. Removal, disabling, location
+  when the pointer retraces into feasible space. Each application idle update
+  considers the latest motion, at most 60 times per second while dragging. Button
+  release applies its exact position immediately. Moving the divider within a
+  fixed outer allocation keeps capture. Removal, disabling, location
   changes, disposal and normal capture cancellation end the gesture.
 - Focus traverses pane A, the divider and pane B, including nested scopes. The
   divider handles the arrows along the split axis. `KeyboardStep` defaults to
