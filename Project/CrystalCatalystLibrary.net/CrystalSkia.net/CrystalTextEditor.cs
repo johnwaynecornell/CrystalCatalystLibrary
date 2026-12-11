@@ -1,13 +1,15 @@
 using System.Drawing;
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Nodes;
 using CrystalSkia.net;
 using SkiaSharp;
 
 namespace CrystalCatalystLibrary.net;
 
 /// <summary>A text editor whose caret and selection use UTF-16 offsets.</summary>
-public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalCursor
+public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalCursor,
+    ICrystalStatePersist, ICrystalInvalidation
 {
     private readonly CrystalCursorSlot cursor = new();
 
@@ -65,6 +67,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     private RectangleF bounds;
     private float scrollX;
     private float scrollY;
+    private PointF? pendingScroll;
     private bool revealCaret = true;
     private CrystalTextEditorOptions options = new();
     private bool disposed;
@@ -214,6 +217,10 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     public string SelectedText => text.Substring(SelectionStart, SelectionLength);
     public event Action? Changed;
 
+    // Presentation state changes keep the host's assigned geometry valid.
+    event Action? ICrystalInvalidation.LayoutChanged { add { } remove { } }
+    public event Action? RedrawRequested;
+
     /// <summary>Raised by Ctrl+Enter in multiline mode. The host handles commit and cancellation.</summary>
     public event Action? CommitRequested;
 
@@ -265,6 +272,13 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         set => Options = Options with { WordWrap = value };
     }
 
+    /// <summary>Prevents user edits while preserving navigation, selection, and copy.</summary>
+    public bool IsReadOnly
+    {
+        get => Options.IsReadOnly;
+        set => Options = Options with { IsReadOnly = value };
+    }
+
     /// <summary>Whether plain Tab inserts a literal tab via keyboard input.</summary>
     public bool AcceptsTab
     {
@@ -288,11 +302,70 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         {
             value = ValidateText(value);
             if (text == value) return;
+            pendingScroll = null;
             text = value;
             caret = anchor = text.Length;
             ResetInteraction();
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>Captures UTF-16 endpoints and logical pixel scroll offsets.</summary>
+    public JsonObject CaptureState()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        PointF offset = pendingScroll ?? new PointF(scrollX, scrollY);
+        return new JsonObject
+        {
+            ["version"] = 1,
+            ["caret"] = caret,
+            ["selectionAnchor"] = anchor,
+            ["horizontalOffset"] = offset.X,
+            ["verticalOffset"] = offset.Y
+        };
+    }
+
+    /// <summary>Restores presentation state against the current text and viewport.</summary>
+    public void RestoreState(JsonObject state)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(state);
+        if (!TryReadInt(state["version"], out int version) || version != 1 ||
+            !TryReadInt(state["caret"], out int restoredCaret) ||
+            !TryReadInt(state["selectionAnchor"], out int restoredAnchor) ||
+            !TryReadOffset(state["horizontalOffset"], out float horizontal) ||
+            !TryReadOffset(state["verticalOffset"], out float vertical))
+            throw new ArgumentException("Invalid or unsupported CrystalTextEditor state.", nameof(state));
+
+        caret = BoundaryAtOrAfter(Math.Clamp(restoredCaret, 0, text.Length));
+        anchor = BoundaryAtOrAfter(Math.Clamp(restoredAnchor, 0, text.Length));
+        ResetInteraction();
+        pendingScroll = new PointF(horizontal, vertical);
+        if (Bounds.Width > 0 && Bounds.Height > 0) UpdateViewport();
+        RedrawRequested?.Invoke();
+    }
+
+    private static bool TryReadInt(JsonNode? node, out int number)
+    {
+        number = 0;
+        return node is JsonValue value && value.TryGetValue(out number);
+    }
+
+    private static bool TryReadOffset(JsonNode? node, out float offset)
+    {
+        offset = 0;
+        if (node is not JsonValue value) return false;
+        if (value.TryGetValue(out offset)) return float.IsFinite(offset);
+        // A JsonObject built in memory can store a different CLR numeric type.
+        if (value.TryGetValue<double>(out double number) && double.IsFinite(number) &&
+            number >= -float.MaxValue && number <= float.MaxValue)
+        {
+            offset = (float)number;
+            return true;
+        }
+        if (!value.TryGetValue<int>(out int integer)) return false;
+        offset = integer;
+        return true;
     }
 
     public void SetFocus(bool focused)
@@ -424,6 +497,13 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     private void UpdateViewport()
     {
         EnsureLayout();
+        if (pendingScroll is { } offset && ViewWidth > 0 && ViewHeight > 0)
+        {
+            scrollX = offset.X;
+            scrollY = offset.Y;
+            pendingScroll = null;
+            revealCaret = false;
+        }
         ClampScroll();
         if (!revealCaret || !IsFocused || ViewWidth == 0 || ViewHeight == 0) return;
         revealCaret = false;
@@ -451,6 +531,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         if (!float.IsFinite(horizontal)) throw new ArgumentOutOfRangeException(nameof(horizontal));
         if (!float.IsFinite(vertical)) throw new ArgumentOutOfRangeException(nameof(vertical));
         UpdateViewport();
+        pendingScroll = null;
         scrollX += horizontal;
         scrollY += vertical;
         ClampScroll();
@@ -584,7 +665,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
 
     public bool HandleTab(bool shift)
     {
-        if (shift || !AcceptsTab) return false;
+        if (shift || IsReadOnly || !AcceptsTab) return false;
         ReplaceSelection("\t");
         return true;
     }
@@ -617,11 +698,11 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
             case KeyCode.Down when MultiLine: MoveVertical(lineIndex, 1, shift); break;
             case KeyCode.Home: Move(line.Start, shift, lineIndex); break;
             case KeyCode.End: Move(line.End, shift, lineIndex); break;
-            case KeyCode.BackSpace:
+            case KeyCode.BackSpace when !IsReadOnly:
                 if (SelectionLength == 0) anchor = Previous(lineIndex);
                 ReplaceSelection("");
                 break;
-            case KeyCode.Delete:
+            case KeyCode.Delete when !IsReadOnly:
                 if (SelectionLength == 0) anchor = Next(lineIndex);
                 ReplaceSelection("");
                 break;
@@ -654,13 +735,13 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
             case KeyCode.C or KeyCode.Insert or KeyCode.KP_Insert when control && SelectionLength > 0:
                 WriteClipboardText?.Invoke(SelectedText);
                 break;
-            case KeyCode.X when SelectionLength > 0 && WriteClipboardText is { } write:
+            case KeyCode.X when !IsReadOnly && SelectionLength > 0 && WriteClipboardText is { } write:
                 write(SelectedText);
                 ReplaceSelection("");
                 break;
             case KeyCode.V:
             case KeyCode.Insert or KeyCode.KP_Insert when shift && !control:
-                RequestClipboardText?.Invoke();
+                if (!IsReadOnly) RequestClipboardText?.Invoke();
                 break;
             case KeyCode.Enter or KeyCode.KP_Enter when MultiLine:
                 CommitRequested?.Invoke();
@@ -699,6 +780,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
 
     public void TextInput(string value)
     {
+        if (IsReadOnly) return;
         value = ValidateText(value);
         ResetBlink();
         if (value.Length != 0) ReplaceSelection(value);
@@ -719,6 +801,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
 
     private void ReplaceSelection(string value)
     {
+        if (IsReadOnly) return;
         int start = SelectionStart;
         string updated = text.Remove(start, SelectionLength).Insert(start, value);
         bool changed = updated != text;
@@ -765,6 +848,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
 
     private void Move(int index, bool select, int? row = null)
     {
+        pendingScroll = null;
         caret = index;
         if (!select) anchor = caret;
         ResetInteraction();

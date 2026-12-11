@@ -11,3 +11,6 @@ An owned `CrystalImage` disposes its previous image on replacement and the curre
 Custom frame drawing does not add layout-aware button content. For a custom composition with its own proportions, use a layout participant and a host drawing/input binding. The toolbar can compose those hosts alongside ordinary buttons. Generalized button content, persistent button selection, and finer glyph metric versus paint invalidation can be revisited with a concrete consumer.
 
 A future factory or design tool can use the existing constructors, properties, style records, and delegates. A construction method should describe which resources it creates and owns. Preview and source generation should preserve composition order, style overrides, and the boundary between application state and drawing callbacks. Application delegates will need an authoring convention for readable generated source.
+
+Elements with meaningful presentation state can implement the optional
+[Crystal state persistence capability](CrystalStatePersist.md).

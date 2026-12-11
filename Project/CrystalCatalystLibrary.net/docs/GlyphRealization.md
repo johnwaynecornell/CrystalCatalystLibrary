@@ -110,3 +110,56 @@ only affects keyboard behavior. Literal tabs in text and clipboard input
 always use tab stops. With `AcceptsTab = true`, plain Tab replaces the
 selection with one tab. Shift+Tab remains available to the host for backward
 focus traversal.
+
+### Read-only editors
+
+Set `CrystalTextEditorOptions.IsReadOnly` when configuring an editor, or set
+`editor.IsReadOnly` at runtime. The editor keeps its usual caret, pointer,
+focus, navigation, selection and scrolling behavior. Copy is available. Cut
+leaves both text and clipboard untouched, and paste shortcuts skip the clipboard
+request. Plain Tab falls through to focus traversal in hosts that support it.
+Ctrl+Enter still raises the application's commit event in multiline mode.
+Applications can assign `Text` and restore presentation state in either mode.
+
+### Presentation state
+
+`CrystalTextEditor` implements [`ICrystalStatePersist`](CrystalStatePersist.md).
+Version 1 requires five fields. Additional fields are ignored.
+
+| Field | Meaning |
+| --- | --- |
+| `version` | Integer `1` |
+| `caret` | UTF-16 offset of the active selection endpoint |
+| `selectionAnchor` | UTF-16 offset of the fixed endpoint. Equal endpoints mean an empty selection. |
+| `horizontalOffset` | Finite scroll offset in logical pixels from the left edge of the content extent |
+| `verticalOffset` | Finite scroll offset in logical pixels from the top of the content extent |
+
+```csharp
+JsonObject snapshot = originalEditor.CaptureState();
+originalEditor.Dispose();
+
+using var replacement = new CrystalTextEditor(RectangleF.Empty)
+{
+    Options = new() { MultiLine = true, WordWrap = true, IsReadOnly = true },
+    Text = currentText
+};
+replacement.RestoreState(snapshot);
+replacement.Bounds = viewport;
+```
+
+Restore clamps both endpoints to the current text and moves any interior
+grapheme offset forward to the next insertion boundary. Direction is preserved
+through the distinct endpoints. A replaced text model may put those same
+offsets at different words. A soft-wrap seam uses the current layout's default
+visual position. The snapshot excludes text, font, appearance, wrapping, tab
+configuration, read-only mode and interaction ownership.
+
+The editor restores scroll offsets on viewport update once both viewport
+dimensions are positive. It clamps them against the current content extent,
+including scrollbars and wrapped rows, and honors the restored viewport even
+when the caret lies outside it. Navigation, selection, text replacement or an
+explicit scroll before a usable viewport supersedes pending offsets. Focus and
+layout setup can occur while scrolling is pending. A capture records pending
+offsets when present, otherwise it records the last established viewport
+offsets without forcing layout or caret reveal. Restore requests a redraw
+without triggering text change or layout negotiation.
