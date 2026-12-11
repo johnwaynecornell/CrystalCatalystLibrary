@@ -21,7 +21,7 @@ internal sealed class SplitterPanel : ICrystalPanel
     private readonly LayoutParticipant diagnostics;
     private readonly CrystalButton[] requirementCommands;
     private RectangleF diagnosticsBounds;
-    private CrystalSplitter splitter = null!;
+    private CrystalSplitter? splitter;
     private CrystalSplitter? nested;
     private CrystalSplitter.Pane first = null!, second = null!;
     private RequirementPane? requirementA, requirementB;
@@ -103,7 +103,7 @@ internal sealed class SplitterPanel : ICrystalPanel
             float footerY = offer.Height - diagnosticsHeight;
             if (footerY > top + gap)
             {
-                var scene = splitter.Layout.Suggest((offer.Width, footerY - top - gap)).FirstOrDefault();
+                var scene = splitter?.Layout.Suggest((offer.Width, footerY - top - gap)).FirstOrDefault();
                 if (scene is not null) slots.Add(new(scene, (0, top)));
             }
             slots.Add(new(diagnostics.Suggest((offer.Width, diagnosticsHeight)).First(), (0, footerY)));
@@ -113,22 +113,19 @@ internal sealed class SplitterPanel : ICrystalPanel
 
     private void Arrange(LayoutProposition plan, (float X, float Y) origin)
     {
-        if (!plan.Children.Any(slot => ReferenceEquals(slot.Proposition.Participant, splitter.Layout)))
-            splitter.Bounds = RectangleF.Empty;
+        if (splitter is { } current &&
+            !plan.Children.Any(slot => ReferenceEquals(slot.Proposition.Participant, current.Layout)))
+            current.Bounds = RectangleF.Empty;
         foreach (var slot in plan.Children)
             new LayoutPlacement(slot.Proposition, (origin.X + slot.Offset.X, origin.Y + slot.Offset.Y)).Arrange();
     }
 
     private void SwitchScenario(int index)
     {
-        if (splitter is not null)
-        {
-            if (scenario == index) return;
-            Host.Unbind(splitter.Layout);
-        }
+        if (splitter is not null && scenario == index) return;
+        DetachSplitter();
         DisposeScene();
         scenario = index;
-        foreach (var command in requirementCommands) command.Enabled = index == 1;
         switch (index)
         {
             case 0:
@@ -176,10 +173,11 @@ internal sealed class SplitterPanel : ICrystalPanel
                 second = new CrystalSplitter.Pane(nested.Layout, nested);
                 break;
         }
-        splitter = Keep(new CrystalSplitter(first, second, ratio: index == 4 ? .29f : .5f));
-        ApplyAppearance();
-        Host.Bind(splitter);
-        Host.InvalidateLayout();
+        var next = Keep(new CrystalSplitter(first, second, ratio: index == 4 ? .29f : .5f));
+        StyleSplitter(next);
+        if (nested is not null) StyleSplitter(nested);
+        PublishSplitter(next);
+        foreach (var command in requirementCommands) command.Enabled = index == 1;
         ShowStatus(index == 1 ? "Use A+/A− and B+/B− to change each pane's minimum width and height." :
             "Drag or use arrows on the divider. Capture and Copy JSON are separate commands.");
     }
@@ -247,46 +245,49 @@ internal sealed class SplitterPanel : ICrystalPanel
 
     private void Rotate()
     {
-        splitter.Orientation = splitter.Orientation == LayoutOrientation.Horizontal
+        if (splitter is not { } current) return;
+        current.Orientation = current.Orientation == LayoutOrientation.Horizontal
             ? LayoutOrientation.Vertical : LayoutOrientation.Horizontal;
-        ShowStatus(splitter.Orientation == LayoutOrientation.Horizontal ? "Left–right split" : "Top–bottom split");
+        ShowStatus(current.Orientation == LayoutOrientation.Horizontal ? "Left–right split" : "Top–bottom split");
     }
 
     private void Center()
     {
-        splitter.Ratio = .5f;
+        if (splitter is not { } current) return;
+        current.Ratio = .5f;
         ShowStatus("Requested a 50/50 split.");
     }
 
     private void Capture()
     {
-        snapshot = new JsonObject { ["main"] = splitter.CaptureState(), ["nested"] = nested?.CaptureState() };
+        if (splitter is not { } current) return;
+        snapshot = new JsonObject { ["main"] = current.CaptureState(), ["nested"] = nested?.CaptureState() };
         savedScenario = scenario;
         ShowStatus($"Captured {Names[scenario]} divider state. Use Copy JSON to inspect it.");
     }
 
     private void Restore(bool replace)
     {
-        if (snapshot?["main"] is not JsonObject main || savedScenario != scenario)
+        if (splitter is not { } current || snapshot?["main"] is not JsonObject main || savedScenario != scenario)
         {
             ShowStatus("Capture state in this scenario first.");
             return;
         }
         if (replace)
         {
-            var previous = splitter;
-            Host.Unbind(previous.Layout);
-            splitter = Keep(new CrystalSplitter(first, second, previous.Orientation) { Style = previous.Style });
-            sceneResources.Remove(previous);
-            previous.Dispose();
-            ApplyAppearance();
+            var next = Keep(new CrystalSplitter(first, second, current.Orientation));
+            StyleSplitter(next);
+            next.RestoreState(main);
+            DetachSplitter();
+            sceneResources.Remove(current);
+            current.Dispose();
+            if (nested is not null && snapshot["nested"] is JsonObject child) nested.RestoreState(child);
+            PublishSplitter(next);
         }
-        splitter.RestoreState(main);
-        if (nested is not null && snapshot["nested"] is JsonObject child) nested.RestoreState(child);
-        if (replace)
+        else
         {
-            Host.Bind(splitter);
-            Host.InvalidateLayout();
+            current.RestoreState(main);
+            if (nested is not null && snapshot["nested"] is JsonObject child) nested.RestoreState(child);
         }
         ShowStatus(replace ? "Replaced the outer splitter and restored the captured ratios." : "Restored captured divider state.");
     }
@@ -317,7 +318,7 @@ internal sealed class SplitterPanel : ICrystalPanel
 
     private void ApplyAppearance()
     {
-        StyleSplitter(splitter);
+        if (splitter is { } current) StyleSplitter(current);
         if (nested is not null) StyleSplitter(nested);
     }
 
@@ -385,12 +386,17 @@ internal sealed class SplitterPanel : ICrystalPanel
         using var font = new SKFont(renderer.GetTypeface(renderer.FontFamily), 15);
         using var paint = new SKPaint { Color = new SKColor(195, 215, 235), IsAntialias = true };
         float baseline = diagnosticsBounds.Top + 16;
-        var split = splitter.AcceptedSplit;
-        Draw($"{Names[scenario]}   Requested {splitter.Ratio:P0}   " +
+        if (splitter is not { } current)
+        {
+            Draw("Changing scenario…");
+            return;
+        }
+        var split = current.AcceptedSplit;
+        Draw($"{Names[scenario]}   Requested {current.Ratio:P0}   " +
             (split is null ? "No compatible proposition at this size" : $"Achieved {split.ActualRatio:P0}"));
         if (split is not null)
         {
-            float distributable = splitter.Orientation == LayoutOrientation.Horizontal
+            float distributable = current.Orientation == LayoutOrientation.Horizontal
                 ? split.RegionA.Width + split.RegionB.Width : split.RegionA.Height + split.RegionB.Height;
             Draw($"Interior {Size(split.Size)}   Distributable {distributable:0.#} px");
             Draw(PaneDetails("A", split.RegionA, split.Children[0].Proposition));
@@ -463,6 +469,23 @@ internal sealed class SplitterPanel : ICrystalPanel
         return item;
     }
 
+    private void DetachSplitter()
+    {
+        var previous = splitter;
+        // Unbind and invalidation can synchronously redraw. Suggest and draw the shell during the handoff.
+        splitter = null;
+        if (previous is null) return;
+        Host.Unbind(previous.Layout);
+        Host.InvalidateLayout();
+    }
+
+    private void PublishSplitter(CrystalSplitter next)
+    {
+        Host.Bind(next);
+        splitter = next;
+        Host.InvalidateLayout();
+    }
+
     private void DisposeScene()
     {
         for (int i = sceneResources.Count - 1; i >= 0; i--) sceneResources[i].Dispose();
@@ -476,6 +499,7 @@ internal sealed class SplitterPanel : ICrystalPanel
     {
         if (disposed) return;
         disposed = true;
+        splitter = null;
         Host.Dispose();
         DisposeScene();
         commands.Dispose();
