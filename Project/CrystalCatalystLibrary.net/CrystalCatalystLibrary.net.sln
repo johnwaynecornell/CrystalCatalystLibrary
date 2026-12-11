@@ -35,6 +35,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		docs\CrystalControlExtensibility.md = docs\CrystalControlExtensibility.md
 		docs\CrystalInvalidation.md = docs\CrystalInvalidation.md
 		docs\CrystalToolBar.md = docs\CrystalToolBar.md
+		CrystalSplitterDemo\README.md = CrystalSplitterDemo\README.md
+		docs\CrystalSplitter.md = docs\CrystalSplitter.md
+		docs\SplitLayout.md = docs\SplitLayout.md
 		docs\CrystalStatePersist.md = docs\CrystalStatePersist.md
 	EndProjectSection
 EndProject
@@ -67,6 +70,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalCursorDemo", "CrystalCursorDemo\CrystalCursorDemo.csproj", "{F7553A13-FA35-4F77-B80E-C7891F2EA7E4}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalToolBarDemo", "CrystalToolBarDemo\CrystalToolBarDemo.csproj", "{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalSplitterDemo", "CrystalSplitterDemo\CrystalSplitterDemo.csproj", "{09808EA6-25A2-4F7D-A33F-9082CFCC8985}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -366,6 +371,18 @@ Global
 		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|x64.Build.0 = Release|Any CPU
 		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|x86.ActiveCfg = Release|Any CPU
 		{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}.Release|x86.Build.0 = Release|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Debug|x64.Build.0 = Debug|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Debug|x86.Build.0 = Debug|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|Any CPU.Build.0 = Release|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|x64.ActiveCfg = Release|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|x64.Build.0 = Release|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|x86.ActiveCfg = Release|Any CPU
+		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

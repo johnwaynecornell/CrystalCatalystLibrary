@@ -289,6 +289,12 @@ newage_build_native.sh CrystalCatalystLibrary
 newage_build_managed.sh CrystalCatalystLibrary
 ```
 
+### Crystal splitter demo
+
+The [Crystal Splitter Lab](Project/CrystalCatalystLibrary.net/CrystalSplitterDemo/README.md)
+exercises proportional layout, constrained negotiation, adaptive and nested
+panes, and persisted divider preferences.
+
 ### Run tests
 
 From this repository’s root in a configured NewAge shell, build the configuration you want to test first. The test commands require Python 3.9 or later.
