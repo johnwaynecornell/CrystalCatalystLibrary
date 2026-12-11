@@ -1,6 +1,6 @@
 # Crystal Text Editor Demo
 
-A small Crystal window with a multiline editor and a status footer. It uses the same
+A Crystal panel with a multiline editor, command toolbar and status footer. It uses the same
 windowing and Skia layers as SlideScramble. Run it from the repository root in a
 configured NewAge environment with the CrystalCatalystLibrary native library built.
 
@@ -15,9 +15,20 @@ Ctrl+Insert copies and Shift+Insert pastes.
 Typed input follows the window binding's printable ASCII key events. Paste can deliver
 Unicode text.
 
-`EditorWindow` registers the editor with `CrystalInteraction` as an `ICrystal` target.
-The router handles pointer capture, focus, and conversion from window coordinates to
-editor coordinates. The host forwards key, text, and idle events to the router and
-calls `ICrystalSkia.OnDraw` to draw the editor on a raster surface. The window presents
-that surface through `PresentImage`. The host keeps the commit snapshot and connects
-the editor's clipboard callbacks to `CrystalTextClipboard`.
+| Key | Action |
+| --- | --- |
+| F3 | Toggle read-only mode. Try typing, Backspace, Enter, Tab, cut or paste. Selection and Copy still work. |
+| F5 | Capture caret, selection and scroll offsets. |
+| F6 | Restore the saved state in the current editor. |
+| F7 | Replace the editor, dispose the old one, and restore the saved state before assigning the replacement's viewport. |
+| F8 | Copy the captured JSON to the system clipboard. |
+
+Select some text and scroll away from it using the wheel or scrollbars, then
+capture with F5. Move the caret, resize the window, or edit the text before
+pressing F6 or F7. The saved state applies to the current text and viewport.
+If the restored selection is offscreen, scroll back to inspect it.
+
+`CrystalPanelWindow` supplies clipboard services and routes input through
+`CrystalLayoutHost`. The panel binds a replacement editor at the same layout
+slot and restores it before giving it the viewport. The panel separately keeps
+the application text used by Ctrl+Enter and Escape.
