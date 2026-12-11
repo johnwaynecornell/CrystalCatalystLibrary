@@ -95,7 +95,14 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     public LayoutProposition? Accepted => accepted is { IsCurrent: true } ? accepted : null;
     public ICrystal? FocusedChild => AcceptsInput && focused && interaction.Focused is { } child && Eligible(child)
         ? child : null;
-    public ICrystal? FocusedLeaf => FocusedChild is CrystalLayoutHost host ? host.FocusedLeaf : FocusedChild;
+    public ICrystal? FocusedLeaf
+    {
+        get
+        {
+            var child = FocusedChild;
+            return InputScope(child) is { } scope ? scope.FocusedLeaf : child;
+        }
+    }
     public bool AcceptsInput => !disposed && Visible && Enabled && Accepted is not null &&
         active.Any(binding => binding.Target is { } target && Eligible(target));
 
@@ -186,7 +193,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         ArgumentNullException.ThrowIfNull(item);
         if (ReferenceEquals(item, Layout) || ReferenceEquals(target, this))
             throw new ArgumentException("A host cannot bind itself.", nameof(item));
-        if (source is CrystalLayoutHost host && host.ContainsHost(this))
+        if (InputScope(source as ICrystal) is { } host && host.ContainsHost(this))
             throw new ArgumentException("Host bindings cannot form a cycle.", nameof(invalidationSource));
         if (target is not null && bindings.Values.Any(binding => ReferenceEquals(binding.Target, target)))
             throw new ArgumentException("The input target is already bound.", nameof(target));
@@ -198,12 +205,13 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
 
     public void Bind(ILayoutParticipant item, ICrystalSkia control) => Bind(item, control.OnDraw, control);
     public void Bind(CrystalLayoutHost host) => Bind(host.Layout, host.OnDraw, host, host);
+    public void Bind(CrystalSplitter splitter) => Bind(splitter.Layout, splitter);
     public void Bind(CrystalButton button) => Bind(button.Layout, button.OnDraw, button, button);
     public void Bind(CrystalText text) => Bind(text.Layout, text.Draw, null, text);
     public void Bind(CrystalImage image) => Bind(image.Layout, image.Draw, null, image);
 
     private bool ContainsHost(CrystalLayoutHost host) => ReferenceEquals(this, host) ||
-        bindings.Values.Any(binding => binding.Source is CrystalLayoutHost child && child.ContainsHost(host));
+        bindings.Values.Any(binding => InputScope(binding.Source as ICrystal) is { } child && child.ContainsHost(host));
 
     private void Observe(ICrystalInvalidation? source, bool attach)
     {
@@ -377,7 +385,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     {
         if (!focused || !AcceptsInput) return false;
         var current = interaction.Focused;
-        if (current is CrystalLayoutHost nested && nested.MoveFocus(backwards)) return true;
+        if (InputScope(current) is { } nested && nested.MoveFocus(backwards)) return true;
         int step = backwards ? -1 : 1;
         int edge = backwards ? active.Length - 1 : 0;
         int start = current is null ? edge : Array.FindIndex(active, b => ReferenceEquals(b.Target, current)) + step;
@@ -389,12 +397,19 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
             for (; index >= 0 && index < active.Length; index += step)
             {
                 if (active[index].Target is not { } target || !FocusChild(target)) continue;
-                if (target is CrystalLayoutHost scope) scope.FocusEdge(backwards);
+                InputScope(target)?.FocusEdge(backwards);
                 return true;
             }
             return false;
         }
     }
+
+    private static CrystalLayoutHost? InputScope(ICrystal? target) => target switch
+    {
+        CrystalLayoutHost host => host,
+        CrystalSplitter splitter => splitter.InteractionScope,
+        _ => null
+    };
 
     private void FocusEdge(bool backwards)
     {
