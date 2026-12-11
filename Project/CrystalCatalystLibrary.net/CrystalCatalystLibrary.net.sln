@@ -34,8 +34,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		docs\CrystalCursors.md = docs\CrystalCursors.md
 		docs\CrystalControlExtensibility.md = docs\CrystalControlExtensibility.md
 		docs\CrystalInvalidation.md = docs\CrystalInvalidation.md
-		docs\CrystalStatePersist.md = docs\CrystalStatePersist.md
 		docs\CrystalToolBar.md = docs\CrystalToolBar.md
+		docs\CrystalStatePersist.md = docs\CrystalStatePersist.md
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenGLCrystalTest_Ribbon", "OpenGLCrystalTest_Ribbon\OpenGLCrystalTest_Ribbon.csproj", "{39F8C3B9-333C-48C4-866B-823E4D0B0537}"
