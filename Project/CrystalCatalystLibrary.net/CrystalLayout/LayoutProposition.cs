@@ -4,7 +4,7 @@ namespace CrystalLayout;
 public sealed record LayoutSlot(LayoutProposition Proposition, LayoutPoint Offset);
 
 /// <summary>A snapshot of a possible presentation, independent of its eventual origin.</summary>
-public sealed class LayoutProposition
+public class LayoutProposition
 {
     internal long Revision { get; }
     public ILayoutParticipant Participant { get; }

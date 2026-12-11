@@ -19,6 +19,9 @@ public interface ICrystal
 public interface ICrystalInteractionTarget : ICrystal
 {
     bool AcceptsInput => true;
+
+    /// <summary>Allows capture to follow moving bounds when a gesture explicitly accounts for that movement.</summary>
+    bool RetainCaptureWhenBoundsChange => false;
     void SetPointerOver(bool over) { }
 
     /// <summary>Reports hover in target-local coordinates, or null on exit.</summary>
@@ -145,7 +148,8 @@ public sealed class CrystalInteraction
 
     private void ValidateCapture()
     {
-        if (captured is { } target && (!IsEligible(target) || target.Bounds != captureBounds))
+        if (captured is { } target && (!IsEligible(target) ||
+            (target.Bounds != captureBounds && target is not ICrystalInteractionTarget { RetainCaptureWhenBoundsChange: true })))
             EndCapture();
     }
 

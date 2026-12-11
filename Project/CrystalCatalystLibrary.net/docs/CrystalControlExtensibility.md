@@ -14,3 +14,6 @@ A future factory or design tool can use the existing constructors, properties, s
 
 Elements with meaningful presentation state can implement the optional
 [Crystal state persistence capability](CrystalStatePersist.md).
+
+[CrystalSplitter](CrystalSplitter.md) composes two borrowed panes with
+[SplitLayout](SplitLayout.md), custom drawing, and independent divider state.
