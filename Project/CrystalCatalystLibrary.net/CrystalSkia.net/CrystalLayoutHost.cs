@@ -5,8 +5,13 @@ using SkiaSharp;
 
 namespace CrystalSkia.net;
 
+internal interface ICrystalLayoutScope
+{
+    CrystalLayoutHost InteractionScope { get; }
+}
+
 /// <summary>Packages a layout plan, optional drawing bindings and a local input surface.</summary>
-public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalInvalidation, ICrystalCursor
+public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalInvalidation, ICrystalCursor, ICrystalLayoutScope
 {
     private readonly CrystalCursorSlot cursor = new();
 
@@ -82,6 +87,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         participant = new LayoutParticipant(Suggest, Arrange);
     }
 
+    CrystalLayoutHost ICrystalLayoutScope.InteractionScope => this;
     public ILayoutParticipant Layout => participant;
 
     /// <summary>Requests negotiation and repaint when this host or a typed binding changes geometry.</summary>
@@ -404,12 +410,8 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         }
     }
 
-    private static CrystalLayoutHost? InputScope(ICrystal? target) => target switch
-    {
-        CrystalLayoutHost host => host,
-        CrystalSplitter splitter => splitter.InteractionScope,
-        _ => null
-    };
+    private static CrystalLayoutHost? InputScope(ICrystal? target) =>
+        (target as ICrystalLayoutScope)?.InteractionScope;
 
     private void FocusEdge(bool backwards)
     {

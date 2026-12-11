@@ -7,7 +7,7 @@ namespace CrystalSkia.net;
 
 /// <summary>A proportional two-pane composition with a draggable divider.</summary>
 public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionTarget,
-    ICrystalInvalidation, ICrystalCursor, IDisposable
+    ICrystalInvalidation, ICrystalCursor, IDisposable, ICrystalLayoutScope
 {
     /// <summary>A borrowed participant and its optional drawing, input and invalidation capabilities.</summary>
     public sealed record Pane(LayoutChild Child, Action<SKCanvas>? Draw = null, ICrystal? Target = null,
@@ -35,12 +35,16 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
     {
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
+        ArgumentNullException.ThrowIfNull(a.Child);
+        ArgumentNullException.ThrowIfNull(b.Child);
         _ = new SplitLayout(orientation, ratio);
         this.orientation = orientation;
         this.ratio = ratio;
         panes = [a.Child, b.Child];
         if (ReferenceEquals(a.Child.Participant, b.Child.Participant))
             throw new ArgumentException("Each pane must have its own participant.", nameof(b));
+        if (a.Target is not null && ReferenceEquals(a.Target, b.Target))
+            throw new ArgumentException("Each interactive pane must have its own target.", nameof(b));
 
         divider = new DividerTarget(this);
         dividerLayout = new LayoutParticipant(
@@ -61,7 +65,7 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
         LayoutOrientation orientation = LayoutOrientation.Horizontal, float ratio = .5f)
         : this(new Pane(a.Layout, a), new Pane(b.Layout, b), orientation, ratio) { }
 
-    internal CrystalLayoutHost InteractionScope => host;
+    CrystalLayoutHost ICrystalLayoutScope.InteractionScope => host;
     public ILayoutParticipant Layout => layout;
     public event Action? LayoutChanged;
     public event Action? RedrawRequested;
@@ -354,7 +358,7 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
         }
 
         public void OnIdle(double timeSeconds) { }
-        public void KeyDown(KeyCode key, bool shift, bool control) { }
+        public void KeyDown(KeyCode key, bool shift, bool control) => owner.AdjustFromKeyboard(key, shift, control);
         public void TextInput(string text) { }
     }
 }
