@@ -21,6 +21,11 @@ internal sealed class EditorPanel : ICrystalPanel
     private JsonObject? savedState;
     private string committedText;
     private bool pasting;
+    private int caretMode;
+    private bool padded = true, regionalCursors = true;
+    private readonly StandardCrystalCursor textCursor = new(CrystalCursor.Text);
+    private readonly StandardCrystalCursor horizontalCursor = new(CrystalCursor.WEResize);
+    private readonly StandardCrystalCursor verticalCursor = new(CrystalCursor.NSResize);
     private bool disposed;
 
     public EditorPanel(CrystalPanelServices services)
@@ -38,6 +43,9 @@ internal sealed class EditorPanel : ICrystalPanel
         AddCommand("Restore", () => Restore(replace: false));
         AddCommand("Replace", () => Restore(replace: true));
         AddCommand("Copy JSON", CopyJson);
+        AddCommand("Caret", CycleCaret);
+        AddCommand("Padding", TogglePadding);
+        AddCommand("Cursors", ToggleCursors);
 
         var footer = new LayoutParticipant(
             (owner, offer, _) => offer.Height >= 24 ? [new LayoutProposition(owner, (offer.Width, 24), "Status")] : [],
@@ -100,6 +108,7 @@ internal sealed class EditorPanel : ICrystalPanel
             Text = text,
             WriteClipboardText = services.WriteClipboard
         };
+        ApplyAppearance(editor);
         var next = new EditorTarget(editor);
         editor.RequestClipboardText = () => Paste(next);
         editor.CommitRequested += () =>
@@ -126,6 +135,67 @@ internal sealed class EditorPanel : ICrystalPanel
         editor.IsReadOnly = !editor.IsReadOnly;
         ShowStatus(editor.IsReadOnly ? "Read-only mode" : "Editing enabled");
         Host.FocusChild(target);
+    }
+
+    private void CycleCaret()
+    {
+        caretMode = (caretMode + 1) % 4;
+        ApplyAppearance(target.Editor);
+        string[] names = ["Default line", "Thick line", "Block", "Underline"];
+        ShowStatus($"{names[caretMode]} caret");
+        Host.FocusChild(target);
+    }
+
+    private void TogglePadding()
+    {
+        padded = !padded;
+        ApplyAppearance(target.Editor);
+        ShowStatus(padded ? "Five pixels of viewport padding." : "Zero viewport padding.");
+        Host.FocusChild(target);
+    }
+
+    private void ToggleCursors()
+    {
+        regionalCursors = !regionalCursors;
+        ApplyAppearance(target.Editor);
+        ShowStatus(regionalCursors ? "I-beam for text. Directional cursors on the scrollbars." :
+            "Text and scrollbars inherit the window cursor.");
+        Host.FocusChild(target);
+    }
+
+    private void ApplyAppearance(CrystalTextEditor editor)
+    {
+        editor.Padding = padded ? new SizeF(5, 5) : SizeF.Empty;
+        editor.DrawCaret = caretMode switch
+        {
+            1 => DrawThickCaret,
+            2 => DrawBlockCaret,
+            3 => DrawUnderlineCaret,
+            _ => null
+        };
+        editor.Cursor = regionalCursors ? textCursor : null;
+        editor.HorizontalScrollBarCursor = regionalCursors ? horizontalCursor : null;
+        editor.VerticalScrollBarCursor = regionalCursors ? verticalCursor : null;
+    }
+
+    private static void DrawThickCaret(SKCanvas canvas, CrystalCaretVisual caret)
+    {
+        using var paint = new SKPaint { Color = caret.Color, StrokeWidth = 2 };
+        canvas.DrawLine(caret.Position.X + 1, caret.LineBounds.Top + 2,
+            caret.Position.X + 1, caret.LineBounds.Bottom - 2, paint);
+    }
+
+    private static void DrawBlockCaret(SKCanvas canvas, CrystalCaretVisual caret)
+    {
+        using var paint = new SKPaint { Color = caret.Color.WithAlpha(125) };
+        canvas.DrawRect(caret.InsertionCell, paint);
+    }
+
+    private static void DrawUnderlineCaret(SKCanvas canvas, CrystalCaretVisual caret)
+    {
+        using var paint = new SKPaint { Color = caret.Color };
+        var cell = caret.InsertionCell;
+        canvas.DrawRect(new SKRect(cell.Left, cell.Bottom - 2, cell.Right, cell.Bottom), paint);
     }
 
     private void Capture()
@@ -179,10 +249,13 @@ internal sealed class EditorPanel : ICrystalPanel
         {
             case KeyCode.F2: ToggleWrap(); break;
             case KeyCode.F3: ToggleReadOnly(); break;
+            case KeyCode.F4: CycleCaret(); break;
             case KeyCode.F5: Capture(); break;
             case KeyCode.F6: Restore(replace: false); break;
             case KeyCode.F7: Restore(replace: true); break;
             case KeyCode.F8: CopyJson(); break;
+            case KeyCode.F9: TogglePadding(); break;
+            case KeyCode.F10: ToggleCursors(); break;
             case KeyCode.Escape:
                 target.Editor.Text = committedText;
                 ShowStatus("Restored the last commit.");
@@ -254,11 +327,14 @@ internal sealed class EditorPanel : ICrystalPanel
         }
     }
 
-    private sealed class EditorTarget(CrystalTextEditor editor) : ICrystalInteractionTarget
+    private sealed class EditorTarget(CrystalTextEditor editor) : ICrystalInteractionTarget, ICrystalCursor
     {
         public CrystalTextEditor Editor { get; } = editor;
         public RectangleF Bounds { get => Editor.Bounds; set => Editor.Bounds = value; }
         public int FocusVersion { get; private set; }
+        public CrystalCursorKind CursorKind => Editor.CursorKind;
+        public ICrystalCursor? ResolveCursor() => Editor.ResolveCursor();
+        public event Action? CursorChanged { add => Editor.CursorChanged += value; remove => Editor.CursorChanged -= value; }
 
         public void SetFocus(bool focused)
         {
@@ -286,6 +362,7 @@ internal sealed class EditorPanel : ICrystalPanel
         }
 
         public bool HandleTab(bool shift) => Editor.HandleTab(shift);
+        public void UpdatePointerOver(PointF? position) => Editor.UpdatePointerOver(position);
         public void PointerMove(PointF position) => Editor.PointerMove(position);
         public void PointerUp(PointF position, CrystalMouseButton button) => Editor.PointerUp(position, button);
         public void CancelPointerCapture() => ((ICrystalInteractionTarget)Editor).CancelPointerCapture();
