@@ -157,6 +157,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
             if (textColor == value) return;
             InvalidateGlyphs();
             textColor = value;
+            RedrawRequested?.Invoke();
         }
     }
 
@@ -168,6 +169,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
             if (suggestGlyphPaint == value) return;
             InvalidateGlyphs();
             suggestGlyphPaint = value;
+            RedrawRequested?.Invoke();
         }
     }
 
@@ -207,8 +209,33 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         return fontOverride == null ? renderer.TypefaceForGlyph(glyph) : null;
     }
 
-    public Color BackgroundColor { get; set; } = Color.Black;
-    public Color AccentColor { get; set; } = Color.DodgerBlue;
+    private Color backgroundColor = Color.Black, accentColor = Color.DodgerBlue;
+    private Color? caretColor, selectionColor;
+
+    public Color BackgroundColor { get => backgroundColor; set => SetVisual(ref backgroundColor, value); }
+    public Color AccentColor { get => accentColor; set => SetVisual(ref accentColor, value); }
+    public Color? CaretColor { get => caretColor; set => SetVisual(ref caretColor, value); }
+    public Color? SelectionColor { get => selectionColor; set => SetVisual(ref selectionColor, value); }
+
+    /// <summary>Appearance of both owned scrollbars. Scroll and input remain under editor control.</summary>
+    public CrystalScrollBarStyle ScrollBarStyle
+    {
+        get => horizontalBar.Style;
+        set
+        {
+            if (horizontalBar.Style == value) return;
+            horizontalBar.Style = value;
+            verticalBar.Style = value;
+            RedrawRequested?.Invoke();
+        }
+    }
+
+    private void SetVisual<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        RedrawRequested?.Invoke();
+    }
     public bool IsFocused { get; private set; }
     public bool CaretVisible { get; private set; }
     public int Caret => caret;
@@ -379,7 +406,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     internal void CancelPointerCapture()
     {
         dragging = false;
-        capturedBar?.PointerUp(PointF.Empty, CrystalMouseButton.Left);
+        capturedBar?.CancelPointerCapture();
         capturedBar = null;
     }
 
@@ -565,13 +592,13 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
                     float start = origin + GetX(line, Math.Max(line.Start, SelectionStart));
                     float end = origin + GetX(line, Math.Min(line.End, selectionEnd));
                     if (line.EndsWithNewline && selectionEnd > line.End) end += Math.Max(1, line.Height / 4);
-                    paint.Color = ToSkColor(AccentColor);
+                    paint.Color = ToSkColor(SelectionColor ?? AccentColor);
                     canvas.DrawRect(new SKRect(start, MultiLine ? top : 0, end, MultiLine ? bottom : ViewHeight), paint);
                 }
                 line.Glyphs.Draw(canvas, origin, top + line.Glyphs.Ascent);
                 if (CaretVisible && i == caretLine)
                 {
-                    paint.Color = ToSkColor(TextColor);
+                    paint.Color = ToSkColor(CaretColor ?? TextColor);
                     float x = origin + GetX(line, caret);
                     float inset = (MultiLine ? line.Height : ViewHeight) * .125f;
                     canvas.DrawLine(x, (MultiLine ? top : 0) + inset, x, (MultiLine ? bottom : ViewHeight) - inset, paint);
@@ -620,8 +647,18 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         dragging = true;
     }
 
+    public void UpdatePointerOver(PointF? position)
+    {
+        bool horizontalWasHovered = horizontalBar.IsHovered, verticalWasHovered = verticalBar.IsHovered;
+        horizontalBar.UpdatePointerOver(position is { } point ? Local(horizontalBar, point) : null);
+        verticalBar.UpdatePointerOver(position is { } other ? Local(verticalBar, other) : null);
+        if (horizontalWasHovered != horizontalBar.IsHovered || verticalWasHovered != verticalBar.IsHovered)
+            RedrawRequested?.Invoke();
+    }
+
     public void PointerMove(PointF position)
     {
+        UpdatePointerOver(position);
         if (capturedBar is { } bar)
         {
             UpdateViewport();
@@ -917,6 +954,8 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         if (ownsRenderer)
             foreach (var face in renderer.TypefaceCache.Values) face.Dispose();
         disposed = true;
+        horizontalBar.Dispose();
+        verticalBar.Dispose();
         cursor.Dispose();
     }
 }

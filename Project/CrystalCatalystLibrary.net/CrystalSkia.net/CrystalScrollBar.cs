@@ -19,7 +19,7 @@ public enum ScrollBarOrientation
 /// Reusable scroll bar control with a normalized offset (0.0–1.0) and color styling.
 /// Implements <see cref="ICrystalSkia"/> so it can be drawn and interacted with via <see cref="CrystalInteraction"/>.
 /// </summary>
-public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
+public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor, ICrystalInvalidation, ICrystalInteractionTarget, IDisposable
 {
     private readonly CrystalCursorSlot cursor = new();
 
@@ -44,7 +44,24 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
     public ICrystalCursor? ResolveCursor() => cursor.Resolve();
 
     private const float ThumbMinSize = 20f;
-    private const float ThumbCornerRadius = 4f;
+    private CrystalScrollBarStyle style = CrystalScrollBarStyle.Default;
+    private bool disposed;
+    public event Action? RedrawRequested;
+    event Action? ICrystalInvalidation.LayoutChanged { add { } remove { } }
+    bool ICrystalInteractionTarget.AcceptsInput => !disposed && Visible;
+
+    public CrystalScrollBarStyle Style
+    {
+        get => style;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            value.Validate();
+            if (style == value) return;
+            style = value;
+            RedrawRequested?.Invoke();
+        }
+    }
 
     private bool dragging;
     private float dragStartPosition;
@@ -71,6 +88,7 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
             {
                 scrollOffset = clamped;
                 Changed?.Invoke();
+                RedrawRequested?.Invoke();
             }
         }
     }
@@ -85,11 +103,15 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
         get => viewportRatio;
         set
         {
-            viewportRatio = Math.Clamp(value, 0f, 1f);
-            if (viewportRatio >= 1f)
+            float next = Math.Clamp(value, 0f, 1f);
+            if (viewportRatio == next) return;
+            viewportRatio = next;
+            if (!Visible)
             {
                 scrollOffset = 0f;
+                dragging = hovered = false;
             }
+            RedrawRequested?.Invoke();
         }
     }
 
@@ -99,19 +121,14 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
     /// <summary>Event raised when the offset changes.</summary>
     public event Action? Changed;
 
-    // Color styling matching CrystalTextEditor conventions
-    /// <summary>Background color of the scroll bar track.</summary>
-    public Color BackgroundColor { get; set; } = Color.FromArgb(30, 41, 59);
-
-    /// <summary>Color of the scroll bar thumb.</summary>
-    public Color ThumbColor { get; set; } = Color.FromArgb(71, 85, 105);
-
-    /// <summary>Color of the thumb when hovered or dragged.</summary>
-    public Color ThumbHoverColor { get; set; } = Color.FromArgb(100, 116, 139);
+    public Color BackgroundColor { get => style.BackgroundColor; set => Style = style with { BackgroundColor = value }; }
+    public Color ThumbColor { get => style.ThumbColor; set => Style = style with { ThumbColor = value }; }
+    public Color ThumbHoverColor { get => style.ThumbHoverColor; set => Style = style with { ThumbHoverColor = value }; }
 
     private float scrollOffset;
     private float viewportRatio;
     private bool hovered;
+    internal bool IsHovered => hovered;
 
     /// <summary>
     /// Creates a new scroll bar.
@@ -130,59 +147,34 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
 
     public void OnDraw(SKCanvas canvas)
     {
-        if (!Visible) return;
-
-        using var bgPaint = new SKPaint { Color = ToSkColor(BackgroundColor), IsAntialias = true };
-        using var thumbPaint = new SKPaint { Color = ToSkColor(hovered ? ThumbHoverColor : ThumbColor), IsAntialias = true };
-
-        canvas.Save();
+        if (disposed || !Visible || Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        int saved = canvas.Save();
         try
         {
             canvas.Translate(Bounds.X, Bounds.Y);
-
-            // Draw track background
-            var trackRect = new SKRect(0, 0, Bounds.Width, Bounds.Height);
-            canvas.DrawRect(trackRect, bgPaint);
-
-            // Calculate thumb position and size
-            float trackLength, thumbLength, thumbPosition;
-
-            if (Orientation == ScrollBarOrientation.Vertical)
+            var track = SKRect.Create(Bounds.Width, Bounds.Height);
+            canvas.ClipRect(track);
+            float start = scrollOffset * (TrackLength - ThumbLength);
+            var thumb = Orientation == ScrollBarOrientation.Vertical
+                ? SKRect.Create(0, start, Bounds.Width, ThumbLength)
+                : SKRect.Create(start, 0, ThumbLength, Bounds.Height);
+            if (style.Draw is { } draw)
             {
-                trackLength = Bounds.Height;
-                thumbLength = Math.Max(ThumbMinSize, trackLength * viewportRatio);
-                float available = trackLength - thumbLength;
-                thumbPosition = scrollOffset * available;
-
-                var thumbRect = new SKRect(
-                    0,
-                    thumbPosition,
-                    Bounds.Width,
-                    thumbPosition + thumbLength);
-                using var thumbRRect = new SKRoundRect(thumbRect, ThumbCornerRadius, ThumbCornerRadius);
-                canvas.DrawRoundRect(thumbRRect, thumbPaint);
+                draw(canvas, new(track, thumb, Orientation, hovered, dragging));
+                return;
             }
-            else
-            {
-                trackLength = Bounds.Width;
-                thumbLength = Math.Max(ThumbMinSize, trackLength * viewportRatio);
-                float available = trackLength - thumbLength;
-                thumbPosition = scrollOffset * available;
 
-                var thumbRect = new SKRect(
-                    thumbPosition,
-                    0,
-                    thumbPosition + thumbLength,
-                    Bounds.Height);
-                using var thumbRRect = new SKRoundRect(thumbRect, ThumbCornerRadius, ThumbCornerRadius);
-                canvas.DrawRoundRect(thumbRRect, thumbPaint);
-            }
+            using var paint = new SKPaint { Color = ToSkColor(BackgroundColor), IsAntialias = true };
+            canvas.DrawRect(track, paint);
+            var color = dragging ? style.ThumbDragColor ?? ThumbHoverColor : hovered ? ThumbHoverColor : ThumbColor;
+            paint.Color = ToSkColor(color);
+            canvas.DrawRoundRect(thumb, style.ThumbCornerRadius, style.ThumbCornerRadius, paint);
         }
-        finally
-        {
-            canvas.Restore();
-        }
+        finally { canvas.RestoreToCount(saved); }
     }
+
+    private float TrackLength => Math.Max(0, Orientation == ScrollBarOrientation.Vertical ? Bounds.Height : Bounds.Width);
+    private float ThumbLength => Math.Min(TrackLength, Math.Max(ThumbMinSize, TrackLength * viewportRatio));
 
     private static SKColor ToSkColor(Color color) => new(color.R, color.G, color.B, color.A);
 
@@ -198,14 +190,16 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
             dragging = true;
             dragStartPosition = GetPositionAlongTrack(position.X, position.Y);
             dragStartOffset = scrollOffset;
+            RedrawRequested?.Invoke();
             return;
         }
 
         // Click on track: jump to clicked position
-        float trackLength = Orientation == ScrollBarOrientation.Vertical ? Bounds.Height : Bounds.Width;
-        float thumbLength = Math.Max(ThumbMinSize, trackLength * viewportRatio);
+        float trackLength = TrackLength;
+        float thumbLength = ThumbLength;
         float available = trackLength - thumbLength;
 
+        if (available <= 0) return;
         float clickPosition = GetPositionAlongTrack(position.X, position.Y);
         float newOffset = (clickPosition - thumbLength / 2) / available;
         Offset = newOffset;
@@ -215,8 +209,8 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
     {
         if (dragging)
         {
-            float trackLength = Orientation == ScrollBarOrientation.Vertical ? Bounds.Height : Bounds.Width;
-            float thumbLength = Math.Max(ThumbMinSize, trackLength * viewportRatio);
+            float trackLength = TrackLength;
+            float thumbLength = ThumbLength;
             float available = trackLength - thumbLength;
 
             if (available <= 0) return;
@@ -226,23 +220,38 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
             float newOffset = dragStartOffset + delta / available;
             Offset = newOffset;
         }
-        else
-        {
-            bool wasHovered = hovered;
-            hovered = IsPointOnThumb(position.X, position.Y) || Bounds.Contains(position.X, position.Y);
-            if (hovered != wasHovered)
-            {
-                Changed?.Invoke();
-            }
-        }
+        else UpdatePointerOver(position);
     }
 
     public void PointerUp(PointF position, CrystalMouseButton button)
     {
-        if (dragging && button == CrystalMouseButton.Left)
-        {
-            dragging = false;
-        }
+        if (button != CrystalMouseButton.Left) return;
+        CancelPointerCapture();
+        UpdatePointerOver(position);
+    }
+
+    public void UpdatePointerOver(PointF? position)
+    {
+        bool next = Visible && position is { } point && new RectangleF(0, 0, Bounds.Width, Bounds.Height).Contains(point);
+        if (next == hovered) return;
+        hovered = next;
+        Changed?.Invoke();
+        RedrawRequested?.Invoke();
+    }
+
+    public void CancelPointerCapture()
+    {
+        if (!dragging) return;
+        dragging = false;
+        RedrawRequested?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        dragging = hovered = false;
+        cursor.Dispose();
     }
 
     public void KeyDown(KeyCode key, bool shift, bool control) { }
@@ -255,8 +264,8 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor
 
     private bool IsPointOnThumb(float localX, float localY)
     {
-        float trackLength = Orientation == ScrollBarOrientation.Vertical ? Bounds.Height : Bounds.Width;
-        float thumbLength = Math.Max(ThumbMinSize, trackLength * viewportRatio);
+        float trackLength = TrackLength;
+        float thumbLength = ThumbLength;
         float available = trackLength - thumbLength;
         float thumbStart = scrollOffset * available;
 
