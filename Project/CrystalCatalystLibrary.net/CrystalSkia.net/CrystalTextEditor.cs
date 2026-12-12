@@ -12,26 +12,93 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     ICrystalStatePersist, ICrystalInvalidation
 {
     private readonly CrystalCursorSlot cursor = new();
+    private Action? cursorChanged;
+    private PointF? pointerPosition;
+    private CrystalScrollBar? cursorBar;
 
-    /// <summary>A borrowed cursor provider. A null or None preference inherits the containing cursor.</summary>
+    /// <summary>A borrowed text-region cursor and fallback for both scrollbars. Null or None inherits the host.</summary>
     public ICrystalCursor? Cursor
     {
         get => cursor.Provider;
         set
         {
-            if (ReferenceEquals(value, this)) throw new ArgumentException("A control cannot be its own cursor provider.", nameof(value));
+            ValidateCursor(value);
             cursor.Provider = value;
         }
     }
 
-    public event Action? CursorChanged { add => cursor.Changed += value; remove => cursor.Changed -= value; }
+    /// <summary>A borrowed cursor for the horizontal track. Null or None uses the editor fallback.</summary>
+    public ICrystalCursor? HorizontalScrollBarCursor
+    {
+        get => horizontalBar.Cursor;
+        set { ValidateCursor(value); horizontalBar.Cursor = value; }
+    }
+
+    /// <summary>A borrowed cursor for the vertical track. Null or None uses the editor fallback.</summary>
+    public ICrystalCursor? VerticalScrollBarCursor
+    {
+        get => verticalBar.Cursor;
+        set { ValidateCursor(value); verticalBar.Cursor = value; }
+    }
+
+    private void ValidateCursor(ICrystalCursor? value)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (ReferenceEquals(value, this)) throw new ArgumentException("A control cannot be its own cursor provider.", nameof(value));
+    }
+
+    public event Action? CursorChanged
+    {
+        add
+        {
+            if (value is null || disposed) return;
+            bool first = cursorChanged is null;
+            cursorChanged += value;
+            if (first) ObserveCursors(true);
+        }
+        remove
+        {
+            if (cursorChanged is null) return;
+            cursorChanged -= value;
+            if (cursorChanged is null) ObserveCursors(false);
+        }
+    }
+
+    private void ObserveCursors(bool attach)
+    {
+        if (attach)
+        {
+            cursor.Changed += NotifyTextCursorChanged;
+            horizontalBar.CursorChanged += NotifyHorizontalCursorChanged;
+            verticalBar.CursorChanged += NotifyVerticalCursorChanged;
+        }
+        else
+        {
+            cursor.Changed -= NotifyTextCursorChanged;
+            horizontalBar.CursorChanged -= NotifyHorizontalCursorChanged;
+            verticalBar.CursorChanged -= NotifyVerticalCursorChanged;
+        }
+    }
+
+    private void NotifyTextCursorChanged()
+    {
+        if (cursorBar?.ResolveCursor() is null) cursorChanged?.Invoke();
+    }
+    private void NotifyHorizontalCursorChanged()
+    {
+        if (cursorBar == horizontalBar) cursorChanged?.Invoke();
+    }
+    private void NotifyVerticalCursorChanged()
+    {
+        if (cursorBar == verticalBar) cursorChanged?.Invoke();
+    }
 
     public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
     public CrystalCursor GetStandardCursor() =>
         (ResolveCursor() ?? throw new NotSupportedException()).GetStandardCursor();
     public (PixData pix, int hot_x, int hot_y) GetCustomCursor() =>
         (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
-    public ICrystalCursor? ResolveCursor() => cursor.Resolve();
+    public ICrystalCursor? ResolveCursor() => disposed ? null : cursorBar?.ResolveCursor() ?? cursor.Resolve();
 
     private readonly AnsiSkiaRenderer renderer;
     private readonly bool ownsRenderer;
@@ -217,6 +284,32 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     public Color? CaretColor { get => caretColor; set => SetVisual(ref caretColor, value); }
     public Color? SelectionColor { get => selectionColor; set => SetVisual(ref selectionColor, value); }
 
+    private SizeF padding;
+    private Action<SKCanvas, CrystalCaretVisual>? drawCaret;
+
+    /// <summary>Symmetric interior padding in logical pixels. Scrollbars retain their outer tracks.</summary>
+    public SizeF Padding
+    {
+        get => padding;
+        set
+        {
+            if (!float.IsFinite(value.Width) || !float.IsFinite(value.Height) || value.Width < 0 || value.Height < 0)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            if (padding == value) return;
+            padding = value;
+            layoutText = null;
+            revealCaret = true;
+            RedrawRequested?.Invoke();
+        }
+    }
+
+    /// <summary>Replaces the visible caret paint in editor-local coordinates, clipped to the text viewport.</summary>
+    public Action<SKCanvas, CrystalCaretVisual>? DrawCaret
+    {
+        get => drawCaret;
+        set => SetVisual(ref drawCaret, value);
+    }
+
     /// <summary>Appearance of both owned scrollbars. Scroll and input remain under editor control.</summary>
     public CrystalScrollBarStyle ScrollBarStyle
     {
@@ -399,8 +492,8 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     {
         if (IsFocused == focused) return;
         IsFocused = focused;
-        if (!focused) CancelPointerCapture();
         ResetInteraction();
+        if (!focused) CancelPointerCapture();
     }
 
     internal void CancelPointerCapture()
@@ -408,6 +501,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         dragging = false;
         capturedBar?.CancelPointerCapture();
         capturedBar = null;
+        RefreshCursorRegion();
     }
 
     void ICrystalInteractionTarget.CancelPointerCapture() => CancelPointerCapture();
@@ -456,20 +550,25 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         // Reserving one track can make the other necessary. Each pass only adds tracks.
         while (true)
         {
-            ViewWidth = width - (vertical ? ScrollBarSize : 0);
-            ViewHeight = availableHeight - (horizontal ? ScrollBarSize : 0);
+            trackWidth = width - (vertical ? ScrollBarSize : 0);
+            trackHeight = availableHeight - (horizontal ? ScrollBarSize : 0);
+            viewLeft = Math.Min(padding.Width, trackWidth / 2);
+            viewTop = Math.Min(padding.Height, trackHeight / 2);
+            ViewWidth = trackWidth - 2 * viewLeft;
+            ViewHeight = trackHeight - 2 * viewTop;
             BuildRows(logicalLines);
             bool needVertical = MultiLine && width >= 2 * ScrollBarSize &&
-                availableHeight >= MinTrackLength + ScrollBarSize && height > ViewHeight;
+                width - ScrollBarSize > 2.0 * padding.Width && ViewHeight > 0 && availableHeight >= MinTrackLength + ScrollBarSize && height > ViewHeight;
             bool needHorizontal = width >= MinTrackLength + ScrollBarSize && ScrollWidth > ViewWidth &&
-                availableHeight >= ScrollBarSize + (MultiLine ? ScrollBarSize : height);
+                availableHeight >= ScrollBarSize + (MultiLine ? ScrollBarSize : height) + 2.0 * padding.Height &&
+                ViewWidth > 0;
             if ((!needVertical || vertical) && (!needHorizontal || horizontal)) break;
             vertical |= needVertical;
             horizontal |= needHorizontal;
         }
 
-        horizontalBar.Bounds = horizontal ? new RectangleF(0, ViewHeight, ViewWidth, ScrollBarSize) : RectangleF.Empty;
-        verticalBar.Bounds = vertical ? new RectangleF(ViewWidth, 0, ScrollBarSize, ViewHeight) : RectangleF.Empty;
+        horizontalBar.Bounds = horizontal ? new RectangleF(0, trackHeight, trackWidth, ScrollBarSize) : RectangleF.Empty;
+        verticalBar.Bounds = vertical ? new RectangleF(trackWidth, 0, ScrollBarSize, trackHeight) : RectangleF.Empty;
         caretRow = null;
         preferredX = null;
         layoutText = text;
@@ -497,6 +596,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         lines = rows.ToArray();
     }
 
+    private float trackWidth, trackHeight, viewLeft, viewTop;
     private float ViewWidth { get; set; }
     private float ViewHeight { get; set; }
     private float ScrollWidth => right - left + 1;
@@ -532,14 +632,22 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
             revealCaret = false;
         }
         ClampScroll();
-        if (!revealCaret || !IsFocused || ViewWidth == 0 || ViewHeight == 0) return;
-        revealCaret = false;
-        var line = lines[CurrentRow];
-        float x = GetX(line, caret) + RowOrigin(line);
-        scrollX = Math.Clamp(scrollX, x + Math.Min(0, 1 - ViewWidth), x);
-        // A line taller than the viewport starts at the top of the viewport.
-        scrollY = Math.Clamp(scrollY, Math.Min(line.Bottom - ViewHeight, line.Top), line.Top);
-        ClampScroll();
+        if (revealCaret && IsFocused && ViewWidth > 0 && ViewHeight > 0)
+        {
+            revealCaret = false;
+            var line = lines[CurrentRow];
+            float x = GetX(line, caret) + RowOrigin(line);
+            scrollX = Math.Clamp(scrollX, x + Math.Min(0, 1 - ViewWidth), x);
+            // A line taller than the viewport starts at the top of the viewport.
+            scrollY = Math.Clamp(scrollY, Math.Min(line.Bottom - ViewHeight, line.Top), line.Top);
+            ClampScroll();
+        }
+        if (capturedBar is { Visible: false })
+        {
+            capturedBar.CancelPointerCapture();
+            capturedBar = null;
+        }
+        RefreshCursorRegion();
     }
 
     public SizeF ContentSize
@@ -573,19 +681,22 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         try
         {
             canvas.Translate(Bounds.X, Bounds.Y);
-            var area = new SKRect(0, 0, ViewWidth, ViewHeight);
+            var outer = SKRect.Create(trackWidth, trackHeight);
+            var area = SKRect.Create(viewLeft, viewTop, ViewWidth, ViewHeight);
             paint.Color = ToSkColor(BackgroundColor);
             canvas.DrawRect(new SKRect(0, 0, Math.Max(0, Bounds.Width), Math.Max(0, Bounds.Height)), paint);
             canvas.Save();
+            canvas.ClipRect(outer);
+            int textLayer = canvas.Save();
             canvas.ClipRect(area);
             int selectionEnd = SelectionStart + SelectionLength;
             int caretLine = CurrentRow;
             for (int i = LineAtY(scrollY - TopInset); i < lines.Length; i++)
             {
                 var line = lines[i];
-                float origin = RowOrigin(line) - scrollX;
-                float top = line.Top + TopInset - scrollY;
-                if (top >= ViewHeight) break;
+                float origin = viewLeft + RowOrigin(line) - scrollX;
+                float top = viewTop + line.Top + TopInset - scrollY;
+                if (top >= area.Bottom || area.IsEmpty) break;
                 float bottom = top + line.Height;
                 if (IsFocused && SelectionLength > 0 && SelectionStart <= line.End && selectionEnd > line.Start)
                 {
@@ -593,20 +704,38 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
                     float end = origin + GetX(line, Math.Min(line.End, selectionEnd));
                     if (line.EndsWithNewline && selectionEnd > line.End) end += Math.Max(1, line.Height / 4);
                     paint.Color = ToSkColor(SelectionColor ?? AccentColor);
-                    canvas.DrawRect(new SKRect(start, MultiLine ? top : 0, end, MultiLine ? bottom : ViewHeight), paint);
+                    canvas.DrawRect(new SKRect(start, MultiLine ? top : area.Top, end, MultiLine ? bottom : area.Bottom), paint);
                 }
                 line.Glyphs.Draw(canvas, origin, top + line.Glyphs.Ascent);
                 if (CaretVisible && i == caretLine)
                 {
                     paint.Color = ToSkColor(CaretColor ?? TextColor);
                     float x = origin + GetX(line, caret);
-                    float inset = (MultiLine ? line.Height : ViewHeight) * .125f;
-                    canvas.DrawLine(x, (MultiLine ? top : 0) + inset, x, (MultiLine ? bottom : ViewHeight) - inset, paint);
+                    if (drawCaret is { } draw)
+                    {
+                        int index = line.Glyphs.GetInsertionIndex(caret - line.Start);
+                        float advance = index < line.Glyphs.Glyphs.Count
+                            ? line.Glyphs.GetCaretX(index + 1) - line.Glyphs.GetCaretX(index)
+                            : Font.MeasureText(" ");
+                        var visual = new CrystalCaretVisual(caret, new SKPoint(x, top + line.Glyphs.Ascent),
+                            new SKRect(area.Left, top, area.Right, bottom),
+                            SKRect.Create(x, top, Math.Max(1, advance), line.Height), area, paint.Color);
+                        int caretLayer = canvas.Save();
+                        try { draw(canvas, visual); }
+                        finally { canvas.RestoreToCount(caretLayer); }
+                    }
+                    else
+                    {
+                        float inset = (MultiLine ? line.Height : ViewHeight) * .125f;
+                        canvas.DrawLine(x, (MultiLine ? top : area.Top) + inset, x,
+                            (MultiLine ? bottom : area.Bottom) - inset, paint);
+                    }
                 }
             }
+            canvas.RestoreToCount(textLayer);
             paint.Style = SKPaintStyle.Stroke;
             paint.Color = ToSkColor(IsFocused ? AccentColor : TextColor);
-            canvas.DrawRect(area, paint);
+            canvas.DrawRect(outer, paint);
             canvas.Restore();
             horizontalBar.OnDraw(canvas);
             verticalBar.OnDraw(canvas);
@@ -634,24 +763,40 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     {
         if (button != CrystalMouseButton.Left) return;
         UpdateViewport();
-        capturedBar = verticalBar.Bounds.Contains(position) ? verticalBar :
-            horizontalBar.Bounds.Contains(position) ? horizontalBar : null;
+        pointerPosition = position;
+        capturedBar = BarAt(position);
         if (capturedBar is { } bar)
         {
             bar.PointerDown(Local(bar, position), button);
             ApplyBarOffset(bar);
+            RefreshCursorRegion();
             return;
         }
-        if (position.X >= ViewWidth || position.Y >= ViewHeight) return;
+        if (ViewWidth <= 0 || ViewHeight <= 0 || position.X >= trackWidth || position.Y >= trackHeight) return;
         MoveToPoint(position, false);
         dragging = true;
+        RefreshCursorRegion();
+    }
+
+    private CrystalScrollBar? BarAt(PointF position) =>
+        verticalBar.Visible && verticalBar.Bounds.Contains(position) ? verticalBar :
+        horizontalBar.Visible && horizontalBar.Bounds.Contains(position) ? horizontalBar : null;
+
+    private void RefreshCursorRegion()
+    {
+        var next = capturedBar ?? (!dragging && pointerPosition is { } point ? BarAt(point) : null);
+        if (ReferenceEquals(cursorBar, next)) return;
+        cursorBar = next;
+        cursorChanged?.Invoke();
     }
 
     public void UpdatePointerOver(PointF? position)
     {
+        pointerPosition = position;
         bool horizontalWasHovered = horizontalBar.IsHovered, verticalWasHovered = verticalBar.IsHovered;
         horizontalBar.UpdatePointerOver(position is { } point ? Local(horizontalBar, point) : null);
         verticalBar.UpdatePointerOver(position is { } other ? Local(verticalBar, other) : null);
+        RefreshCursorRegion();
         if (horizontalWasHovered != horizontalBar.IsHovered || verticalWasHovered != verticalBar.IsHovered)
             RedrawRequested?.Invoke();
     }
@@ -682,12 +827,14 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         {
             bar.PointerUp(Local(bar, position), button);
             capturedBar = null;
+            UpdatePointerOver(position);
             return;
         }
         if (!dragging) return;
         UpdateViewport();
         MoveToPoint(position, true);
         dragging = false;
+        UpdatePointerOver(position);
     }
 
     private static PointF Local(CrystalScrollBar bar, PointF position) =>
@@ -913,9 +1060,14 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
 
     private void MoveToPoint(PointF position, bool select)
     {
-        int row = LineAtY(position.Y + scrollY - TopInset);
+        // Interior margins pick the closest edge of the text viewport. During capture
+        // positions outside the editor still extend the selection normally.
+        float x = position.X - viewLeft, y = position.Y - viewTop;
+        if (position.X >= 0 && position.X < trackWidth) x = Math.Clamp(x, 0, ViewWidth);
+        if (position.Y >= 0 && position.Y < trackHeight) y = Math.Clamp(y, 0, ViewHeight);
+        int row = LineAtY(y + scrollY - TopInset);
         var line = lines[row];
-        int index = line.Glyphs.HitTest(position.X + scrollX - RowOrigin(line));
+        int index = line.Glyphs.HitTest(x + scrollX - RowOrigin(line));
         Move(line.Start + line.Glyphs.GetSourceOffset(index), select, row);
     }
 
@@ -954,8 +1106,12 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         if (ownsRenderer)
             foreach (var face in renderer.TypefaceCache.Values) face.Dispose();
         disposed = true;
+        var listeners = cursorChanged;
+        cursorChanged = null;
+        if (listeners is not null) ObserveCursors(false);
         horizontalBar.Dispose();
         verticalBar.Dispose();
         cursor.Dispose();
+        listeners?.Invoke();
     }
 }

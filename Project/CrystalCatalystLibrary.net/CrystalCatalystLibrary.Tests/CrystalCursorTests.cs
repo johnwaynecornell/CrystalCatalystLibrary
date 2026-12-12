@@ -10,6 +10,61 @@ namespace CrystalCatalystLibrary.Tests;
 public sealed class CrystalCursorTests
 {
     [Fact]
+    public void EditorRegionsResolveBorrowedCursorsAndFollowCaptureAndVisibility()
+    {
+        using var vertical = new CursorProbe(CrystalCursorKind.Custom);
+        using var replacement = new CursorProbe(CrystalCursorKind.Custom);
+        using var horizontal = new CursorProbe(CrystalCursorKind.Standard);
+        var textCursor = new StandardCrystalCursor(CrystalCursor.Text);
+        using var editor = new CrystalTextEditor(new RectangleF(0, 0, 200, 100))
+        {
+            Padding = new SizeF(5, 5),
+            MultiLine = true,
+            Text = string.Join('\n', Enumerable.Repeat(new string('W', 70), 20)),
+            Cursor = textCursor,
+            HorizontalScrollBarCursor = horizontal,
+            VerticalScrollBarCursor = vertical
+        };
+        _ = editor.ScrollOffset;
+        var router = new CrystalInteraction();
+        router.Add(editor);
+        ICrystalCursor? notified = null;
+        editor.CursorChanged += () => notified = editor.ResolveCursor();
+        router.PointerMove(10, 10);
+        Assert.Same(textCursor, router.ResolveCursor());
+        router.PointerMove(30, 95);
+        Assert.Same(horizontal, router.ResolveCursor());
+        Assert.Same(horizontal, notified);
+        router.PointerMove(195, 30);
+        Assert.Same(vertical, router.ResolveCursor());
+        router.PointerDown(195, 30, CrystalMouseButton.Left);
+        router.PointerMove(30, 95);
+        Assert.Same(vertical, router.ResolveCursor());
+
+        editor.VerticalScrollBarCursor = replacement;
+        Assert.Same(replacement, notified);
+        Assert.Equal(0, vertical.Subscribers);
+        notified = null;
+        replacement.Change();
+        Assert.Same(replacement, notified);
+        router.PointerUp(30, 95, CrystalMouseButton.Left);
+        Assert.Same(horizontal, router.ResolveCursor());
+        editor.HorizontalScrollBarCursor = InheritedCrystalCursor.Instance;
+        Assert.Same(textCursor, router.ResolveCursor());
+        router.PointerMove(195, 30);
+        Assert.Same(replacement, router.ResolveCursor());
+        editor.Text = "";
+        _ = editor.ScrollOffset;
+        Assert.Same(textCursor, notified);
+        Assert.Same(textCursor, router.ResolveCursor());
+
+        editor.Dispose();
+        Assert.Null(notified);
+        Assert.Equal(0, replacement.Subscribers);
+        Assert.False(replacement.Freed);
+    }
+
+    [Fact]
     public void SplitterReleasesBorrowedAnimatedProviderOnReplacementAndRemoval()
     {
         using var first = new CursorProbe(CrystalCursorKind.Custom);
