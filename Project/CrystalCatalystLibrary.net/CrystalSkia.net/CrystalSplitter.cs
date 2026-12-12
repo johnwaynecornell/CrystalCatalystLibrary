@@ -101,8 +101,7 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
                 throw new ArgumentOutOfRangeException(nameof(value));
             if (orientation == value) return;
             orientation = value;
-            divider.UpdateCursor();
-            InvalidateLayout();
+            InvalidateLayout(updateDividerCursor: true);
         }
     }
 
@@ -174,11 +173,54 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
         }
     }
 
+    private ICrystalCursor? horizontalDividerCursor, verticalDividerCursor;
+
+    /// <summary>Borrowed cursor for left–right splits. Null restores the west–east resize default.</summary>
+    public ICrystalCursor? HorizontalDividerCursor
+    {
+        get => horizontalDividerCursor;
+        set => SetDividerCursor(ref horizontalDividerCursor, value, Horizontal);
+    }
+
+    /// <summary>Borrowed cursor for top–bottom splits. Null restores the north–south resize default.</summary>
+    public ICrystalCursor? VerticalDividerCursor
+    {
+        get => verticalDividerCursor;
+        set => SetDividerCursor(ref verticalDividerCursor, value, !Horizontal);
+    }
+
+    /// <summary>Borrowed fallback when a child supplies no cursor. Null inherits the containing cursor.</summary>
+    public ICrystalCursor? Cursor
+    {
+        get => host.Cursor;
+        set
+        {
+            ValidateCursor(value);
+            host.Cursor = value;
+        }
+    }
+
+    private void SetDividerCursor(ref ICrystalCursor? field, ICrystalCursor? value, bool activeOrientation)
+    {
+        ValidateCursor(value);
+        if (ReferenceEquals(field, value)) return;
+        field = value;
+        if (activeOrientation) divider.UpdateCursor();
+    }
+
+    private void ValidateCursor(ICrystalCursor? value)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (ReferenceEquals(value, this)) throw new ArgumentException("A control cannot provide its own cursor.", nameof(value));
+    }
+
     public event Action? CursorChanged { add => host.CursorChanged += value; remove => host.CursorChanged -= value; }
-    public CrystalCursorKind CursorKind => host.CursorKind;
-    public CrystalCursor GetStandardCursor() => host.GetStandardCursor();
-    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() => host.GetCustomCursor();
-    public ICrystalCursor? ResolveCursor() => host.ResolveCursor();
+    public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
+    public CrystalCursor GetStandardCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetStandardCursor();
+    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
+    public ICrystalCursor? ResolveCursor() => AcceptsInput ? host.ResolveCursor() : null;
 
     public void OnDraw(SKCanvas canvas) => host.OnDraw(canvas);
     public void SetFocus(bool focused) => host.SetFocus(focused);
@@ -237,10 +279,13 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
             new LayoutPlacement(slot.Proposition, (origin.X + slot.Offset.X, origin.Y + slot.Offset.Y)).Arrange();
     }
 
-    private void InvalidateLayout()
+    private void InvalidateLayout() => InvalidateLayout(updateDividerCursor: false);
+
+    private void InvalidateLayout(bool updateDividerCursor)
     {
         layout.Invalidate();
         interior.Invalidate();
+        if (updateDividerCursor) divider.UpdateCursor();
         host.RefreshInteraction();
         LayoutChanged?.Invoke();
     }
@@ -285,7 +330,9 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
         layout.Invalidate();
         host.LayoutChanged -= InvalidateLayout;
         host.RedrawRequested -= RequestRedraw;
+        horizontalDividerCursor = verticalDividerCursor = null;
         host.Dispose();
+        divider.DisposeCursor();
         LayoutChanged?.Invoke();
     }
 
@@ -306,7 +353,9 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
     private sealed class DividerTarget(CrystalSplitter owner) : ICrystalInteractionTarget, ICrystalCursor
     {
         private const double DragInterval = 1.0 / 60;
-        private readonly StandardCrystalCursor cursor = new(CrystalCursor.WEResize);
+        private readonly CrystalCursorSlot cursor = new();
+        private readonly StandardCrystalCursor horizontalDefault = new(CrystalCursor.WEResize);
+        private readonly StandardCrystalCursor verticalDefault = new(CrystalCursor.NSResize);
         private float? grab;
         private float? pendingPointer;
         private double? lastDragUpdate;
@@ -315,10 +364,13 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
         public bool Dragging => grab.HasValue;
         public RectangleF Bounds { get; set; }
         public bool RetainCaptureWhenBoundsChange => true;
-        public CrystalCursorKind CursorKind => cursor.CursorKind;
-        public CrystalCursor GetStandardCursor() => cursor.Value;
-        public event Action? CursorChanged { add => cursor.CursorChanged += value; remove => cursor.CursorChanged -= value; }
-        public void UpdateCursor() => cursor.Value = owner.Horizontal ? CrystalCursor.WEResize : CrystalCursor.NSResize;
+        public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
+        public ICrystalCursor? ResolveCursor() => cursor.Resolve();
+        public event Action? CursorChanged { add => cursor.Changed += value; remove => cursor.Changed -= value; }
+        public void UpdateCursor() => cursor.Provider = owner.Horizontal
+            ? owner.HorizontalDividerCursor ?? horizontalDefault
+            : owner.VerticalDividerCursor ?? verticalDefault;
+        public void DisposeCursor() => cursor.Dispose();
 
         public void SetFocus(bool focused)
         {

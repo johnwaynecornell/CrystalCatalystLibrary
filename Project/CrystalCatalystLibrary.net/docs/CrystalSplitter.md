@@ -94,3 +94,9 @@ independently and compose them using application-owned keys.
 
 See [CrystalSplitterDemo](../CrystalSplitterDemo/README.md) for nested state
 composition, diagnostics and interchangeable grips.
+
+Set `HorizontalDividerCursor` and `VerticalDividerCursor` independently.
+`null` restores the orientation's resize cursor. Use
+`InheritedCrystalCursor.Instance` to use the splitter's fallback `Cursor`
+or its containing host's preference. See [Crystal customization](CrystalCustomization.md)
+for ownership and animated providers.

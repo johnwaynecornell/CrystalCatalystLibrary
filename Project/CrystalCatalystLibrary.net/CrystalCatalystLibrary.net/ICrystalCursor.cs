@@ -35,6 +35,15 @@ public interface ICrystalCursor
     ICrystalCursor? ResolveCursor() => CursorKind == CrystalCursorKind.None ? null : this;
 }
 
+/// <summary>An explicit request to inherit the containing cursor.</summary>
+public sealed class InheritedCrystalCursor : ICrystalCursor
+{
+    public static InheritedCrystalCursor Instance { get; } = new();
+    private InheritedCrystalCursor() { }
+    public CrystalCursorKind CursorKind => CrystalCursorKind.None;
+    public event Action? CursorChanged { add { } remove { } }
+}
+
 /// <summary>A changeable standard cursor preference that can be shared between controls.</summary>
 public sealed class StandardCrystalCursor(CrystalCursor value) : ICrystalCursor
 {

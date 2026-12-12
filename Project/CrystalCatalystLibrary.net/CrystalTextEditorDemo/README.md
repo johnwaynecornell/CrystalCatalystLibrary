@@ -18,10 +18,13 @@ Unicode text.
 | Key | Action |
 | --- | --- |
 | F3 | Toggle read-only mode. Try typing, Backspace, Enter, Tab, cut or paste. Selection and Copy still work. |
+| F4 | Cycle default, thick-line, block, and underline carets. |
 | F5 | Capture caret, selection and scroll offsets. |
 | F6 | Restore the saved state in the current editor. |
 | F7 | Replace the editor, dispose the old one, and restore the saved state before assigning the replacement's viewport. |
 | F8 | Copy the captured JSON to the system clipboard. |
+| F9 | Toggle between five logical pixels of padding and zero. |
+| F10 | Toggle regional cursors. Hover the text, bottom scrollbar and right scrollbar to compare. |
 
 Select some text and scroll away from it using the wheel or scrollbars, then
 capture with F5. Move the caret, resize the window, or edit the text before

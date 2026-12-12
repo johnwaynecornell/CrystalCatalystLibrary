@@ -163,3 +163,21 @@ layout setup can occur while scrolling is pending. A capture records pending
 offsets when present, otherwise it records the last established viewport
 offsets without forcing layout or caret reveal. Restore requests a redraw
 without triggering text change or layout negotiation.
+
+### Caret paint, padding, and cursor regions
+
+`DrawCaret` replaces the visible caret paint while the editor owns blinking,
+positioning and selection. Its `CrystalCaretVisual` includes a UTF-16
+offset, insertion X, baseline, line bounds, and the next grapheme's cell.
+An empty line or visual line end gets a space-sized cell. Drawing is clipped
+to the text viewport and callback canvas state is isolated.
+
+`Padding` insets that viewport while leaving scrollbar tracks at the edges.
+The zero default preserves existing layout. The padded viewport governs
+wrap, hit testing, caret revelation, and scroll clamping, including when
+restoring a version 1 snapshot. Padding remains configuration.
+
+`Cursor` supplies the text preference and scrollbar fallback. Each owned
+bar can borrow an independent provider through `HorizontalScrollBarCursor`
+or `VerticalScrollBarCursor`. See the [customization guide](CrystalCustomization.md)
+for drawing examples and provider lifetimes.

@@ -11,6 +11,47 @@ namespace CrystalCatalystLibrary.Tests;
 public class CrystalSplitterTests
 {
     [Fact]
+    public void DividerProvidersResolveByOrientationAndCanInheritWithoutExpiringLayout()
+    {
+        using var a = new Pane();
+        using var b = new Pane();
+        using var splitter = Make(a, b);
+        var router = new CrystalInteraction();
+        router.Add(splitter);
+        var plan = Arrange(splitter, (208, 100));
+        router.PointerMove(102, 30);
+        Assert.Equal(CrystalCursor.WEResize, router.ResolveCursor()?.GetStandardCursor());
+
+        var horizontal = new StandardCrystalCursor(CrystalCursor.Hand);
+        var vertical = new CustomCrystalCursor(() => throw new InvalidOperationException());
+        splitter.Cursor = new StandardCrystalCursor(CrystalCursor.Arrow);
+        splitter.VerticalDividerCursor = vertical;
+        int notifications = 0;
+        router.CursorChanged += () => notifications++;
+        splitter.HorizontalDividerCursor = horizontal;
+        Assert.Same(horizontal, router.ResolveCursor());
+        int assigned = notifications;
+        horizontal.Value = CrystalCursor.Crosshair;
+        Assert.True(notifications > assigned);
+        router.PointerDown(102, 30, CrystalMouseButton.Left);
+        router.PointerMove(202, 30);
+        Assert.Same(horizontal, router.ResolveCursor());
+        splitter.HorizontalDividerCursor = InheritedCrystalCursor.Instance;
+        Assert.Same(splitter.Cursor, router.ResolveCursor());
+        splitter.HorizontalDividerCursor = null;
+        Assert.Equal(CrystalCursor.WEResize, router.ResolveCursor()?.GetStandardCursor());
+        Assert.True(plan.IsCurrent);
+
+        splitter.Orientation = LayoutOrientation.Vertical;
+        Arrange(splitter, (208, 100));
+        router.PointerMove(30, 47);
+        Assert.Same(vertical, router.ResolveCursor());
+        splitter.Enabled = false;
+        router.Refresh();
+        Assert.Null(router.ResolveCursor());
+    }
+
+    [Fact]
     public void DragKeepsTheGrabOffsetAndCaptureThroughConstraintsAndReversal()
     {
         using var a = new Pane(80);

@@ -289,6 +289,11 @@ newage_build_native.sh CrystalCatalystLibrary
 newage_build_managed.sh CrystalCatalystLibrary
 ```
 
+### Crystal application customization
+
+The [customization guide](Project/CrystalCatalystLibrary.net/docs/CrystalCustomization.md)
+covers public styles, cursor providers, custom drawing, and ownership.
+
 ### Crystal splitter demo
 
 The [Crystal Splitter Lab](Project/CrystalCatalystLibrary.net/CrystalSplitterDemo/README.md)

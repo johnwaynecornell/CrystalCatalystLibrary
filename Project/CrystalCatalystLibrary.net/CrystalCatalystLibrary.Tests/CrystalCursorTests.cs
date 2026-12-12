@@ -10,6 +10,100 @@ namespace CrystalCatalystLibrary.Tests;
 public sealed class CrystalCursorTests
 {
     [Fact]
+    public void EditorRegionsResolveBorrowedCursorsAndFollowCaptureAndVisibility()
+    {
+        using var vertical = new CursorProbe(CrystalCursorKind.Custom);
+        using var replacement = new CursorProbe(CrystalCursorKind.Custom);
+        using var horizontal = new CursorProbe(CrystalCursorKind.Standard);
+        var textCursor = new StandardCrystalCursor(CrystalCursor.Text);
+        using var editor = new CrystalTextEditor(new RectangleF(0, 0, 200, 100))
+        {
+            Padding = new SizeF(5, 5),
+            MultiLine = true,
+            Text = string.Join('\n', Enumerable.Repeat(new string('W', 70), 20)),
+            Cursor = textCursor,
+            HorizontalScrollBarCursor = horizontal,
+            VerticalScrollBarCursor = vertical
+        };
+        _ = editor.ScrollOffset;
+        var router = new CrystalInteraction();
+        router.Add(editor);
+        ICrystalCursor? notified = null;
+        editor.CursorChanged += () => notified = editor.ResolveCursor();
+        router.PointerMove(10, 10);
+        Assert.Same(textCursor, router.ResolveCursor());
+        router.PointerMove(30, 95);
+        Assert.Same(horizontal, router.ResolveCursor());
+        Assert.Same(horizontal, notified);
+        router.PointerMove(195, 30);
+        Assert.Same(vertical, router.ResolveCursor());
+        router.PointerDown(195, 30, CrystalMouseButton.Left);
+        router.PointerMove(30, 95);
+        Assert.Same(vertical, router.ResolveCursor());
+
+        editor.VerticalScrollBarCursor = replacement;
+        Assert.Same(replacement, notified);
+        Assert.Equal(0, vertical.Subscribers);
+        notified = null;
+        replacement.Change();
+        Assert.Same(replacement, notified);
+        router.PointerUp(30, 95, CrystalMouseButton.Left);
+        Assert.Same(horizontal, router.ResolveCursor());
+        editor.HorizontalScrollBarCursor = InheritedCrystalCursor.Instance;
+        Assert.Same(textCursor, router.ResolveCursor());
+        router.PointerMove(195, 30);
+        Assert.Same(replacement, router.ResolveCursor());
+        editor.Text = "";
+        _ = editor.ScrollOffset;
+        Assert.Same(textCursor, notified);
+        Assert.Same(textCursor, router.ResolveCursor());
+
+        editor.Dispose();
+        Assert.Null(notified);
+        Assert.Equal(0, replacement.Subscribers);
+        Assert.False(replacement.Freed);
+    }
+
+    [Fact]
+    public void SplitterReleasesBorrowedAnimatedProviderOnReplacementAndRemoval()
+    {
+        using var first = new CursorProbe(CrystalCursorKind.Custom);
+        using var second = new CursorProbe(CrystalCursorKind.Custom);
+        using var splitter = new CrystalSplitter(new CrystalSplitter.Pane(new LayoutChild(Fill())),
+            new CrystalSplitter.Pane(new LayoutChild(Fill()))) { HorizontalDividerCursor = first };
+        using var root = new CrystalLayoutHost(splitter.Layout);
+        root.Bind(splitter);
+        var plan = root.Layout.Suggest((208, 100)).Single();
+        root.Layout.Arrange(plan, (0, 0));
+        var router = new CrystalInteraction();
+        using var presentation = CreatePresentation(_ => { }, (_, _, _) => { });
+        router.Add(root);
+        router.CursorChanged += () => presentation.Reconcile(router.ResolveCursor);
+        router.PointerMove(102, 30);
+        router.PointerDown(102, 30, CrystalMouseButton.Left);
+        router.PointerMove(150, 30);
+        presentation.Reconcile(router.ResolveCursor, 2);
+        Assert.Equal(1, first.Activations);
+        Assert.True(first.Ticks > 0);
+        Assert.True(splitter.IsDragging);
+
+        splitter.HorizontalDividerCursor = second;
+        Assert.Equal(1, first.Deactivations);
+        Assert.Equal(0, first.Subscribers);
+        Assert.Equal(1, second.Activations);
+        Assert.True(plan.IsCurrent);
+        router.Remove(root);
+        Assert.Equal(1, second.Deactivations);
+        Assert.Equal(0, second.Subscribers);
+        Assert.False(splitter.IsDragging);
+        Assert.False(first.Freed);
+        Assert.False(second.Freed);
+
+        static LayoutParticipant Fill() =>
+            new((owner, offer, _) => [new(owner, offer, "Fill")], (_, _) => { });
+    }
+
+    [Fact]
     public void HierarchyTracksLeafIdentityAndStationaryChangesWithoutRedrawing()
     {
         using var rootCursor = new CursorProbe(CrystalCursorKind.Custom);
