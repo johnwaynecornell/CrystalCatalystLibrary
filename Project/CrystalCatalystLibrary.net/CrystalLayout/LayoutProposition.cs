@@ -22,7 +22,7 @@ public class LayoutProposition
     {
         get
         {
-            if (Participant is LayoutParticipant leaf && Revision != leaf.Revision) return false;
+            if (Participant is ILayoutRevisionSource source && Revision != source.LayoutRevision) return false;
             foreach (var slot in Children)
                 if (!slot.Proposition.IsCurrent) return false;
             return true;
@@ -55,7 +55,7 @@ public class LayoutProposition
         }
 
         Participant = participant;
-        Revision = participant is LayoutParticipant leaf ? leaf.Revision : 0;
+        Revision = (participant as ILayoutRevisionSource)?.LayoutRevision ?? 0;
         Size = size;
         Presentation = presentation;
         Orientation = orientation;
@@ -73,11 +73,23 @@ public class LayoutProposition
              candidate.Orientation == orientation);
     }
 
+    internal static bool IsOfferFeasible(LayoutProposition candidate, ILayoutParticipant owner,
+        LayoutOffer offer, LayoutOrientation orientation)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        candidate.CheckOwner(owner);
+        if (!candidate.IsCurrent)
+            throw new InvalidOperationException("A child presentation has expired. Request a new presentation.");
+        return offer.Fits(candidate.Size) &&
+            (orientation == LayoutOrientation.Either || candidate.Orientation == LayoutOrientation.Either ||
+             candidate.Orientation == orientation);
+    }
+
     internal void CheckOwner(ILayoutParticipant owner)
     {
         if (!ReferenceEquals(owner, Participant))
             throw new ArgumentException("The proposition belongs to a different participant.");
-        if (owner is LayoutParticipant leaf && Revision != leaf.Revision)
+        if (owner is ILayoutRevisionSource source && Revision != source.LayoutRevision)
             throw new InvalidOperationException("The proposition was invalidated. Request a new presentation.");
     }
 }

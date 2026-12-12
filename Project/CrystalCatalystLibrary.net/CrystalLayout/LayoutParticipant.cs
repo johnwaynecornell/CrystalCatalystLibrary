@@ -1,12 +1,13 @@
 namespace CrystalLayout;
 
 /// <summary>Adapts external objects through suggestion and arrangement callbacks.</summary>
-public sealed class LayoutParticipant : ILayoutParticipant
+public sealed class LayoutParticipant : ILayoutParticipant, ILayoutRevisionSource
 {
     private readonly Func<LayoutParticipant, LayoutSize, LayoutOrientation, IEnumerable<LayoutProposition>> suggest;
     private readonly Action<LayoutProposition, LayoutPoint> arrange;
 
     internal long Revision { get; private set; }
+    long ILayoutRevisionSource.LayoutRevision => Revision;
 
     public LayoutParticipant(
         Func<LayoutParticipant, LayoutSize, LayoutOrientation, IEnumerable<LayoutProposition>> suggest,
