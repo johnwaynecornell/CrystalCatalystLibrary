@@ -34,6 +34,14 @@ new LayoutPlacement(plan, (-2.5f, 10)).Arrange();
 new LayoutPlacement(plan, (42, 15)).Arrange();
 ```
 
+## Partial offers and collections
+
+`ILayoutOfferParticipant.SuggestOffer` can fulfill an offer that leaves one or
+both dimensions unspecified. The collection strategy uses this capability
+to arrange logical items independently of a viewport. See [partial spatial
+offers and collection arrangement](../Project/CrystalCatalystLibrary.net/docs/CrystalCollectionLayout.md)
+for contracts, policies, examples, and queries.
+
 ## Linear composition and StripLayout
 
 Both strategies offer each child the available dimensions less that child's own margins. It reads the child's stream once per occurrence and reuses the preferred, narrowest, and shortest choices across directions. Each strategy checks the combined size, including gaps and margins. They try the first feasible choices, then a compact selection using the minimum child extent on that axis. Ties retain input order. An unrestricted request tries horizontal before vertical. StripLayout considers at most four plans. Both strategies can miss feasible mixtures of alternatives or presentations a child only reveals under a narrower offer.

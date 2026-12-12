@@ -289,6 +289,11 @@ newage_build_native.sh CrystalCatalystLibrary
 newage_build_managed.sh CrystalCatalystLibrary
 ```
 
+### Crystal collection layout
+
+The [collection layout guide](Project/CrystalCatalystLibrary.net/docs/CrystalCollectionLayout.md)
+covers partial offers, logical collection arrangements, and the headless demo mode.
+
 ### Crystal application customization
 
 The [customization guide](Project/CrystalCatalystLibrary.net/docs/CrystalCustomization.md)
