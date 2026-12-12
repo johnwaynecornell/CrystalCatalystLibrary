@@ -215,10 +215,12 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
     }
 
     public event Action? CursorChanged { add => host.CursorChanged += value; remove => host.CursorChanged -= value; }
-    public CrystalCursorKind CursorKind => host.CursorKind;
-    public CrystalCursor GetStandardCursor() => host.GetStandardCursor();
-    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() => host.GetCustomCursor();
-    public ICrystalCursor? ResolveCursor() => host.ResolveCursor();
+    public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
+    public CrystalCursor GetStandardCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetStandardCursor();
+    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
+    public ICrystalCursor? ResolveCursor() => AcceptsInput ? host.ResolveCursor() : null;
 
     public void OnDraw(SKCanvas canvas) => host.OnDraw(canvas);
     public void SetFocus(bool focused) => host.SetFocus(focused);

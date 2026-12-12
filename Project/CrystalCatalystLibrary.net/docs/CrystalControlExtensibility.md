@@ -17,3 +17,6 @@ Elements with meaningful presentation state can implement the optional
 
 [CrystalSplitter](CrystalSplitter.md) composes two borrowed panes with
 [SplitLayout](SplitLayout.md), custom drawing, and independent divider state.
+
+See [Crystal customization](CrystalCustomization.md) for public authoring APIs and
+[Crystal authoring direction](CrystalAuthoringVision.md) for future factories and metadata.

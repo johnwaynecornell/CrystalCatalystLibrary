@@ -13,6 +13,21 @@ internal sealed class SplitterPanel : ICrystalPanel
     private static readonly string[] Names = ["Editors", "Competing", "Adaptive", "Aspect", "Nested"];
     private static readonly string[] Appearances = ["Line", "Dots", "Handle", "Hover only"];
     private readonly CrystalPanelServices services;
+    private readonly ICrystalCursor?[][] dividerCursors;
+    private int cursorMode;
+
+    private static readonly CrystalScrollBarStyle MatchedScrollBars = CrystalScrollBarStyle.Default with
+    {
+        Draw = (canvas, bar) =>
+        {
+            var thumb = bar.Thumb;
+            thumb.Inflate(bar.Orientation == ScrollBarOrientation.Vertical ? -2 : 0,
+                bar.Orientation == ScrollBarOrientation.Horizontal ? -2 : 0);
+            using var paint = new SKPaint { IsAntialias = true, Color = bar.IsDragging ? new SKColor(125, 230, 247)
+                : bar.IsHovered ? new SKColor(110, 172, 195) : new SKColor(73, 108, 135) };
+            canvas.DrawRoundRect(thumb, 5, 5, paint);
+        }
+    };
     private readonly AnsiSkiaRenderer renderer = new() { FontSize = 15 };
     private readonly CrystalToolBar commands = new();
     private readonly List<IDisposable> shellResources = [];
@@ -33,6 +48,13 @@ internal sealed class SplitterPanel : ICrystalPanel
     public SplitterPanel(CrystalPanelServices services)
     {
         this.services = services;
+        dividerCursors =
+        [
+            [null, null],
+            [CreateCursor(true, false), CreateCursor(false, false)],
+            [CreateCursor(true, true), CreateCursor(false, true)],
+            [InheritedCrystalCursor.Instance, InheritedCrystalCursor.Instance]
+        ];
         for (int i = 0; i < Names.Length; i++)
         {
             int index = i;
@@ -46,6 +68,7 @@ internal sealed class SplitterPanel : ICrystalPanel
         AddButton(commands, "Copy JSON", CopyJson, shellResources);
         AddButton(commands, "Grip", CycleAppearance, shellResources);
         AddButton(commands, "Fill", ToggleFill, shellResources);
+        AddButton(commands, "Cursor", CycleCursor, shellResources);
         requirementCommands =
         [
             AddButton(commands, "A −", () => ChangeRequirement(requirementA, -72), shellResources),
@@ -188,6 +211,7 @@ internal sealed class SplitterPanel : ICrystalPanel
         {
             Options = new() { MultiLine = true, WordWrap = true, IsReadOnly = readOnly, AcceptsTab = false },
             Text = text,
+            ScrollBarStyle = opaque ? MatchedScrollBars : CrystalScrollBarStyle.Default,
             BackgroundColor = readOnly ? Color.FromArgb(23, 35, 52) : Color.FromArgb(27, 40, 60),
             TextColor = Color.FromArgb(230, 239, 251),
             Cursor = new StandardCrystalCursor(CrystalCursor.Text),
@@ -320,10 +344,35 @@ internal sealed class SplitterPanel : ICrystalPanel
     {
         if (splitter is { } current) StyleSplitter(current);
         if (nested is not null) StyleSplitter(nested);
+        foreach (var editor in editors)
+            editor.ScrollBarStyle = opaque ? MatchedScrollBars : CrystalScrollBarStyle.Default;
+    }
+
+    private ICrystalCursor CreateCursor(bool horizontal, bool animated)
+    {
+        var art = new DividerCursorArt(horizontal);
+        shellResources.Add(art);
+        return art.CreateProvider(animated);
+    }
+
+    private void CycleCursor()
+    {
+        cursorMode = (cursorMode + 1) % dividerCursors.Length;
+        if (splitter is { } current) ApplyCursors(current);
+        if (nested is not null) ApplyCursors(nested);
+        string[] names = ["Standard resize", "Graphic arrows", "Animated arrows", "Inherited window cursor"];
+        ShowStatus(names[cursorMode]);
+    }
+
+    private void ApplyCursors(CrystalSplitter control)
+    {
+        control.HorizontalDividerCursor = dividerCursors[cursorMode][0];
+        control.VerticalDividerCursor = dividerCursors[cursorMode][1];
     }
 
     private void StyleSplitter(CrystalSplitter control)
     {
+        ApplyCursors(control);
         control.Style = CrystalSplitterStyle.Default with
         {
             Padding = new SizeF(6, 6), DividerExtent = 12,
@@ -447,6 +496,7 @@ internal sealed class SplitterPanel : ICrystalPanel
                 case '4': ChangeRequirement(requirementB, 72); return true;
             }
         }
+        if (input.Control && input.Key == KeyCode.F11) { CycleCursor(); return true; }
         if (input.Control) return false;
         switch (input.Key)
         {
@@ -605,6 +655,7 @@ internal sealed class SplitterPanel : ICrystalPanel
             }
         }
 
+        public void UpdatePointerOver(PointF? position) => editor.UpdatePointerOver(position);
         public void PointerMove(PointF position) => editor.PointerMove(position);
         public void PointerUp(PointF position, CrystalMouseButton button) => editor.PointerUp(position, button);
         public bool HandleTab(bool shift) => editor.HandleTab(shift);

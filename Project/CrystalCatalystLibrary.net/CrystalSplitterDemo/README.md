@@ -29,3 +29,9 @@ Try capturing a constrained ratio, resizing the window, and restoring it.
 **F11** cycles line, dots, rounded handle, and hover-only divider painting.
 **F12** toggles opaque fill. Both editors and the nested explorer use normal
 Crystal input routing and clipboard services.
+
+Use **Cursor** or **Ctrl+F11** to cycle standard, graphic, animated, and
+inherited divider cursors. The graphical arrows change axis and color with
+orientation. Try the same modes on both dividers in Nested. **Fill** also
+switches Editors between the default scrollbar paint and a transparent-track,
+inset-thumb treatment matched to the filled splitter.
