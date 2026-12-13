@@ -301,6 +301,8 @@ covers public styles, cursor providers, custom drawing, and ownership.
 
 ### Crystal splitter demo
 
+[CrystalList](Project/CrystalCatalystLibrary.net/docs/CrystalList.md) uses logical collection allocations to acquire graphical presentations on demand. Try the [Crystal List Lab](Project/CrystalCatalystLibrary.net/CrystalListDemo/README.md).
+
 The [Crystal Splitter Lab](Project/CrystalCatalystLibrary.net/CrystalSplitterDemo/README.md)
 exercises proportional layout, constrained negotiation, adaptive and nested
 panes, and persisted divider preferences.
