@@ -17,18 +17,7 @@ public sealed record CrystalPresentation(ILayoutParticipant Layout, Action<SKCan
         ArgumentNullException.ThrowIfNull(editor);
         var layout = new LayoutParticipant((owner, size, _) => [new(owner, size, "Editor")],
             (plan, at) => editor.Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
-        return new(layout, editor.OnDraw, editor, editor, (_, button) =>
-        {
-            var previous = editor.ScrollOffset;
-            switch (button)
-            {
-                case CrystalMouseButton.WheelDown: editor.ScrollBy(0, 48); break;
-                case CrystalMouseButton.WheelUp: editor.ScrollBy(0, -48); break;
-                case CrystalMouseButton.WheelRight: editor.ScrollBy(48, 0); break;
-                case CrystalMouseButton.WheelLeft: editor.ScrollBy(-48, 0); break;
-            }
-            return previous != editor.ScrollOffset;
-        });
+        return new(layout, editor.OnDraw, editor, editor, (_, button) => editor.TryScrollWheel(button));
     }
 }
 

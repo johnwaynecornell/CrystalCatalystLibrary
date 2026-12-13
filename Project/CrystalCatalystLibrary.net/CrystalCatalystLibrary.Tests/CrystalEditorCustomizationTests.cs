@@ -59,6 +59,25 @@ public sealed class CrystalEditorCustomizationTests
     }
 
     [Fact]
+    public void ReadOnlyEditorScrollsOnWheelWithoutMovingCaret()
+    {
+        using var editor = new CrystalTextEditor(new RectangleF(0, 0, 180, 64))
+        {
+            MultiLine = true,
+            IsReadOnly = true,
+            Text = string.Join("\n", Enumerable.Repeat("Output", 40))
+        };
+        editor.ScrollBy(0, -float.MaxValue);
+        int caret = editor.Caret;
+        int redraws = 0;
+        editor.RedrawRequested += () => redraws++;
+        editor.PointerDown(new PointF(4, 4), CrystalMouseButton.WheelDown);
+        Assert.True(editor.ScrollOffset.Y > 0);
+        Assert.Equal(caret, editor.Caret);
+        Assert.Equal(1, redraws);
+    }
+
+    [Fact]
     public void PaddedHitTestingAndSelectionUseTheSameInsertionCellsAsDrawing()
     {
         using var editor = new CrystalTextEditor(new RectangleF(0, 0, 300, 100))
