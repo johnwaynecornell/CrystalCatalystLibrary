@@ -106,7 +106,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         get
         {
             var child = FocusedChild;
-            return InputScope(child) is { } scope ? scope.FocusedLeaf : child;
+            return LeafOf(child);
         }
     }
     public bool AcceptsInput => !disposed && Visible && Enabled && Accepted is not null &&
@@ -211,6 +211,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
 
     public void Bind(ILayoutParticipant item, ICrystalSkia control) => Bind(item, control.OnDraw, control);
     public void Bind(CrystalLayoutHost host) => Bind(host.Layout, host.OnDraw, host, host);
+    public void Bind(CrystalList list) => Bind(list.Layout, list);
     public void Bind(CrystalSplitter splitter) => Bind(splitter.Layout, splitter);
     public void Bind(CrystalButton button) => Bind(button.Layout, button.OnDraw, button, button);
     public void Bind(CrystalText text) => Bind(text.Layout, text.Draw, null, text);
@@ -391,7 +392,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     {
         if (!focused || !AcceptsInput) return false;
         var current = interaction.Focused;
-        if (InputScope(current) is { } nested && nested.MoveFocus(backwards)) return true;
+        if (MoveWithin(current, backwards)) return true;
         int step = backwards ? -1 : 1;
         int edge = backwards ? active.Length - 1 : 0;
         int start = current is null ? edge : Array.FindIndex(active, b => ReferenceEquals(b.Target, current)) + step;
@@ -403,7 +404,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
             for (; index >= 0 && index < active.Length; index += step)
             {
                 if (active[index].Target is not { } target || !FocusChild(target)) continue;
-                InputScope(target)?.FocusEdge(backwards);
+                EnterScope(target, backwards);
                 return true;
             }
             return false;
@@ -412,6 +413,18 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
 
     private static CrystalLayoutHost? InputScope(ICrystal? target) =>
         (target as ICrystalLayoutScope)?.InteractionScope;
+
+    internal static ICrystal? LeafOf(ICrystal? target) => target is CrystalList list
+        ? list.FocusedLeaf ?? list : InputScope(target) is { } scope ? scope.FocusedLeaf : target;
+
+    internal static bool MoveWithin(ICrystal? target, bool backwards) => target is CrystalList list
+        ? list.MoveFocus(backwards) : InputScope(target)?.MoveFocus(backwards) == true;
+
+    internal static void EnterScope(ICrystal target, bool backwards)
+    {
+        if (target is CrystalList list) list.FocusEdge(backwards);
+        else InputScope(target)?.FocusEdge(backwards);
+    }
 
     private void FocusEdge(bool backwards)
     {

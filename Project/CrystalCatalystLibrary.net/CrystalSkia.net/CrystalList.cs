@@ -1,0 +1,326 @@
+using System.Drawing;
+using CrystalCatalystLibrary.net;
+using CrystalLayout;
+using SkiaSharp;
+
+namespace CrystalSkia.net;
+
+/// <summary>A viewport over logical collection allocations with on-demand graphical presentations.</summary>
+public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarget, ICrystalCursor,
+    ICrystalInvalidation, IDisposable
+{
+    private readonly LayoutParticipant layout;
+    private readonly CrystalInteraction input = new();
+    private readonly CrystalScrollBar bar = new(RectangleF.Empty);
+    private readonly CrystalCursorSlot cursor = new();
+    private readonly Dictionary<ICrystalListItem, int> indices = new(ReferenceEqualityComparer.Instance);
+    private ICrystalListSource source;
+    private ICollectionLayoutStrategy strategy = new LinearCollectionLayout(LayoutOrientation.Vertical);
+    private ICrystalListItem[] items = [];
+    private LayoutChild[] children = [];
+    private ICollectionArrangement? arrangement;
+    private RectangleF bounds, viewport;
+    private PointF? pointer;
+    private float offset;
+    private float barExtent = 12;
+    private bool arranged, focused, disposed, busy;
+    private bool membershipDirty = true, arrangementDirty = true, visibleDirty = true;
+    private bool redrawPending, cursorPending, updatingBar;
+
+    public CrystalList(ICrystalListSource source)
+    {
+        this.source = source ?? throw new ArgumentNullException(nameof(source));
+        ReadItems(source);
+        layout = new((owner, offer, _) => disposed ? [] : [new(owner, offer, "Crystal list")],
+            (plan, at) => Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
+        source.CollectionChanged += InvalidateMembership;
+        input.Add(bar);
+        input.CursorChanged += RequestCursor;
+        cursor.Changed += RequestCursor;
+        bar.Changed += OnBarChanged;
+        bar.RedrawRequested += RequestRedraw;
+        Flush();
+    }
+
+    public ILayoutParticipant Layout => layout;
+    public event Action? LayoutChanged;
+    public event Action? RedrawRequested;
+    public event Action? CursorChanged;
+
+    public ICrystalListSource Source
+    {
+        get => source;
+        set
+        {
+            ThrowIfDisposed();
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(source, value)) return;
+            ReadItems(value); // Validate before replacing subscriptions.
+            source.CollectionChanged -= InvalidateMembership;
+            source = value;
+            source.CollectionChanged += InvalidateMembership;
+            InvalidateMembership();
+        }
+    }
+
+    public ICollectionLayoutStrategy Strategy
+    {
+        get => strategy;
+        set
+        {
+            ThrowIfDisposed();
+            ArgumentNullException.ThrowIfNull(value);
+            if (value.Orientation is not (LayoutOrientation.Vertical or LayoutOrientation.Horizontal))
+                throw new ArgumentOutOfRangeException(nameof(value), "A collection must have a main axis.");
+            if (ReferenceEquals(strategy, value)) return;
+            if (value.Orientation != strategy.Orientation) offset = 0;
+            strategy = value;
+            InvalidateArrangement();
+        }
+    }
+
+    /// <summary>The allocated outer rectangle. The list accepts the entire finite offer.</summary>
+    public RectangleF Bounds
+    {
+        get => bounds;
+        set
+        {
+            ThrowIfDisposed();
+            if (!float.IsFinite(value.X) || !float.IsFinite(value.Y) || !float.IsFinite(value.Width) ||
+                !float.IsFinite(value.Height) || value.Width < 0 || value.Height < 0 ||
+                !float.IsFinite(value.Right) || !float.IsFinite(value.Bottom))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            bool sizeChanged = !arranged || value.Size != bounds.Size;
+            bounds = value;
+            arranged = true;
+            if (sizeChanged) InvalidateArrangement();
+        }
+    }
+
+    public bool AcceptsInput => !disposed && arranged && bounds.Width > 0 && bounds.Height > 0;
+    public float ScrollOffset => offset;
+    public float ContentExtent => arrangement is null ? 0 : Main(arrangement.ContentSize);
+    public float ViewportExtent => Main(viewport.Size);
+    public RectangleF Viewport => viewport;
+    public ICollectionArrangement? Arrangement => arrangement;
+    public int RealizedCount => realized.Count;
+
+    public float ScrollBarExtent
+    {
+        get => barExtent;
+        set
+        {
+            ThrowIfDisposed();
+            Measure(value, nameof(value));
+            if (barExtent == value) return;
+            barExtent = value;
+            InvalidateArrangement();
+        }
+    }
+
+    public CrystalScrollBarStyle ScrollBarStyle { get => bar.Style; set { ThrowIfDisposed(); bar.Style = value; } }
+    public ICrystalCursor? ScrollBarCursor { get => bar.Cursor; set { CheckCursor(value); bar.Cursor = value; } }
+    public ICrystalCursor? Cursor { get => cursor.Provider; set { CheckCursor(value); cursor.Provider = value; } }
+    public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
+    public ICrystalCursor? ResolveCursor() => disposed ? null : input.ResolveCursor() ?? cursor.Resolve();
+    public CrystalCursor GetStandardCursor() => (ResolveCursor() ?? throw new NotSupportedException()).GetStandardCursor();
+    public (PixData pix, int hot_x, int hot_y) GetCustomCursor() =>
+        (ResolveCursor() ?? throw new NotSupportedException()).GetCustomCursor();
+
+    private void CheckCursor(ICrystalCursor? value)
+    {
+        ThrowIfDisposed();
+        if (ReferenceEquals(value, this)) throw new ArgumentException("A list cannot provide its own cursor.", nameof(value));
+    }
+
+    public void ScrollBy(float logicalPixels)
+    {
+        if (!float.IsFinite(logicalPixels)) throw new ArgumentOutOfRangeException(nameof(logicalPixels));
+        ScrollTo((float)Math.Clamp((double)offset + logicalPixels, 0, float.MaxValue));
+    }
+
+    public void ScrollTo(float logicalPixels)
+    {
+        ThrowIfDisposed();
+        if (!float.IsFinite(logicalPixels)) throw new ArgumentOutOfRangeException(nameof(logicalPixels));
+        float next = Math.Clamp(logicalPixels, 0, MaxOffset);
+        if (offset == next) return;
+        offset = next;
+        visibleDirty = true;
+        RequestRedraw();
+    }
+
+    public bool Reveal(ICrystalListItem item)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(item);
+        if (arrangement is null || !indices.TryGetValue(item, out int index)) return false;
+        var slot = arrangement[index].Bounds;
+        float start = Start(slot), end = End(slot);
+        if (start < offset || (end - start > ViewportExtent && end > (double)offset + ViewportExtent))
+            ScrollTo(start);
+        else if (end > (double)offset + ViewportExtent) ScrollTo(end - ViewportExtent);
+        return true;
+    }
+
+    public void InvalidateArrangement()
+    {
+        ThrowIfDisposed();
+        arrangementDirty = true;
+        RequestRedraw();
+    }
+
+    private void InvalidateMembership()
+    {
+        membershipDirty = true;
+        arrangementDirty = true;
+        RequestRedraw();
+    }
+
+    private void RequestRedraw() { redrawPending = true; Flush(); }
+    private void RequestCursor() { cursorPending = true; Flush(); }
+
+    // Defer reconciliation across author callbacks and router dispatch. A synchronous
+    // draw can only see a committed set of visible entries.
+    private void Run(Action action)
+    {
+        if (busy) { action(); return; }
+        busy = true;
+        try { action(); }
+        finally { busy = false; }
+        Flush();
+    }
+
+    private void Flush()
+    {
+        if (busy || disposed) return;
+        if (disposePending) { Dispose(); return; }
+        busy = true;
+        try
+        {
+            int passes = 0;
+            while (!disposePending && (membershipDirty || (arranged && (arrangementDirty || visibleDirty))))
+            {
+                if (++passes > 16) throw new InvalidOperationException("List callbacks repeatedly invalidated the viewport.");
+                if (membershipDirty) RefreshMembership();
+                if (!arranged) break;
+                if (arrangementDirty) ArrangeViewport();
+                if (visibleDirty) ReconcileVisible();
+            }
+        }
+        finally { busy = false; }
+
+        if (disposePending) { Dispose(); return; }
+        bool notifyCursor = cursorPending, notifyRedraw = redrawPending, notifyCurrent = currentPending;
+        cursorPending = redrawPending = currentPending = false;
+        if (notifyCursor) CursorChanged?.Invoke();
+        if (notifyCurrent && !disposed) CurrentItemChanged?.Invoke();
+        if (notifyRedraw && !disposed) RedrawRequested?.Invoke();
+    }
+
+    private static ICrystalListItem[] ReadItems(ICrystalListSource source)
+    {
+        var snapshot = source.Items.ToArray();
+        var identities = new HashSet<ICrystalListItem>(ReferenceEqualityComparer.Instance);
+        foreach (var item in snapshot)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            ArgumentNullException.ThrowIfNull(item.Layout);
+            if (!identities.Add(item)) throw new ArgumentException("A list source cannot repeat an item identity.", nameof(source));
+        }
+        return snapshot;
+    }
+
+    private void RefreshMembership()
+    {
+        var next = ReadItems(source);
+        var nextChildren = next.Select(item => new LayoutChild(item.Layout)).ToArray();
+        membershipDirty = false;
+        var previous = items;
+        var oldIdentities = new HashSet<ICrystalListItem>(previous, ReferenceEqualityComparer.Instance);
+        indices.Clear();
+        for (int i = 0; i < next.Length; i++) indices.Add(next[i], i);
+        items = next;
+        children = nextChildren;
+        foreach (var item in previous)
+            if (!indices.ContainsKey(item)) item.LayoutChanged -= InvalidateArrangement;
+        foreach (var item in next)
+            if (!oldIdentities.Contains(item)) item.LayoutChanged += InvalidateArrangement;
+        if (current is not null && !indices.ContainsKey(current)) SetCurrent(null);
+    }
+
+    private void ArrangeViewport()
+    {
+        arrangementDirty = false;
+        visibleDirty = true;
+        float px = Math.Min(bounds.Width / 2, style.Padding.Width);
+        float py = Math.Min(bounds.Height / 2, style.Padding.Height);
+        var interior = new RectangleF(px, py, bounds.Width - 2 * px, bounds.Height - 2 * py);
+        float main = Main(interior.Size), cross = Cross(interior.Size);
+        var next = NegotiateCollection(cross);
+        var nextViewport = interior;
+        bool reserve = Main(next.ContentSize) > main && main > 0 && barExtent > 0 && cross > barExtent;
+        if (reserve)
+        {
+            // Reserve the track once for this arrangement, even if the second offer fits.
+            next = NegotiateCollection(cross - barExtent);
+            if (Horizontal) nextViewport.Height -= barExtent; else nextViewport.Width -= barExtent;
+        }
+
+        viewport = nextViewport;
+        arrangement = next;
+        offset = Math.Clamp(offset, 0, MaxOffset);
+        updatingBar = true;
+        try
+        {
+            bar.Orientation = Horizontal ? ScrollBarOrientation.Horizontal : ScrollBarOrientation.Vertical;
+            bar.Bounds = reserve
+                ? Horizontal ? new RectangleF(interior.Left, viewport.Bottom, viewport.Width, barExtent)
+                    : new RectangleF(viewport.Right, interior.Top, barExtent, viewport.Height)
+                : RectangleF.Empty;
+            UpdateBar();
+        }
+        finally { updatingBar = false; }
+    }
+
+    private ICollectionArrangement NegotiateCollection(float cross)
+    {
+        var result = strategy.Arrange(children, cross);
+        if (result.Orientation != strategy.Orientation || result.Count != items.Length ||
+            !result.IsCurrent || !float.IsFinite(result.ContentSize.Width) ||
+            !float.IsFinite(result.ContentSize.Height) || result.ContentSize.Width < 0 || result.ContentSize.Height < 0)
+            throw new InvalidOperationException("The strategy returned an incompatible collection arrangement.");
+        return result;
+    }
+
+    private void UpdateBar()
+    {
+        updatingBar = true;
+        try
+        {
+            bar.ViewportRatio = !bar.Bounds.IsEmpty && MaxOffset > 0 ? ViewportExtent / ContentExtent : 1;
+            bar.Offset = MaxOffset > 0 ? offset / MaxOffset : 0;
+        }
+        finally { updatingBar = false; }
+    }
+
+    private void OnBarChanged()
+    {
+        if (updatingBar || disposed || !bar.Visible) return;
+        ScrollTo(bar.Offset * MaxOffset);
+    }
+
+    private bool Horizontal => strategy.Orientation == LayoutOrientation.Horizontal;
+    private float MaxOffset => Math.Max(0, ContentExtent - ViewportExtent);
+    private float Main((float Width, float Height) size) => Horizontal ? size.Width : size.Height;
+    private float Main(SizeF size) => Main((size.Width, size.Height));
+    private float Cross(SizeF size) => Horizontal ? size.Height : size.Width;
+    private float Start(CollectionBounds slot) => Horizontal ? slot.Left : slot.Top;
+    private float End(CollectionBounds slot) => Horizontal ? slot.Right : slot.Bottom;
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
+
+    private static void Measure(float value, string parameter)
+    {
+        if (!float.IsFinite(value) || value < 0) throw new ArgumentOutOfRangeException(parameter);
+    }
+}

@@ -54,5 +54,7 @@ public interface ICollectionArrangement : IReadOnlyList<CollectionPlacement>
 /// <summary>Organizes an ordered sequence of spatial declarations within a cross-axis extent.</summary>
 public interface ICollectionLayoutStrategy
 {
+    /// <summary>The axis along which content grows. Custom horizontal strategies override this value.</summary>
+    LayoutOrientation Orientation => LayoutOrientation.Vertical;
     ICollectionArrangement Arrange(IReadOnlyList<LayoutChild> children, float crossExtent);
 }

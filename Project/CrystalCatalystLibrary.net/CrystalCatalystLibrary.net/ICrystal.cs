@@ -39,6 +39,7 @@ public interface ICrystalInteractionTarget : ICrystal
 public sealed class CrystalInteraction
 {
     private readonly List<ICrystal> targets = new();
+    private readonly Dictionary<ICrystal, Predicate<PointF>> hitRegions = new(ReferenceEqualityComparer.Instance);
     private ICrystal? focused;
     private ICrystal? captured;
     private RectangleF captureBounds;
@@ -56,9 +57,20 @@ public sealed class CrystalInteraction
         targets.Add(target);
     }
 
+    /// <summary>Registers a target whose hit region is additionally clipped in containing-surface coordinates.</summary>
+    public void Add(ICrystal target, Predicate<PointF> hitRegion)
+    {
+        ArgumentNullException.ThrowIfNull(hitRegion);
+        Add(target);
+        hitRegions.Add(target, hitRegion);
+    }
+
+    public ICrystal? TargetAt(PointF position) => HitTest(position.X, position.Y);
+
     public bool Remove(ICrystal target)
     {
         if (!targets.Remove(target)) return false;
+        hitRegions.Remove(target);
         if (captured == target) EndCapture();
         if (focused == target) SetFocus(null);
         UpdateHover();
@@ -186,9 +198,12 @@ public sealed class CrystalInteraction
     private ICrystal? HitTest(float x, float y)
     {
         for (int i = targets.Count - 1; i >= 0; i--)
-            if (IsEligible(targets[i]) && targets[i].Bounds.Contains(x, y)) return targets[i];
+            if (IsEligible(targets[i]) && Contains(targets[i], new PointF(x, y))) return targets[i];
         return null;
     }
+
+    private bool Contains(ICrystal target, PointF point) => target.Bounds.Contains(point) &&
+        (!hitRegions.TryGetValue(target, out var hitRegion) || hitRegion(point));
 
     private static bool IsEligible(ICrystal target) =>
         target.Bounds.Width > 0 && target.Bounds.Height > 0 && AcceptsInput(target);
@@ -228,7 +243,7 @@ public sealed class CrystalInteraction
     {
         ICrystal? target = null;
         if (pointer is PointF point)
-            target = captured is { } holder ? (holder.Bounds.Contains(point) ? holder : null) : HitTest(point.X, point.Y);
+            target = captured is { } holder ? (Contains(holder, point) ? holder : null) : HitTest(point.X, point.Y);
 
         var old = hovered;
         hovered = target;
