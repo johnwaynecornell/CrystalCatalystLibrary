@@ -66,7 +66,7 @@ public sealed partial class CrystalList
             focused = value;
             if (!value)
             {
-                input.CancelCapture();
+                CancelLocalCapture();
                 input.SetFocus(null);
             }
             RequestRedraw();
@@ -136,17 +136,22 @@ public sealed partial class CrystalList
                 if (target is not null && item is not null && realized.TryGetValue(item, out var entry) &&
                     ReferenceEquals(entry.Presentation.Target, target) && entry.Presentation.ScrollWheel is { } scroll &&
                     scroll(new PointF(position.X - target.Bounds.X, position.Y - target.Bounds.Y), button))
+                {
+                    RequestRedraw();
                     return;
-                ScrollBy(wheel);
+                }
+                RequestInteractiveScroll((requestedOffset ?? offset) + wheel, fromBar: bar.IsDragging);
                 return;
             }
 
+            if (button == CrystalMouseButton.Left && bar.IsDragging) CancelLocalCapture();
             if (button == CrystalMouseButton.Left && item is not null)
             {
                 SetCurrent(item);
                 if (target is null) ToggleChoose(item);
             }
             input.PointerDown(position.X, position.Y, button);
+            if (button == CrystalMouseButton.Left && bar.IsDragging) DiscardInteractiveScroll();
             RequestRedraw();
         });
     }
@@ -158,8 +163,10 @@ public sealed partial class CrystalList
         {
             bool inside = new RectangleF(PointF.Empty, bounds.Size).Contains(position);
             pointer = inside ? position : null;
+            bool draggingBar = bar.IsDragging;
             input.PointerMove(position.X, position.Y, inside);
-            RequestRedraw();
+            if (draggingBar && !bar.IsDragging && requestFromBar) DiscardInteractiveScroll();
+            if (!draggingBar) RequestRedraw();
         });
     }
 
@@ -170,6 +177,13 @@ public sealed partial class CrystalList
         {
             bool inside = new RectangleF(PointF.Empty, bounds.Size).Contains(position);
             pointer = inside ? position : null;
+            bool releasingBar = button == CrystalMouseButton.Left && bar.IsDragging;
+            if (releasingBar)
+            {
+                input.PointerMove(position.X, position.Y, inside);
+                if (bar.IsDragging) CommitInteractiveScroll();
+                else if (requestFromBar) DiscardInteractiveScroll();
+            }
             input.PointerUp(position.X, position.Y, button, inside);
             if (ReferenceEquals(input.Focused, bar)) input.SetFocus(null);
             RequestRedraw();
@@ -178,7 +192,13 @@ public sealed partial class CrystalList
 
     public void CancelPointerCapture()
     {
-        if (!disposed) Run(input.CancelCapture);
+        if (!disposed) Run(CancelLocalCapture);
+    }
+
+    private void CancelLocalCapture()
+    {
+        if (requestFromBar) DiscardInteractiveScroll();
+        input.CancelCapture();
     }
 
     private ICrystalListItem? ItemAt(PointF position)
@@ -228,5 +248,17 @@ public sealed partial class CrystalList
 
     public void KeyUp(KeyCode key) { if (!disposed) Run(() => input.KeyUp(key)); }
     public void TextInput(string text) { if (!disposed) Run(() => input.TextInput(text)); }
-    public void OnIdle(double timeSeconds) { if (!disposed) Run(() => input.OnIdle(timeSeconds)); }
+    public void OnIdle(double timeSeconds)
+    {
+        if (disposed) return;
+        Run(() =>
+        {
+            input.OnIdle(timeSeconds);
+            if (requestedOffset is null || disposePending || arrangementDirty) return;
+            if (lastInteractiveCommit is double last && timeSeconds >= last && timeSeconds - last < ScrollInterval)
+                return;
+            lastInteractiveCommit = timeSeconds;
+            CommitInteractiveScroll();
+        });
+    }
 }

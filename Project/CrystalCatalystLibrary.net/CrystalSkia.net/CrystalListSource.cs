@@ -9,12 +9,37 @@ namespace CrystalSkia.net;
 /// <summary>A graphical binding that can be acquired and withdrawn independently of its logical owner.</summary>
 public sealed record CrystalPresentation(ILayoutParticipant Layout, Action<SKCanvas>? Draw = null,
     ICrystal? Target = null, ICrystalInvalidation? Invalidation = null,
-    Func<PointF, CrystalMouseButton, bool>? ScrollWheel = null);
+    Func<PointF, CrystalMouseButton, bool>? ScrollWheel = null)
+{
+    /// <summary>Adapts an editor and passes wheel input back to the list when the editor reaches its limit.</summary>
+    public static CrystalPresentation ForEditor(CrystalTextEditor editor)
+    {
+        ArgumentNullException.ThrowIfNull(editor);
+        var layout = new LayoutParticipant((owner, size, _) => [new(owner, size, "Editor")],
+            (plan, at) => editor.Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
+        return new(layout, editor.OnDraw, editor, editor, (_, button) =>
+        {
+            var previous = editor.ScrollOffset;
+            switch (button)
+            {
+                case CrystalMouseButton.WheelDown: editor.ScrollBy(0, 48); break;
+                case CrystalMouseButton.WheelUp: editor.ScrollBy(0, -48); break;
+                case CrystalMouseButton.WheelRight: editor.ScrollBy(48, 0); break;
+                case CrystalMouseButton.WheelLeft: editor.ScrollBy(-48, 0); break;
+            }
+            return previous != editor.ScrollOffset;
+        });
+    }
+}
 
 /// <summary>A stable logical identity. Layout is available whether or not a presentation is acquired.</summary>
 public interface ICrystalListItem
 {
     ILayoutParticipant Layout { get; }
+
+    /// <summary>Logical margins, alignment and orientation for the same stable layout participant.</summary>
+    LayoutChild CollectionLayout => new(Layout);
+
     event Action? LayoutChanged;
     CrystalPresentation Acquire();
     void Release(CrystalPresentation presentation);
@@ -28,12 +53,27 @@ public class CrystalListItem : ICrystalListItem
     public CrystalListItem(ILayoutParticipant layout, Func<CrystalPresentation> acquire,
         Action<CrystalPresentation> release)
     {
-        Layout = layout ?? throw new ArgumentNullException(nameof(layout));
+        ArgumentNullException.ThrowIfNull(layout);
+        Layout = layout;
+        CollectionLayout = new(layout);
         this.acquire = acquire ?? throw new ArgumentNullException(nameof(acquire));
         this.release = release ?? throw new ArgumentNullException(nameof(release));
     }
 
     public ILayoutParticipant Layout { get; }
+    public LayoutChild CollectionLayout
+    {
+        get;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!ReferenceEquals(Layout, value.Participant))
+                throw new ArgumentException("The collection child must describe the item's layout participant.", nameof(value));
+            if (field == value) return;
+            field = value;
+            LayoutChanged?.Invoke();
+        }
+    }
     public event Action? LayoutChanged;
     public CrystalPresentation Acquire() => acquire();
     public void Release(CrystalPresentation presentation) => release(presentation);
@@ -63,6 +103,9 @@ public class CrystalListItem : ICrystalListItem
 
     public static CrystalListItem Borrow(ILayoutParticipant layout, CrystalText text) =>
         Borrow(layout, new CrystalPresentation(text.Layout, text.Draw, Invalidation: text));
+
+    public static CrystalListItem Borrow(ILayoutParticipant layout, CrystalTextEditor editor) =>
+        Borrow(layout, CrystalPresentation.ForEditor(editor));
 
     public static CrystalListItem Borrow(ILayoutParticipant layout, CrystalImage image) =>
         Borrow(layout, new CrystalPresentation(image.Layout, image.Draw, Invalidation: image));

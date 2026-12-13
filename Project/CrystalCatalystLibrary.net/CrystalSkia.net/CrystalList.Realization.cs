@@ -202,6 +202,7 @@ public sealed partial class CrystalList
         if (disposed) return;
         if (busy) { disposePending = true; return; }
         disposed = true;
+        DiscardInteractiveScroll();
         layout.Invalidate();
         source.CollectionChanged -= InvalidateMembership;
         foreach (var item in items) item.LayoutChanged -= InvalidateArrangement;
@@ -217,7 +218,7 @@ public sealed partial class CrystalList
         finally
         {
             input.Remove(bar);
-            bar.Changed -= OnBarChanged;
+            bar.ScrollRequested = null;
             bar.RedrawRequested -= RequestRedraw;
             bar.Dispose();
             cursor.Changed -= RequestCursor;

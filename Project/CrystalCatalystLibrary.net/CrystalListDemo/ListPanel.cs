@@ -155,7 +155,7 @@ internal sealed class ListPanel : ICrystalPanel
         editor.Text = "Borrowed editor\nSelect and edit this text.\nThe list borrows this editor.";
         borrowed.Add(editor);
         activeEditors.Add(editor);
-        yield return CrystalListItem.Borrow(Extent(horizontal ? 250 : 120), PresentEditor(editor));
+        yield return CrystalListItem.Borrow(Extent(horizontal ? 250 : 120), editor);
         yield return TextItem("Adaptive declaration", new LayoutOfferParticipant((owner, offer, _) =>
         {
             float cross = (horizontal ? offer.Height : offer.Width) ?? 0;
@@ -184,7 +184,7 @@ internal sealed class ListPanel : ICrystalPanel
                 return editor;
             }
             catch { editor.Dispose(); throw; }
-        }, PresentEditor, editor =>
+        }, CrystalPresentation.ForEditor, editor =>
         {
             try { text = editor.Text; state = editor.CaptureState(); }
             finally { activeEditors.Remove(editor); releases++; editor.Dispose(); }
@@ -203,24 +203,6 @@ internal sealed class ListPanel : ICrystalPanel
             if (services.ReadClipboard?.Invoke() is { } text && editor.IsFocused) editor.Paste(text);
         };
         return editor;
-    }
-
-    private static CrystalPresentation PresentEditor(CrystalTextEditor editor)
-    {
-        var layout = new LayoutParticipant((owner, size, _) => [new(owner, size, "Editor")],
-            (plan, at) => editor.Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
-        return new(layout, editor.OnDraw, editor, editor, (_, button) =>
-        {
-            var previous = editor.ScrollOffset;
-            switch (button)
-            {
-                case CrystalMouseButton.WheelDown: editor.ScrollBy(0, 48); break;
-                case CrystalMouseButton.WheelUp: editor.ScrollBy(0, -48); break;
-                case CrystalMouseButton.WheelRight: editor.ScrollBy(48, 0); break;
-                case CrystalMouseButton.WheelLeft: editor.ScrollBy(-48, 0); break;
-            }
-            return previous != editor.ScrollOffset;
-        });
     }
 
     private CrystalListItem TextItem(string label, ILayoutParticipant layout) => CrystalListItem.Create(layout,
@@ -311,7 +293,7 @@ internal sealed class ListPanel : ICrystalPanel
 
     private void DrawFooter(SKCanvas canvas)
     {
-        DrawText(canvas, $"Items {source.Items.Count:N0}   Realized {list.RealizedCount}   Acquired {acquisitions:N0}   Released {releases:N0}   Arrangements {generations}",
+        DrawText(canvas, $"Items {source.Items.Count:N0}   Realized {list.RealizedCount}   Acquired {acquisitions:N0}   Released {releases:N0}   Arrangements {generations}   Offset {list.ScrollOffset:N0}",
             footerBounds.Left + 6, footerBounds.Top + 18);
         DrawText(canvas, list.CurrentItem is TestItem test
             ? $"Current test {test.Id:D3} · {test.Result}   |   Chosen {chosen.Selections.Count()}   |   Filter {(filtered ? "on" : "off")}"

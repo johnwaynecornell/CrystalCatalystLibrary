@@ -329,6 +329,8 @@ public sealed class CrystalListTests
         Assert.Equal(0, list.ScrollOffset);
         consume = false;
         list.PointerDown(new PointF(10, 10), CrystalMouseButton.WheelDown);
+        Assert.Equal(0, list.ScrollOffset);
+        list.OnIdle(0);
         Assert.Equal(48, list.ScrollOffset);
         list.PointerMove(new PointF(75, 32));
         Assert.Same(cursor, list.ResolveCursor());
@@ -337,6 +339,172 @@ public sealed class CrystalListTests
         list.PointerUp(new PointF(75, 46), CrystalMouseButton.Left);
         Assert.True(list.ScrollOffset > 48);
         Assert.Same(arrangement, list.Arrangement);
+    }
+
+    [Fact]
+    public void BorrowedEditorConsumesWheelUntilItsScrollLimit()
+    {
+        using var editor = new CrystalTextEditor(RectangleF.Empty)
+        {
+            Options = new() { MultiLine = true },
+            Text = string.Join("\n", Enumerable.Repeat("Editor row", 40))
+        };
+        var item = CrystalListItem.Borrow(LayoutFulfillment.FixedHeight(90), editor);
+        using var list = Make(new([item, Item(200)]), 160, 90);
+        var point = new PointF(8, 8);
+        editor.ScrollBy(0, -10000);
+        list.PointerDown(point, CrystalMouseButton.WheelDown);
+        list.OnIdle(0);
+        Assert.True(editor.ScrollOffset.Y > 0);
+        Assert.Equal(0, list.ScrollOffset);
+
+        editor.ScrollBy(0, 10000);
+        list.PointerDown(point, CrystalMouseButton.WheelDown);
+        Assert.Equal(0, list.ScrollOffset);
+        list.OnIdle(1);
+        Assert.Equal(48, list.ScrollOffset);
+        list.Dispose();
+        editor.Text = "Still borrowed";
+        Assert.Equal("Still borrowed", editor.Text);
+    }
+
+    [Fact]
+    public void WheelBatchesRetainCommittedGeometryUntilAnEligibleIdle()
+    {
+        var acquired = new List<int>();
+        var drawn = new List<int>();
+        var targets = new Target[50];
+        var items = Enumerable.Range(0, targets.Length).Select(index =>
+        {
+            var target = targets[index] = new Target();
+            var layout = new LayoutParticipant((owner, size, _) => [new(owner, size, "Wheel row")],
+                (plan, at) => target.Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
+            return new CrystalListItem(LayoutFulfillment.FixedHeight(48), () =>
+            {
+                acquired.Add(index);
+                return new(layout, _ => drawn.Add(index), target);
+            }, _ => { });
+        }).ToArray();
+        using var list = Make(new(items), 80, 96);
+        var initial = list.Arrangement;
+        var point = new PointF(5, 15);
+        list.PointerDown(point, CrystalMouseButton.Left);
+        Assert.True(targets[0].Focused);
+        list.PointerDown(point, CrystalMouseButton.WheelDown);
+        list.PointerDown(point, CrystalMouseButton.WheelDown);
+        list.PointerDown(point, CrystalMouseButton.WheelUp);
+        using var surface = SKSurface.Create(new SKImageInfo(80, 96));
+        list.OnDraw(surface.Canvas);
+        Assert.Equal(new[] { 0, 1 }, drawn);
+        Assert.Equal(new[] { 0, 1 }, acquired);
+        Assert.Equal(0, list.ScrollOffset);
+        Assert.True(targets[0].Focused);
+
+        list.OnIdle(1);
+        Assert.Equal(48, list.ScrollOffset);
+        Assert.Equal(new[] { 0, 1, 2 }, acquired);
+        Assert.False(targets[0].Focused);
+        Assert.Equal(1, targets[0].Cancellations);
+
+        for (int i = 0; i < 10; i++) list.PointerDown(point, CrystalMouseButton.WheelDown);
+        list.OnIdle(1.01);
+        Assert.Equal(48, list.ScrollOffset);
+        list.OnIdle(1.02);
+        Assert.Equal(528, list.ScrollOffset);
+        Assert.Equal(new[] { 0, 1, 2, 11, 12 }, acquired);
+        Assert.Same(initial, list.Arrangement);
+        list.PointerDown(point, CrystalMouseButton.Left);
+        Assert.True(targets[11].Focused);
+    }
+
+    [Fact]
+    public void ThumbCommitsLatestSampleAndReleaseEndpointWithoutIntermediateLeases()
+    {
+        int acquired = 0;
+        var rows = Enumerable.Range(0, 100).Select(_ =>
+            new CrystalListItem(LayoutFulfillment.FixedHeight(24), () =>
+            {
+                acquired++;
+                return new(LayoutFulfillment.FixedSize((10, 10)));
+            }, _ => { })).ToArray();
+        using var list = Make(new(rows), 80, 100);
+        SKRect thumb = default;
+        list.ScrollBarStyle = list.ScrollBarStyle with { Draw = (_, visual) => thumb = visual.Thumb };
+        using var surface = SKSurface.Create(new SKImageInfo(80, 100));
+        list.OnDraw(surface.Canvas);
+        float travel = 100 - thumb.Height;
+        var grab = new PointF(75, thumb.MidY);
+        list.PointerDown(grab, CrystalMouseButton.Left);
+        int before = acquired;
+        int redraws = 0;
+        list.RedrawRequested += () =>
+        {
+            redraws++;
+            list.OnDraw(surface.Canvas);
+        };
+        list.PointerMove(new PointF(grab.X, grab.Y + travel * .2f));
+        list.PointerMove(new PointF(grab.X, grab.Y + travel * .6f));
+        Assert.Equal(0, list.ScrollOffset);
+        Assert.Equal(before, acquired);
+        Assert.Equal(0, redraws);
+        list.OnIdle(1);
+        Assert.InRange(list.ScrollOffset, 1379.9f, 1380.1f);
+        Assert.Equal(1, redraws);
+        Assert.InRange(thumb.Top, travel * .6f - .01f, travel * .6f + .01f);
+        list.PointerMove(new PointF(grab.X, grab.Y + travel * .3f));
+        list.PointerUp(new PointF(grab.X, grab.Y + travel * .9f), CrystalMouseButton.Left);
+        Assert.InRange(list.ScrollOffset, 2069.9f, 2070.1f);
+        Assert.InRange(acquired - before, 8, 10);
+        list.OnIdle(2);
+        Assert.InRange(list.ScrollOffset, 2069.9f, 2070.1f);
+    }
+
+    [Fact]
+    public void PendingInputIsDiscardedOnReflowProgrammaticScrollAndDisposal()
+    {
+        var rows = Enumerable.Range(0, 30).Select(_ => Item(24)).ToArray();
+        var source = new CrystalListSource(rows);
+        using var list = Make(source, 80, 100);
+        var point = new PointF(5, 5);
+        void Wheel() => list.PointerDown(point, CrystalMouseButton.WheelDown);
+        Wheel();
+        list.ScrollBy(12);
+        list.OnIdle(1);
+        Assert.Equal(12, list.ScrollOffset);
+        Wheel();
+        Assert.True(list.Reveal(rows[1]));
+        list.OnIdle(2);
+        Assert.Equal(12, list.ScrollOffset);
+        Wheel();
+        source.Move(1, 2);
+        list.OnIdle(3);
+        Assert.Equal(12, list.ScrollOffset);
+        Wheel();
+        list.Bounds = new RectangleF(0, 0, 80, 90);
+        list.OnIdle(4);
+        Assert.Equal(12, list.ScrollOffset);
+        Wheel();
+        rows[4].InvalidateLayout();
+        list.OnIdle(5);
+        Assert.Equal(12, list.ScrollOffset);
+
+        list.ScrollTo(0);
+        list.PointerDown(new PointF(75, 5), CrystalMouseButton.Left);
+        list.PointerMove(new PointF(75, 40));
+        list.CancelPointerCapture();
+        list.OnIdle(6);
+        Assert.Equal(0, list.ScrollOffset);
+
+        Wheel();
+        list.Strategy = new LinearCollectionLayout(LayoutOrientation.Horizontal);
+        list.OnIdle(7);
+        Assert.Equal(0, list.ScrollOffset);
+        list.Strategy = new LinearCollectionLayout(LayoutOrientation.Vertical);
+        Wheel();
+        list.Dispose();
+        list.OnIdle(8);
+        Assert.Equal(0, list.RealizedCount);
+        Assert.Equal(0, list.ScrollOffset);
     }
 
     [Fact]
@@ -350,25 +518,14 @@ public sealed class CrystalListTests
             return [new(owner, (12, 9), "Presentation")];
         }, (plan, at) => arranged = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
         var item = CrystalListItem.Borrow(logical, new CrystalPresentation(presentation));
-        using var list = new CrystalList(new CrystalListSource([item]))
-        {
-            Style = Bare,
-            Strategy = new MarginedStrategy(),
-            Bounds = new RectangleF(100, 200, 80, 80)
-        };
+        item.CollectionLayout = new(logical, new LayoutMargins(5, 2, 7, 4), LayoutAlignment.End,
+            Orientation: LayoutOrientation.Vertical);
+        using var list = Make(new([item]), 80, 80);
         Assert.Equal(new CollectionBounds(0, 0, 80, 30), list.Arrangement![0].Bounds);
         Assert.Same(logical, list.Arrangement[0].Accepted?.Proposition.Participant);
         Assert.Equal(new RectangleF(43, 2, 12, 9), arranged);
-    }
-
-    private sealed class MarginedStrategy : ICollectionLayoutStrategy
-    {
-        public ICollectionArrangement Arrange(IReadOnlyList<LayoutChild> children, float crossExtent) =>
-            new LinearCollectionLayout(LayoutOrientation.Vertical).Arrange(children.Select(child => child with
-            {
-                Margins = new LayoutMargins(5, 2, 7, 4),
-                CrossAlignment = LayoutAlignment.End
-            }).ToArray(), crossExtent);
+        item.CollectionLayout = item.CollectionLayout with { CrossAlignment = LayoutAlignment.Start };
+        Assert.Equal(new RectangleF(5, 2, 12, 9), arranged);
     }
 
     private static readonly CrystalListStyle Bare = CrystalListStyle.Default with { Padding = SizeF.Empty };

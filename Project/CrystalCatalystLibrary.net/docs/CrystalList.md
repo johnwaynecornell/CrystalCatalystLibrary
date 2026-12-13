@@ -17,7 +17,7 @@ using var list = new CrystalList(source)
 host.Bind(list);
 ```
 
-Include `list.Layout` in the host's layout strategy. CrystalList accepts the full finite outer offer. Its content can extend beyond that envelope without becoming child propositions of the outer layout. The list borrows its source, strategy, selection policy, controls and cursor providers. Unbind and withdraw borrowed controls before disposing them. `Borrow` accepts a descriptor or a button, text, image or layout host directly.
+Include `list.Layout` in the host's layout strategy. CrystalList accepts the full finite outer offer. Its content can extend beyond that envelope without becoming child propositions of the outer layout. The list borrows its source, strategy, selection policy, controls and cursor providers. Unbind and withdraw borrowed controls before disposing them. `Borrow` accepts a descriptor or a button, text, image, editor or layout host directly. The editor overload tries its own scrollbar axis first and hands wheel input back to the list at the editor's scroll limit. For a typed acquisition, pass `CrystalPresentation.ForEditor` as the descriptor factory.
 
 Vertical collections offer width to their items, and horizontal collections offer height. Use a fixed height for a vertical row, a fixed width for a horizontal item, fixed size for an item with two fixed extents, or an aspect ratio for a proportional allocation. An `ILayoutOfferParticipant` can calculate its own preferred dimensions. See [partial offers and collection layout](CrystalCollectionLayout.md).
 
@@ -41,7 +41,20 @@ Persist presentation state in the item's policy when needed. Keep model data suc
 
 ## Two layout negotiations
 
-The collection strategy owns logical allocations, margins and alignment. The presentation receives a bounded offer equal to the exact logical accepted region and starts at that region's origin. It can accept less space, leaving unused space at the trailing edges. It arranges its own proposition. Decorations see the full allocation, including margins, and the accepted graphical rectangle if available.
+The collection strategy owns logical allocations, margins and alignment. Set the item's `CollectionLayout` to use CrystalLayout's existing child options.
+
+```csharp
+var row = CrystalListItem.Borrow(LayoutFulfillment.FixedHeight(120), editor);
+row.CollectionLayout = row.CollectionLayout with
+{
+    Margins = new LayoutMargins(8, 4, 8, 4),
+    CrossAlignment = LayoutAlignment.Center,
+    Orientation = LayoutOrientation.Vertical
+};
+source.Add(row);
+```
+
+The child must describe the same stable participant as `Layout`. Assigning it on `CrystalListItem` publishes a spatial change. Custom `ICrystalListItem` implementations default to the usual child settings and can override `CollectionLayout` and publish `LayoutChanged` when those settings change. The presentation receives a bounded offer equal to the exact logical accepted region and starts at that region's origin. It can accept less space, leaving unused space at the trailing edges. It arranges its own proposition. Decorations see the full allocation, including margins, and the accepted graphical rectangle if available.
 
 A logical failure uses the strategy's fallback region and skips acquisition. A graphical failure retains the original allocation and displays a placeholder. It retries on a changed offer or presentation layout notification. An exception or a foreign or expired proposition is an application error and propagates.
 
@@ -52,6 +65,8 @@ Presentation `LayoutChanged` only renegotiates that realization. Presentation re
 ## Scroll and interact
 
 `ScrollTo` and `ScrollBy` use logical pixels on the main axis. `Reveal(item)` brings an allocation into view and aligns the start of an oversized item when needed. Structural changes and resizes preserve and clamp the previous pixel offset. Orientation changes reset it. There is no identity-based scroll anchoring.
+
+Wheel input accumulates against the requested offset. Thumb dragging retains the latest absolute position. `OnIdle` commits queued input up to about 60 times per second, and releasing the thumb commits the release position immediately. A track click also commits immediately. Between updates, drawing, hit testing, the thumb and `ScrollOffset` use committed geometry. Cancelling capture discards the pending thumb movement. Reflow and disposal discard queued input. A valid explicit `ScrollTo`, `ScrollBy` or `Reveal` supersedes pending input and takes effect immediately. A host calling the list directly should forward its idle callbacks.
 
 The list first negotiates across the full interior. On overflow, if there is room for the track, it makes one more offer with scrollbar space reserved. It keeps that reservation for the arrangement even if the revised content fits, which prevents a visibility cycle. A zero scrollbar extent removes the reservation. Small viewports are clipped safely. `Viewport`, `ViewportExtent`, `ContentExtent`, `Arrangement`, and `RealizedCount` expose diagnostics.
 

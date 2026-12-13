@@ -63,6 +63,17 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor, ICrystalInv
         }
     }
 
+    // A viewport owner can commit input and placement together.
+    internal Action<float>? ScrollRequested { get; set; }
+    internal bool IsDragging => dragging;
+
+    private void RequestOffset(float value)
+    {
+        float next = Math.Clamp(value, 0f, 1f);
+        if (ScrollRequested is { } request) request(next);
+        else Offset = next;
+    }
+
     private bool dragging;
     private float dragStartPosition;
     private float dragStartOffset;
@@ -202,7 +213,7 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor, ICrystalInv
         if (available <= 0) return;
         float clickPosition = GetPositionAlongTrack(position.X, position.Y);
         float newOffset = (clickPosition - thumbLength / 2) / available;
-        Offset = newOffset;
+        RequestOffset(newOffset);
     }
 
     public void PointerMove(PointF position)
@@ -218,7 +229,7 @@ public sealed class CrystalScrollBar : ICrystalSkia, ICrystalCursor, ICrystalInv
             float currentPosition = GetPositionAlongTrack(position.X, position.Y);
             float delta = currentPosition - dragStartPosition;
             float newOffset = dragStartOffset + delta / available;
-            Offset = newOffset;
+            RequestOffset(newOffset);
         }
         else UpdatePointerOver(position);
     }

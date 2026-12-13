@@ -21,11 +21,15 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     private ICollectionArrangement? arrangement;
     private RectangleF bounds, viewport;
     private PointF? pointer;
-    private float offset, barOffset;
+    private const double ScrollInterval = 1.0 / 60;
+    private float offset;
+    private float? requestedOffset;
+    private bool requestFromBar;
+    private double? lastInteractiveCommit;
     private float barExtent = 12;
     private bool arranged, focused, disposed, busy;
     private bool membershipDirty = true, arrangementDirty = true, visibleDirty = true;
-    private bool redrawPending, cursorPending, updatingBar;
+    private bool redrawPending, cursorPending;
 
     public CrystalList(ICrystalListSource source)
     {
@@ -37,7 +41,7 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         input.Add(bar);
         input.CursorChanged += RequestCursor;
         cursor.Changed += RequestCursor;
-        bar.Changed += OnBarChanged;
+        bar.ScrollRequested = OnBarScrollRequested;
         bar.RedrawRequested += RequestRedraw;
         Flush();
     }
@@ -73,7 +77,6 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
             if (value.Orientation is not (LayoutOrientation.Vertical or LayoutOrientation.Horizontal))
                 throw new ArgumentOutOfRangeException(nameof(value), "A collection must have a main axis.");
             if (ReferenceEquals(strategy, value)) return;
-            if (value.Orientation != strategy.Orientation) offset = 0;
             strategy = value;
             InvalidateArrangement();
         }
@@ -143,11 +146,40 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     {
         ThrowIfDisposed();
         if (!float.IsFinite(logicalPixels)) throw new ArgumentOutOfRangeException(nameof(logicalPixels));
+        Run(() =>
+        {
+            DiscardInteractiveScroll();
+            if (bar.IsDragging) input.CancelCapture();
+            CommitScroll(logicalPixels);
+        });
+    }
+
+    private void CommitScroll(float logicalPixels)
+    {
         float next = Math.Clamp(logicalPixels, 0, MaxOffset);
         if (offset == next) return;
         offset = next;
         visibleDirty = true;
         RequestRedraw();
+    }
+
+    private void RequestInteractiveScroll(float logicalPixels, bool fromBar)
+    {
+        requestedOffset = Math.Clamp(logicalPixels, 0, MaxOffset);
+        requestFromBar = fromBar;
+    }
+
+    private void CommitInteractiveScroll()
+    {
+        if (requestedOffset is not float next) return;
+        DiscardInteractiveScroll();
+        CommitScroll(next);
+    }
+
+    private void DiscardInteractiveScroll()
+    {
+        requestedOffset = null;
+        requestFromBar = false;
     }
 
     public bool Reveal(ICrystalListItem item)
@@ -160,6 +192,7 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         if (start < offset || (end - start > ViewportExtent && end > (double)offset + ViewportExtent))
             ScrollTo(start);
         else if (end > (double)offset + ViewportExtent) ScrollTo(end - ViewportExtent);
+        else ScrollTo(offset);
         return true;
     }
 
@@ -234,14 +267,12 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     private void RefreshMembership()
     {
         var next = ReadItems(source);
-        var nextChildren = next.Select(item => new LayoutChild(item.Layout)).ToArray();
         membershipDirty = false;
         var previous = items;
         var oldIdentities = new HashSet<ICrystalListItem>(previous, ReferenceEqualityComparer.Instance);
         indices.Clear();
         for (int i = 0; i < next.Length; i++) indices.Add(next[i], i);
         items = next;
-        children = nextChildren;
         foreach (var item in previous)
             if (!indices.ContainsKey(item)) item.LayoutChanged -= InvalidateArrangement;
         foreach (var item in next)
@@ -253,9 +284,19 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     {
         arrangementDirty = false;
         visibleDirty = true;
+        DiscardInteractiveScroll();
+        lastInteractiveCommit = null;
+        if (bar.IsDragging) input.CancelCapture();
         float px = Math.Min(bounds.Width / 2, style.Padding.Width);
         float py = Math.Min(bounds.Height / 2, style.Padding.Height);
         var interior = new RectangleF(px, py, bounds.Width - 2 * px, bounds.Height - 2 * py);
+        children = items.Select(item =>
+        {
+            var child = item.CollectionLayout;
+            if (child is null || !ReferenceEquals(child.Participant, item.Layout))
+                throw new InvalidOperationException("A collection child must describe the item's layout participant.");
+            return child;
+        }).ToArray();
         var activeStrategy = strategy;
         bool horizontal = activeStrategy.Orientation == LayoutOrientation.Horizontal;
         float main = horizontal ? interior.Width : interior.Height;
@@ -270,20 +311,16 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
             if (horizontal) nextViewport.Height -= barExtent; else nextViewport.Width -= barExtent;
         }
 
+        bool axisChanged = arrangement is { } previous && previous.Orientation != next.Orientation;
         viewport = nextViewport;
         arrangement = next;
-        offset = Math.Clamp(offset, 0, MaxOffset);
-        updatingBar = true;
-        try
-        {
-            bar.Orientation = Horizontal ? ScrollBarOrientation.Horizontal : ScrollBarOrientation.Vertical;
-            bar.Bounds = reserve
-                ? Horizontal ? new RectangleF(interior.Left, viewport.Bottom, viewport.Width, barExtent)
-                    : new RectangleF(viewport.Right, interior.Top, barExtent, viewport.Height)
-                : RectangleF.Empty;
-            UpdateBar();
-        }
-        finally { updatingBar = false; }
+        offset = axisChanged ? 0 : Math.Clamp(offset, 0, MaxOffset);
+        bar.Orientation = Horizontal ? ScrollBarOrientation.Horizontal : ScrollBarOrientation.Vertical;
+        bar.Bounds = reserve
+            ? Horizontal ? new RectangleF(interior.Left, viewport.Bottom, viewport.Width, barExtent)
+                : new RectangleF(viewport.Right, interior.Top, barExtent, viewport.Height)
+            : RectangleF.Empty;
+        UpdateBar();
     }
 
     private ICollectionArrangement NegotiateCollection(ICollectionLayoutStrategy activeStrategy, float cross)
@@ -298,21 +335,18 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
 
     private void UpdateBar()
     {
-        updatingBar = true;
-        try
-        {
-            bar.ViewportRatio = !bar.Bounds.IsEmpty && MaxOffset > 0 ? ViewportExtent / ContentExtent : 1;
-            bar.Offset = MaxOffset > 0 ? offset / MaxOffset : 0;
-            barOffset = bar.Offset;
-        }
-        finally { updatingBar = false; }
+        bar.ViewportRatio = !bar.Bounds.IsEmpty && MaxOffset > 0 ? ViewportExtent / ContentExtent : 1;
+        bar.Offset = MaxOffset > 0 ? offset / MaxOffset : 0;
     }
 
-    private void OnBarChanged()
+    private void OnBarScrollRequested(float normalized)
     {
-        if (updatingBar || disposed || !bar.Visible || bar.Offset == barOffset) return;
-        barOffset = bar.Offset;
-        ScrollTo(barOffset * MaxOffset);
+        if (bar.IsDragging) RequestInteractiveScroll(normalized * MaxOffset, fromBar: true);
+        else
+        {
+            DiscardInteractiveScroll();
+            CommitScroll(normalized * MaxOffset);
+        }
     }
 
     private bool Horizontal => (arrangement?.Orientation ?? strategy.Orientation) == LayoutOrientation.Horizontal;
