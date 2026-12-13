@@ -1,0 +1,177 @@
+using System.Drawing;
+using System.Collections.ObjectModel;
+using CrystalCatalystLibrary.net;
+using CrystalLayout;
+using SkiaSharp;
+
+namespace CrystalSkia.net;
+
+/// <summary>A graphical binding that can be acquired and withdrawn independently of its logical owner.</summary>
+public sealed record CrystalPresentation(ILayoutParticipant Layout, Action<SKCanvas>? Draw = null,
+    ICrystal? Target = null, ICrystalInvalidation? Invalidation = null,
+    Func<PointF, CrystalMouseButton, bool>? ScrollWheel = null);
+
+/// <summary>A stable logical identity. Layout is available whether or not a presentation is acquired.</summary>
+public interface ICrystalListItem
+{
+    ILayoutParticipant Layout { get; }
+    event Action? LayoutChanged;
+    CrystalPresentation Acquire();
+    void Release(CrystalPresentation presentation);
+}
+
+public class CrystalListItem : ICrystalListItem
+{
+    private readonly Func<CrystalPresentation> acquire;
+    private readonly Action<CrystalPresentation> release;
+
+    public CrystalListItem(ILayoutParticipant layout, Func<CrystalPresentation> acquire,
+        Action<CrystalPresentation> release)
+    {
+        Layout = layout ?? throw new ArgumentNullException(nameof(layout));
+        this.acquire = acquire ?? throw new ArgumentNullException(nameof(acquire));
+        this.release = release ?? throw new ArgumentNullException(nameof(release));
+    }
+
+    public ILayoutParticipant Layout { get; }
+    public event Action? LayoutChanged;
+    public CrystalPresentation Acquire() => acquire();
+    public void Release(CrystalPresentation presentation) => release(presentation);
+
+    /// <summary>Publishes a logical spatial change. External revision sources must advance their own token first.</summary>
+    public void InvalidateLayout()
+    {
+        switch (Layout)
+        {
+            case LayoutParticipant bounded: bounded.Invalidate(); break;
+            case LayoutOfferParticipant partial: partial.Invalidate(); break;
+        }
+        LayoutChanged?.Invoke();
+    }
+
+    public static CrystalListItem Borrow(ILayoutParticipant layout, CrystalPresentation presentation)
+    {
+        ArgumentNullException.ThrowIfNull(presentation);
+        return new(layout, () => presentation, _ => { });
+    }
+
+    public static CrystalListItem Borrow(ILayoutParticipant layout, CrystalButton button) =>
+        Borrow(layout, new CrystalPresentation(button.Layout, button.OnDraw, button, button));
+
+    public static CrystalListItem Borrow(ILayoutParticipant layout, CrystalLayoutHost host) =>
+        Borrow(layout, new CrystalPresentation(host.Layout, host.OnDraw, host, host));
+
+    public static CrystalListItem Borrow(ILayoutParticipant layout, CrystalText text) =>
+        Borrow(layout, new CrystalPresentation(text.Layout, text.Draw, Invalidation: text));
+
+    public static CrystalListItem Borrow(ILayoutParticipant layout, CrystalImage image) =>
+        Borrow(layout, new CrystalPresentation(image.Layout, image.Draw, Invalidation: image));
+
+    /// <summary>Balances typed resources even when their presentation descriptor cannot be produced.</summary>
+    public static CrystalListItem Create<T>(ILayoutParticipant layout, Func<T> acquire,
+        Func<T, CrystalPresentation> present, Action<T> release)
+    {
+        ArgumentNullException.ThrowIfNull(acquire);
+        ArgumentNullException.ThrowIfNull(present);
+        ArgumentNullException.ThrowIfNull(release);
+        var leases = new Dictionary<CrystalPresentation, T>(ReferenceEqualityComparer.Instance);
+        return new(layout, () =>
+        {
+            T resource = acquire();
+            try
+            {
+                var presentation = present(resource) ?? throw new InvalidOperationException("No presentation was supplied.");
+                leases.Add(presentation, resource);
+                return presentation;
+            }
+            catch (Exception error)
+            {
+                try { release(resource); }
+                catch (Exception cleanup) { throw new AggregateException(error, cleanup); }
+                throw;
+            }
+        }, presentation =>
+        {
+            if (!leases.Remove(presentation, out var resource))
+                throw new ArgumentException("This acquisition was already released or belongs to another item.", nameof(presentation));
+            release(resource);
+        });
+    }
+}
+
+public interface ICrystalListSource
+{
+    IReadOnlyList<ICrystalListItem> Items { get; }
+    event Action? CollectionChanged;
+}
+
+/// <summary>A mutable UI-thread collection with reference-unique item identities and a live read-only view.</summary>
+public sealed class CrystalListSource : ICrystalListSource
+{
+    private readonly List<ICrystalListItem> items = [];
+    private readonly HashSet<ICrystalListItem> identities = new(ReferenceEqualityComparer.Instance);
+    private readonly ReadOnlyCollection<ICrystalListItem> view;
+
+    public CrystalListSource() => view = items.AsReadOnly();
+    public CrystalListSource(IEnumerable<ICrystalListItem> items) : this() => ReplaceAll(items);
+
+    public IReadOnlyList<ICrystalListItem> Items => view;
+    public event Action? CollectionChanged;
+
+    public void Add(ICrystalListItem item) => Insert(items.Count, item);
+
+    public void Insert(int index, ICrystalListItem item)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, items.Count);
+        Validate(item);
+        if (!identities.Add(item)) throw new ArgumentException("An item may occur only once.", nameof(item));
+        items.Insert(index, item);
+        CollectionChanged?.Invoke();
+    }
+
+    public bool Remove(ICrystalListItem item)
+    {
+        if (!identities.Remove(item)) return false;
+        items.RemoveAt(items.FindIndex(existing => ReferenceEquals(existing, item)));
+        CollectionChanged?.Invoke();
+        return true;
+    }
+
+    public void Move(int oldIndex, int newIndex)
+    {
+        var item = items[oldIndex];
+        _ = items[newIndex];
+        if (oldIndex == newIndex) return;
+        items.RemoveAt(oldIndex);
+        items.Insert(newIndex, item);
+        CollectionChanged?.Invoke();
+    }
+
+    public void Clear() => ReplaceAll([]);
+
+    public void ReplaceAll(IEnumerable<ICrystalListItem> replacement)
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        var next = replacement.ToArray();
+        var unique = new HashSet<ICrystalListItem>(ReferenceEqualityComparer.Instance);
+        foreach (var item in next)
+        {
+            Validate(item);
+            if (!unique.Add(item)) throw new ArgumentException("An item may occur only once.", nameof(replacement));
+        }
+
+        if (items.SequenceEqual(next, ReferenceEqualityComparer.Instance)) return;
+        items.Clear();
+        items.AddRange(next);
+        identities.Clear();
+        identities.UnionWith(unique);
+        CollectionChanged?.Invoke();
+    }
+
+    private static void Validate(ICrystalListItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(item.Layout);
+    }
+}
