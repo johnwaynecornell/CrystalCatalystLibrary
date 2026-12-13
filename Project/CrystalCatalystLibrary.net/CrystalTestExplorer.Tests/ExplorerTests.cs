@@ -163,6 +163,18 @@ public sealed class ExplorerTests
         Assert.Null(result.Error);
     }
 
+    [Fact]
+    public void PrintableKeysAndPastedDiagnosticsUseEditorSafeText()
+    {
+        Assert.Equal("A", EditorText.PrintableKey('A', windows: false));
+        Assert.Equal("Ω", EditorText.PrintableKey(0x010003A9, windows: false));
+        Assert.Equal("Ω", EditorText.PrintableKey('Ω', windows: true));
+        Assert.Null(EditorText.PrintableKey(0xFF0D, windows: false));
+        Assert.Null(EditorText.PrintableKey(0x1b, windows: true));
+        Assert.Equal("first second last", EditorText.Clean("first\r\nsecond\u2028last", multiline: false));
+        Assert.Equal("first\nsecond\nlast", EditorText.Clean("first\r\nsecond\u2029last\0", multiline: true));
+    }
+
     private static TestDescriptor Test(string repository, string runner, string id) =>
         new(new(repository, runner, id), id, "Debug", "ready", null, []);
 

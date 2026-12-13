@@ -7,7 +7,7 @@ namespace CrystalTestExplorer;
 
 internal sealed partial class ExplorerPanel
 {
-    private sealed record Operation(Task Worker, CancellationTokenSource Cancellation, bool Discovery);
+    private sealed record Operation(Task<bool> Worker, CancellationTokenSource Cancellation, bool Discovery);
     private sealed record Completed(CommandResult Result, TestBatch? Batch);
     private readonly ConcurrentQueue<Completed> completed = new();
     private readonly OutputBuffer transcript = new();
@@ -109,8 +109,9 @@ internal sealed partial class ExplorerPanel
         var worker = Task.Run(async () =>
         {
             Directory.CreateDirectory(archive);
-            for (int i = 0; i < batches.Length && !token.IsCancellationRequested; i++)
+            for (int i = 0; i < batches.Length; i++)
             {
+                if (token.IsCancellationRequested) return true;
                 var batch = batches[i];
                 string path = Path.Combine(archive, $"{i + 1:D3}.json");
                 var result = await NewAgeCommand.Run(active.Command(lane, batch, allowInteractive),
@@ -120,8 +121,9 @@ internal sealed partial class ExplorerPanel
                 if (result.Error is not null) transcript.Append(result.Error + "\n");
                 if (File.Exists(path)) transcript.Append($"Report: {path}\n");
                 completed.Enqueue(new(result, batch));
-                if (result.Interrupted) break;
+                if (result.Interrupted) return true;
             }
+            return false;
         });
         operation = new(worker, token, discovery);
         if (discovery && model.Tests.Count == 0) ApplyFilter();
@@ -132,6 +134,7 @@ internal sealed partial class ExplorerPanel
     private void Cancel()
     {
         if (operation is null || operation.Cancellation.IsCancellationRequested) return;
+        if (operation.Worker.IsCompleted) { PollOperation(); return; }
         operation.Cancellation.Cancel();
         UpdateCommands();
         ShowStatus("Cancellation requested. Waiting for the dispatcher.");
@@ -145,7 +148,7 @@ internal sealed partial class ExplorerPanel
         if (!active.Worker.IsCompleted) return;
         // The worker can complete after the previous queue check.
         DrainCompletions();
-        interrupted |= active.Cancellation.IsCancellationRequested;
+        interrupted |= active.Worker.IsCompletedSuccessfully && active.Worker.Result;
         if (active.Worker.Exception?.GetBaseException() is { } error)
         {
             transcript.Append(error.Message + "\n");
@@ -157,7 +160,7 @@ internal sealed partial class ExplorerPanel
         scheduled.Clear();
         if (active.Discovery && !interrupted && problemCount != 0) discoveryIncomplete = true;
         ApplyFilter();
-        ShowStatus(interrupted ? "Interrupted · dispatcher termination requested; detached descendants are unverified."
+        ShowStatus(interrupted ? "Interrupted · see diagnostics for termination status. Detached descendants are unverified."
             : active.Discovery ? $"Discovery complete · {model.Tests.Count} tests · {problemCount} infrastructure issues"
             : $"Finished · {passed} passed · {failed} runner failures · {skipped} skipped · {unavailable} unavailable · " +
               $"{notRun} unconfirmed · {problemCount} infrastructure issues");
@@ -239,7 +242,7 @@ internal sealed partial class ExplorerPanel
         if (text is null) return;
         transcriptRevision = revision;
         lastOutputUpdate = now;
-        output.Text = text;
+        output.Text = EditorText.Clean(text, multiline: true);
         output.ScrollBy(0, float.MaxValue);
         followingOffset = output.ScrollOffset.Y;
         followingSize = output.Bounds.Size;

@@ -105,42 +105,51 @@ internal static class NewAgeCommand
             return new(-1, reportPath, null, error.Message, false);
         }
 
-        string? terminationError = null;
-        Task stdout = process.StandardOutput.BaseStream.CopyToAsync(reportFile, cancellation);
-        Task stderr = Drain(process.StandardError, output, cancellation);
+        using var draining = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        Task stdout = process.StandardOutput.BaseStream.CopyToAsync(reportFile, draining.Token);
+        Task stderr = Drain(process.StandardError, output, draining.Token);
+        var pending = new List<Task> { stdout, stderr, process.WaitForExitAsync(draining.Token) };
         try
         {
-            await process.WaitForExitAsync(cancellation);
-            await Task.WhenAll(stdout, stderr);
+            while (pending.Count != 0)
+            {
+                Task finished = await Task.WhenAny(pending);
+                await finished;
+                pending.Remove(finished);
+            }
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        catch (Exception failure) when (failure is OperationCanceledException or IOException)
         {
+            draining.Cancel();
+            bool cancelled = cancellation.IsCancellationRequested;
+            string? error = cancelled ? null : failure.Message;
             try
             {
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
                 await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
             }
-            catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception
-                or TimeoutException or AggregateException)
+            catch (Exception termination) when (termination is InvalidOperationException or
+                System.ComponentModel.Win32Exception or TimeoutException or AggregateException)
             {
-                terminationError = error.Message;
+                error = string.Join(" · ", new[] { error, termination.Message }.OfType<string>());
             }
-            try { await Task.WhenAll(stdout, stderr); }
-            catch (OperationCanceledException) { }
-            return new(-1, reportPath, null, terminationError, true);
+            try { await Task.WhenAll(pending); }
+            catch (Exception readError) when (readError is IOException or OperationCanceledException) { }
+            return new(-1, reportPath, null, error, cancelled);
         }
 
+        bool interrupted = process.ExitCode == 130;
         try
         {
             if (reportFile.Length > 64 * 1024 * 1024)
                 throw new FormatException("Report exceeds the 64 MiB inspection limit. The original file was retained.");
             reportFile.Position = 0;
-            return new(process.ExitCode, reportPath, Report.Read(reportFile), null, false);
+            return new(process.ExitCode, reportPath, Report.Read(reportFile), null, interrupted);
         }
         catch (Exception error) when (error is System.Text.Json.JsonException or FormatException or
             InvalidOperationException or KeyNotFoundException or OverflowException)
         {
-            return new(process.ExitCode, reportPath, null, $"Invalid NewAge report: {error.Message}", false);
+            return new(process.ExitCode, reportPath, null, $"Invalid NewAge report: {error.Message}", interrupted);
         }
     }
 

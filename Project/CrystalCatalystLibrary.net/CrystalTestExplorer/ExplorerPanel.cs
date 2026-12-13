@@ -128,7 +128,7 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
         if (!readOnly)
             editor.RequestClipboardText = () =>
             {
-                if (services.ReadClipboard?.Invoke() is { } text && editor.IsFocused) editor.Paste(text);
+                if (services.ReadClipboard?.Invoke() is { } text && editor.IsFocused) editor.Paste(EditorText.Clean(text, multiline: false));
             };
         return editor;
     }
@@ -273,7 +273,7 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
     public bool Handle(CrystalPanelKey key)
     {
         if (!key.OtherModifiers && !key.Control && key.Key == KeyCode.F5) { Refresh(); return true; }
-        if (!key.OtherModifiers && key.Control && key.Key == KeyCode.F) return Host.FocusChild(search);
+        if (!key.OtherModifiers && key.Control && (int)key.Key is 'f' or 'F' or 6) return Host.FocusChild(search);
         if (!key.OtherModifiers && key.Control && key.Key == KeyCode.Enter)
         { RunScope("Chosen tests", model.Tests.Where(test => model.IsChosen(test.Key))); return true; }
         if (!key.OtherModifiers && key.Control && key.Key is KeyCode.Up or KeyCode.Down &&
@@ -293,6 +293,12 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
         if (!key.OtherModifiers && !key.Control && key.Key == KeyCode.Enter && workspaceField.IsFocused)
         { OpenWorkspace(); return true; }
         if (!key.OtherModifiers && !key.Control && key.Key == KeyCode.Escape && operation is not null) { Cancel(); return true; }
+        if (!key.OtherModifiers && !key.Control && EditorText.PrintableKey((int)key.Key, OperatingSystem.IsWindows()) is { } text)
+        {
+            // CrystalPanelWindow exposes native key callbacks, without a composed text event.
+            if (search.IsFocused) { search.TextInput(text); return true; }
+            if (workspaceField.IsFocused) { workspaceField.TextInput(text); return true; }
+        }
         return false;
 
     }

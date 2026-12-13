@@ -133,6 +133,7 @@ internal sealed partial class ExplorerPanel
             if (result is not null) text += (result.PriorInventory ? "\nResult predates the latest inventory refresh." : "") +
                 $"\n\nBatch report (shared output):\n{result.Report}";
         }
+        text = EditorText.Clean(text, multiline: true);
         if (details.Text != text)
         {
             details.Text = text;
