@@ -42,6 +42,11 @@ internal sealed class ListPanel : ICrystalPanel
         Button(toolbar, "Remove", RemoveTest, shell);
         Button(toolbar, "Reverse", () => { if (scene == 3) { inventory.Reverse(); PublishInventory(); } }, shell);
         Button(toolbar, "Run chosen", RunChosen, shell);
+        Button(toolbar, "Choose current", () =>
+        {
+            if (scene == 3 && list.CurrentItem is ICrystalListSelectable item) chosen.Choose(item);
+        }, shell);
+        Button(toolbar, "Clear chosen", () => { if (scene == 3) chosen.ClearSelection(); }, shell);
         footer = new LayoutParticipant((owner, size, _) => [new(owner, size, "Diagnostics")],
             (plan, at) => footerBounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
         Host = new CrystalLayoutHost(new LayoutParticipant(Suggest, Arrange));
@@ -131,7 +136,7 @@ internal sealed class ListPanel : ICrystalPanel
         {
             1 => "Scroll a collection of 5,000 items and watch acquisitions, releases and arrangement generations.",
             2 => "Edit and select text, then scroll the editor fully away and back. Press Tab to focus it again.",
-            3 => "Click a row for its details and to toggle eligibility-based selection. Arrows move current only.",
+            3 => "Click a circle to toggle choice. Choose current and Clear chosen update the policy. Arrows move current only.",
             _ => "Resize or rotate to explore aspect ratios, independent negotiation and the outlined fallbacks."
         });
     }
@@ -208,26 +213,67 @@ internal sealed class ListPanel : ICrystalPanel
     private CrystalListItem TextItem(string label, ILayoutParticipant layout) => CrystalListItem.Create(layout,
         () => new CrystalText(label, renderer), text => new(text.Layout, text.Draw), text => text.Dispose());
 
-    private sealed class TestItem(int id, ILayoutParticipant layout, ListPanel panel) : CrystalListItem(layout,
-        () => panel.TestPresentation(id), _ => { }), ICrystalListSelectable
+    private sealed class TestItem
     {
-        public int Id { get; } = id;
+        public int Id { get; }
         public bool CanChoose => Id % 7 != 0;
         public string Result { get; set; } = "Pending";
+        public CrystalListSelectableItem Item { get; }
+
+        public TestItem(int id, ILayoutParticipant layout, ListPanel panel)
+        {
+            Id = id;
+            Item = CrystalListItem.CreateSelectable(layout, () => CanChoose,
+                () => CanChoose ? panel.ChoiceButton(Item!) : null,
+                button => panel.TestPresentation(this, button),
+                button => button?.Dispose());
+        }
     }
 
-    private CrystalPresentation TestPresentation(int id)
+    private CrystalButton ChoiceButton(ICrystalListSelectable item)
+    {
+        var button = new CrystalButton { Cursor = new StandardCrystalCursor(CrystalCursor.Hand) };
+        button.Activated += _ => list.ToggleChoose(item);
+        button.DrawFrame = (canvas, control) =>
+        {
+            var bounds = control.Bounds;
+            float x = bounds.Left + bounds.Width / 2, y = bounds.Top + bounds.Height / 2;
+            using var paint = new SKPaint { IsAntialias = true, StrokeWidth = 1.5f, Style = SKPaintStyle.Stroke };
+            paint.Color = control.IsPressed ? SKColors.LightSeaGreen :
+                control.IsHovered ? SKColors.Aquamarine : SKColors.LightSteelBlue;
+            canvas.DrawCircle(x, y, 6, paint);
+            if (chosen.IsChosen(item))
+            {
+                paint.Style = SKPaintStyle.Fill;
+                canvas.DrawCircle(x, y, 3.5f, paint);
+            }
+            if (control.IsFocused)
+            {
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = control.FocusBorder;
+                canvas.DrawRoundRect(SKRect.Create(bounds.X + 1, bounds.Y + 1, bounds.Width - 2, bounds.Height - 2),
+                    5, 5, paint);
+            }
+        };
+        return button;
+    }
+
+    private CrystalPresentation TestPresentation(TestItem test, CrystalButton? button)
     {
         RectangleF bounds = default;
         var layout = new LayoutParticipant((owner, size, _) => [new(owner, size, "Test status")],
-            (plan, at) => bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
+            (plan, at) =>
+            {
+                bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height);
+                if (button is not null)
+                    button.Bounds = new RectangleF(at.X + 5, at.Y + 3, 24, 26);
+            });
         return new(layout, canvas =>
         {
-            var test = inventory.Find(item => item.Id == id);
-            if (test is null) return;
-            DrawText(canvas, $"Test {id:D3}    {test.Result}" + (test.CanChoose ? "" : "    informational"),
-                bounds.X + 10, bounds.Y + 21);
-        });
+            button?.OnDraw(canvas);
+            DrawText(canvas, $"Test {test.Id:D3}    {test.Result}" + (test.CanChoose ? "" : "    informational"),
+                bounds.X + 36, bounds.Y + 21);
+        }, button, button);
     }
 
     private void AddTest()
@@ -236,22 +282,24 @@ internal sealed class ListPanel : ICrystalPanel
         inventory.Add(new TestItem(id, Extent(horizontal ? 230 : 32), this));
     }
 
+    private TestItem? CurrentTest() => inventory.Find(test => ReferenceEquals(test.Item, list.CurrentItem));
+
     private void RemoveTest()
     {
-        if (scene != 3 || list.CurrentItem is not TestItem item) return;
-        inventory.Remove(item);
-        chosen.UnChoose(item);
+        if (scene != 3 || CurrentTest() is not { } test) return;
+        inventory.Remove(test);
+        chosen.UnChoose(test.Item);
         PublishInventory();
     }
 
     private void PublishInventory()
     {
         var rows = new List<ICrystalListItem> { testHeading! };
-        rows.AddRange(inventory.Where(item => item.CanChoose && (!filtered || item.Id % 2 == 0)));
+        rows.AddRange(inventory.Where(test => test.CanChoose && (!filtered || test.Id % 2 == 0)).Select(test => test.Item));
         if (!filtered)
         {
             rows.Add(informationHeading!);
-            rows.AddRange(inventory.Where(item => !item.CanChoose));
+            rows.AddRange(inventory.Where(test => !test.CanChoose).Select(test => test.Item));
         }
         source.ReplaceAll(rows);
     }
@@ -259,7 +307,7 @@ internal sealed class ListPanel : ICrystalPanel
     private void RunChosen()
     {
         if (scene != 3) return;
-        foreach (var test in chosen.Selections.OfType<TestItem>())
+        foreach (var test in inventory.Where(test => chosen.IsChosen(test.Item)))
             test.Result = test.Id % 5 == 0 ? "Failed" : "Passed";
         ShowStatus($"Simulated execution for {chosen.Selections.Count()} chosen tests.");
     }
@@ -295,7 +343,7 @@ internal sealed class ListPanel : ICrystalPanel
     {
         DrawText(canvas, $"Items {source.Items.Count:N0}   Realized {list.RealizedCount}   Acquired {acquisitions:N0}   Released {releases:N0}   Arrangements {generations}   Offset {list.ScrollOffset:N0}",
             footerBounds.Left + 6, footerBounds.Top + 18);
-        DrawText(canvas, list.CurrentItem is TestItem test
+        DrawText(canvas, CurrentTest() is { } test
             ? $"Current test {test.Id:D3} · {test.Result}   |   Chosen {chosen.Selections.Count()}   |   Filter {(filtered ? "on" : "off")}"
             : status, footerBounds.Left + 6, footerBounds.Top + 40);
     }

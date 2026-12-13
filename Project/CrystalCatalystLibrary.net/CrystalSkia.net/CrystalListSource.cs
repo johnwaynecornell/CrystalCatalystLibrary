@@ -114,11 +114,34 @@ public class CrystalListItem : ICrystalListItem
     public static CrystalListItem Create<T>(ILayoutParticipant layout, Func<T> acquire,
         Func<T, CrystalPresentation> present, Action<T> release)
     {
+        var lease = CreateLeaseCallbacks(acquire, present, release);
+        return new(layout, lease.Acquire, lease.Release);
+    }
+
+    /// <summary>Creates a typed presentation lease with delegate-backed selection eligibility.</summary>
+    public static CrystalListSelectableItem CreateSelectable<T>(ILayoutParticipant layout, Func<bool> canChoose,
+        Func<T> acquire, Func<T, CrystalPresentation> present, Action<T> release)
+    {
+        var lease = CreateLeaseCallbacks(acquire, present, release);
+        return new(layout, canChoose, lease.Acquire, lease.Release);
+    }
+
+    /// <summary>Associates delegate-backed selection eligibility with a borrowed presentation.</summary>
+    public static CrystalListSelectableItem BorrowSelectable(ILayoutParticipant layout, Func<bool> canChoose,
+        CrystalPresentation presentation)
+    {
+        ArgumentNullException.ThrowIfNull(presentation);
+        return new(layout, canChoose, () => presentation, _ => { });
+    }
+
+    private static (Func<CrystalPresentation> Acquire, Action<CrystalPresentation> Release) CreateLeaseCallbacks<T>(
+        Func<T> acquire, Func<T, CrystalPresentation> present, Action<T> release)
+    {
         ArgumentNullException.ThrowIfNull(acquire);
         ArgumentNullException.ThrowIfNull(present);
         ArgumentNullException.ThrowIfNull(release);
         var leases = new Dictionary<CrystalPresentation, T>(ReferenceEqualityComparer.Instance);
-        return new(layout, () =>
+        return (() =>
         {
             T resource = acquire();
             try
@@ -140,6 +163,20 @@ public class CrystalListItem : ICrystalListItem
             release(resource);
         });
     }
+}
+
+/// <summary>A list item whose selection eligibility comes from application code.</summary>
+public sealed class CrystalListSelectableItem : CrystalListItem, ICrystalListSelectable
+{
+    private readonly Func<bool> canChoose;
+
+    public CrystalListSelectableItem(ILayoutParticipant layout, Func<bool> canChoose,
+        Func<CrystalPresentation> acquire, Action<CrystalPresentation> release) : base(layout, acquire, release)
+    {
+        this.canChoose = canChoose ?? throw new ArgumentNullException(nameof(canChoose));
+    }
+
+    public bool CanChoose => canChoose();
 }
 
 public interface ICrystalListSource

@@ -342,6 +342,85 @@ public sealed class CrystalListTests
     }
 
     [Fact]
+    public void EmbeddedChoiceReadsPolicyAfterProgrammaticChangesAndReacquisition()
+    {
+        var policy = new CrystalListSelection(multiple: true);
+        var source = new CrystalListSource();
+        using var list = Make(source, 80, 32);
+        list.Selection = policy;
+        bool eligible = true;
+        int acquired = 0, released = 0, activations = 0;
+        CrystalListSelectableItem item = null!;
+        item = CrystalListItem.CreateSelectable(LayoutFulfillment.FixedHeight(32), () => eligible,
+            () =>
+            {
+                acquired++;
+                var button = new CrystalButton();
+                button.Activated += _ => { activations++; list.ToggleChoose(item); };
+                button.DrawFrame = (canvas, _) =>
+                {
+                    using var paint = new SKPaint { Color = policy.IsChosen(item) ? SKColors.Lime : SKColors.White };
+                    canvas.DrawCircle(12, 12, 4, paint);
+                };
+                return button;
+            },
+            button =>
+            {
+                var layout = new LayoutParticipant((owner, offer, _) => [new(owner, offer, "Choice row")],
+                    (_, at) => button.Bounds = new RectangleF(at.X, at.Y, 24, 24));
+                return new(layout, button.OnDraw, button, button);
+            }, button => { released++; button.Dispose(); });
+        var other = Item(120);
+        source.ReplaceAll([item, other]);
+        list.CurrentItem = other;
+        using var bitmap = new SKBitmap(80, 32);
+        using var canvas = new SKCanvas(bitmap);
+        SKColor Marker()
+        {
+            canvas.Clear(SKColors.Black);
+            list.OnDraw(canvas);
+            return bitmap.GetPixel(12, 12);
+        }
+
+        Assert.Equal(SKColors.White, Marker());
+        policy.Choose(item);
+        Assert.Same(other, list.CurrentItem);
+        Assert.Equal(SKColors.Lime, Marker());
+        policy.ClearSelection();
+        Assert.Equal(SKColors.White, Marker());
+        Assert.Same(other, list.CurrentItem);
+
+        void Activate()
+        {
+            var point = new PointF(12, 12);
+            list.PointerDown(point, CrystalMouseButton.Left);
+            list.PointerUp(point, CrystalMouseButton.Left);
+        }
+
+        Activate();
+        Assert.Equal(1, activations);
+        Assert.Same(item, list.CurrentItem);
+        Assert.Equal(SKColors.Lime, Marker());
+        list.ScrollTo(32);
+        Assert.Equal(1, released);
+        policy.ClearSelection();
+        policy.Choose(item);
+        Assert.Equal(1, acquired);
+        list.ScrollTo(0);
+        Assert.Equal(2, acquired);
+        Assert.Equal(SKColors.Lime, Marker());
+        Assert.Null(list.FocusedChild);
+
+        eligible = false;
+        policy.ClearSelection();
+        policy.Choose(item);
+        Activate();
+        Assert.Equal(2, activations);
+        Assert.False(policy.IsChosen(item));
+        Assert.Equal(SKColors.White, Marker());
+    }
+
+    [Fact]
     public void BorrowedEditorConsumesWheelUntilItsScrollLimit()
     {
         using var editor = new CrystalTextEditor(RectangleF.Empty)

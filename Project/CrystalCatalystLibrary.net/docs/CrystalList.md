@@ -78,6 +78,28 @@ Child cursors and the scrollbar cursor resolve through the existing Crystal poin
 
 Implement `ICrystalListSelectable` with `CanChoose` on eligible item identities. Assign an `ICrystalListSelection` policy or leave `Selection` unset. `CrystalListSelection` supports single choice by default and multiple choice with `multiple: true`. A click sets the current item, and a primary click on its background can also toggle choice. Embedded controls receive clicks without toggling choice. A custom control can invoke `list.ToggleChoose(item)` directly. `CurrentItem` accepts a source member or null, and moving it programmatically does not move focus or change choice. Call `Reveal` when needed.
 
+Use `CrystalListItem.CreateSelectable` to add delegate-backed eligibility with a typed acquisition and release. `BorrowSelectable` takes an existing presentation descriptor and leaves ownership with the caller. The Inventory demo creates a circle button per visible eligible row. The list observes policy changes and redraws the row, so the button can read the policy directly each time it draws.
+
+```csharp
+CrystalListSelectableItem item = null!;
+item = CrystalListItem.CreateSelectable(
+    logicalLayout, () => model.CanRun,
+    acquire: () =>
+    {
+        var button = new CrystalButton();
+        button.Activated += _ => list.ToggleChoose(item);
+        button.DrawFrame = (canvas, control) =>
+            DrawCircleChoice(canvas, control.Bounds, list.Selection?.IsChosen(item) == true);
+        return button;
+    },
+    present: button => PresentChoiceRow(model, button),
+    release: button => button.Dispose());
+source.Add(item);
+```
+
+Here, `PresentChoiceRow` places the button within the row and uses it as the presentation's interaction target. A programmatic choice or clear updates the same policy, and a newly acquired button reads the latest choice on its first draw.
+
+
 The policy manages chosen identities. The default policy retains filtered or removed choices until explicitly cleared or replaced by a single choice. A choice that becomes ineligible can still be cleared. Clear permanent removals in the application if appropriate, and publish policy change notifications for external changes to selection or eligibility decorations. The list clears its current item when its identity disappears.
 
 ## Customize
