@@ -15,13 +15,13 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     private readonly CrystalCursorSlot cursor = new();
     private readonly Dictionary<ICrystalListItem, int> indices = new(ReferenceEqualityComparer.Instance);
     private ICrystalListSource source;
-    private ICollectionLayoutStrategy strategy = new LinearCollectionLayout(LayoutOrientation.Vertical);
+    private ICollectionLayoutStrategy strategy = new LinearCollectionLayout(LayoutOrientation.Vertical, unfulfilledExtent: 24);
     private ICrystalListItem[] items = [];
     private LayoutChild[] children = [];
     private ICollectionArrangement? arrangement;
     private RectangleF bounds, viewport;
     private PointF? pointer;
-    private float offset;
+    private float offset, barOffset;
     private float barExtent = 12;
     private bool arranged, focused, disposed, busy;
     private bool membershipDirty = true, arrangementDirty = true, visibleDirty = true;
@@ -256,15 +256,18 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         float px = Math.Min(bounds.Width / 2, style.Padding.Width);
         float py = Math.Min(bounds.Height / 2, style.Padding.Height);
         var interior = new RectangleF(px, py, bounds.Width - 2 * px, bounds.Height - 2 * py);
-        float main = Main(interior.Size), cross = Cross(interior.Size);
-        var next = NegotiateCollection(cross);
+        var activeStrategy = strategy;
+        bool horizontal = activeStrategy.Orientation == LayoutOrientation.Horizontal;
+        float main = horizontal ? interior.Width : interior.Height;
+        float cross = horizontal ? interior.Height : interior.Width;
+        var next = NegotiateCollection(activeStrategy, cross);
         var nextViewport = interior;
-        bool reserve = Main(next.ContentSize) > main && main > 0 && barExtent > 0 && cross > barExtent;
+        bool reserve = (horizontal ? next.ContentSize.Width : next.ContentSize.Height) > main && main > 0 && barExtent > 0 && cross > barExtent;
         if (reserve)
         {
             // Reserve the track once for this arrangement, even if the second offer fits.
-            next = NegotiateCollection(cross - barExtent);
-            if (Horizontal) nextViewport.Height -= barExtent; else nextViewport.Width -= barExtent;
+            next = NegotiateCollection(activeStrategy, cross - barExtent);
+            if (horizontal) nextViewport.Height -= barExtent; else nextViewport.Width -= barExtent;
         }
 
         viewport = nextViewport;
@@ -283,10 +286,10 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         finally { updatingBar = false; }
     }
 
-    private ICollectionArrangement NegotiateCollection(float cross)
+    private ICollectionArrangement NegotiateCollection(ICollectionLayoutStrategy activeStrategy, float cross)
     {
-        var result = strategy.Arrange(children, cross);
-        if (result.Orientation != strategy.Orientation || result.Count != items.Length ||
+        var result = activeStrategy.Arrange(children, cross);
+        if (result.Orientation != activeStrategy.Orientation || result.Count != items.Length ||
             !result.IsCurrent || !float.IsFinite(result.ContentSize.Width) ||
             !float.IsFinite(result.ContentSize.Height) || result.ContentSize.Width < 0 || result.ContentSize.Height < 0)
             throw new InvalidOperationException("The strategy returned an incompatible collection arrangement.");
@@ -300,21 +303,22 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         {
             bar.ViewportRatio = !bar.Bounds.IsEmpty && MaxOffset > 0 ? ViewportExtent / ContentExtent : 1;
             bar.Offset = MaxOffset > 0 ? offset / MaxOffset : 0;
+            barOffset = bar.Offset;
         }
         finally { updatingBar = false; }
     }
 
     private void OnBarChanged()
     {
-        if (updatingBar || disposed || !bar.Visible) return;
-        ScrollTo(bar.Offset * MaxOffset);
+        if (updatingBar || disposed || !bar.Visible || bar.Offset == barOffset) return;
+        barOffset = bar.Offset;
+        ScrollTo(barOffset * MaxOffset);
     }
 
-    private bool Horizontal => strategy.Orientation == LayoutOrientation.Horizontal;
+    private bool Horizontal => (arrangement?.Orientation ?? strategy.Orientation) == LayoutOrientation.Horizontal;
     private float MaxOffset => Math.Max(0, ContentExtent - ViewportExtent);
     private float Main((float Width, float Height) size) => Horizontal ? size.Width : size.Height;
     private float Main(SizeF size) => Main((size.Width, size.Height));
-    private float Cross(SizeF size) => Horizontal ? size.Height : size.Width;
     private float Start(CollectionBounds slot) => Horizontal ? slot.Left : slot.Top;
     private float End(CollectionBounds slot) => Horizontal ? slot.Right : slot.Bottom;
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);

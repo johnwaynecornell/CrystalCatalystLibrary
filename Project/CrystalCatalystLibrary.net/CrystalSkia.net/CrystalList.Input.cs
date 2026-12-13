@@ -48,6 +48,8 @@ public sealed partial class CrystalList
     /// <summary>Invokes the configured policy for a source member independently of presentation acquisition.</summary>
     public void ToggleChoose(ICrystalListItem item)
     {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(item);
         if (indices.ContainsKey(item) && item is ICrystalListSelectable selectable && selection is { } policy &&
             (selectable.CanChoose || policy.IsChosen(selectable)))
             policy.ToggleChoose(selectable);
