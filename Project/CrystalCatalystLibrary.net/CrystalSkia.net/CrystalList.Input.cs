@@ -1,0 +1,264 @@
+using System.Drawing;
+using CrystalCatalystLibrary.net;
+
+namespace CrystalSkia.net;
+
+public sealed partial class CrystalList
+{
+    private ICrystalListItem? current;
+    private ICrystalListSelection? selection;
+    private bool currentPending;
+
+    public ICrystalListItem? CurrentItem
+    {
+        get => current;
+        set
+        {
+            ThrowIfDisposed();
+            if (value is not null && !indices.ContainsKey(value))
+                throw new ArgumentException("The item is outside the current source.", nameof(value));
+            SetCurrent(value);
+        }
+    }
+
+    public event Action? CurrentItemChanged;
+
+    private void SetCurrent(ICrystalListItem? value)
+    {
+        if (ReferenceEquals(current, value)) return;
+        current = value;
+        currentPending = true;
+        RequestRedraw();
+    }
+
+    public ICrystalListSelection? Selection
+    {
+        get => selection;
+        set
+        {
+            ThrowIfDisposed();
+            if (ReferenceEquals(selection, value)) return;
+            if (selection is not null) selection.SelectionChanged -= RequestRedraw;
+            selection = value;
+            if (selection is not null) selection.SelectionChanged += RequestRedraw;
+            RequestRedraw();
+        }
+    }
+
+    /// <summary>Invokes the configured policy for a source member independently of presentation acquisition.</summary>
+    public void ToggleChoose(ICrystalListItem item)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(item);
+        if (indices.ContainsKey(item) && item is ICrystalListSelectable selectable && selection is { } policy &&
+            (selectable.CanChoose || policy.IsChosen(selectable)))
+            policy.ToggleChoose(selectable);
+    }
+
+    public ICrystal? FocusedChild => input.Focused is { } target && !ReferenceEquals(target, bar) ? target : null;
+    public ICrystal? FocusedLeaf => CrystalLayoutHost.LeafOf(FocusedChild);
+
+    public void SetFocus(bool value)
+    {
+        if (disposed || focused == value) return;
+        Run(() =>
+        {
+            focused = value;
+            if (!value)
+            {
+                CancelLocalCapture();
+                input.SetFocus(null);
+            }
+            RequestRedraw();
+        });
+    }
+
+    internal bool MoveFocus(bool backwards)
+    {
+        if (!focused || !AcceptsInput) return false;
+        bool moved = false;
+        Run(() =>
+        {
+            var child = FocusedChild;
+            if (CrystalLayoutHost.MoveWithin(child, backwards)) { moved = true; return; }
+            int currentIndex = Array.FindIndex(visible, item => child is not null &&
+                ReferenceEquals(item.Entry?.Presentation.Target, child));
+            int step = backwards ? -1 : 1;
+            int index = currentIndex < 0 ? (backwards ? visible.Length - 1 : 0) : currentIndex + step;
+            for (; index >= 0 && index < visible.Length; index += step)
+            {
+                if (visible[index].Entry is not { Registered: true } entry ||
+                    entry.Presentation.Target is not { } target ||
+                    target is ICrystalInteractionTarget { AcceptsInput: false }) continue;
+                input.SetFocus(target);
+                CrystalLayoutHost.EnterScope(target, backwards);
+                moved = true;
+                RequestRedraw();
+                return;
+            }
+        });
+        return moved;
+    }
+
+    internal void FocusEdge(bool backwards)
+    {
+        Run(() =>
+        {
+            input.SetFocus(null);
+            MoveFocus(backwards);
+        });
+    }
+
+    public void UpdatePointerOver(PointF? position)
+    {
+        if (disposed) return;
+        Run(() => { pointer = position; RefreshPointer(); RequestRedraw(); });
+    }
+
+    private void RefreshPointer() => input.Refresh(pointer);
+
+    public void PointerDown(PointF position, CrystalMouseButton button)
+    {
+        if (!AcceptsInput || !new RectangleF(PointF.Empty, bounds.Size).Contains(position)) return;
+        Run(() =>
+        {
+            pointer = position;
+            var target = input.TargetAt(position);
+            var item = ItemAt(position);
+            float wheel = button switch
+            {
+                CrystalMouseButton.WheelUp or CrystalMouseButton.WheelLeft => -48,
+                CrystalMouseButton.WheelDown or CrystalMouseButton.WheelRight => 48,
+                _ => 0
+            };
+            if (wheel != 0)
+            {
+                if (target is not null && item is not null && realized.TryGetValue(item, out var entry) &&
+                    ReferenceEquals(entry.Presentation.Target, target) && entry.Presentation.ScrollWheel is { } scroll &&
+                    scroll(new PointF(position.X - target.Bounds.X, position.Y - target.Bounds.Y), button))
+                {
+                    RequestRedraw();
+                    return;
+                }
+                RequestInteractiveScroll((requestedOffset ?? offset) + wheel, fromBar: bar.IsDragging);
+                return;
+            }
+
+            if (button == CrystalMouseButton.Left && bar.IsDragging) CancelLocalCapture();
+            if (button == CrystalMouseButton.Left && item is not null)
+            {
+                SetCurrent(item);
+                if (target is null) ToggleChoose(item);
+            }
+            input.PointerDown(position.X, position.Y, button);
+            if (button == CrystalMouseButton.Left && bar.IsDragging) DiscardInteractiveScroll();
+            RequestRedraw();
+        });
+    }
+
+    public void PointerMove(PointF position)
+    {
+        if (disposed) return;
+        Run(() =>
+        {
+            bool inside = new RectangleF(PointF.Empty, bounds.Size).Contains(position);
+            pointer = inside ? position : null;
+            bool draggingBar = bar.IsDragging;
+            input.PointerMove(position.X, position.Y, inside);
+            if (draggingBar && !bar.IsDragging && requestFromBar) DiscardInteractiveScroll();
+            if (!draggingBar) RequestRedraw();
+        });
+    }
+
+    public void PointerUp(PointF position, CrystalMouseButton button)
+    {
+        if (disposed) return;
+        Run(() =>
+        {
+            bool inside = new RectangleF(PointF.Empty, bounds.Size).Contains(position);
+            pointer = inside ? position : null;
+            bool releasingBar = button == CrystalMouseButton.Left && bar.IsDragging;
+            if (releasingBar)
+            {
+                input.PointerMove(position.X, position.Y, inside);
+                if (bar.IsDragging) CommitInteractiveScroll();
+                else if (requestFromBar) DiscardInteractiveScroll();
+            }
+            input.PointerUp(position.X, position.Y, button, inside);
+            if (ReferenceEquals(input.Focused, bar)) input.SetFocus(null);
+            RequestRedraw();
+        });
+    }
+
+    public void CancelPointerCapture()
+    {
+        if (!disposed) Run(CancelLocalCapture);
+    }
+
+    private void CancelLocalCapture()
+    {
+        if (requestFromBar) DiscardInteractiveScroll();
+        input.CancelCapture();
+    }
+
+    private ICrystalListItem? ItemAt(PointF position)
+    {
+        if (arrangement is null || !viewport.Contains(position)) return null;
+        var slot = arrangement.FindItem((position.X - viewport.X + (Horizontal ? offset : 0),
+            position.Y - viewport.Y + (Horizontal ? 0 : offset)));
+        return slot is null ? null : items[slot.Index];
+    }
+
+    public bool HandleTab(bool shift)
+    {
+        if (disposed) return false;
+        bool handled = false;
+        Run(() => handled = input.HandleTab(shift));
+        return handled;
+    }
+
+    public void KeyDown(KeyCode key, bool shift, bool control)
+    {
+        if (!AcceptsInput) return;
+        Run(() =>
+        {
+            if (FocusedChild is not null) { input.KeyDown(key, shift, control); RequestRedraw(); return; }
+            if (control || items.Length == 0) return;
+            int step = key == (Horizontal ? KeyCode.Right : KeyCode.Down) ? 1
+                : key == (Horizontal ? KeyCode.Left : KeyCode.Up) ? -1 : 0;
+            int previous = current is not null && indices.TryGetValue(current, out int index) ? index : -1;
+            int next = key switch
+            {
+                KeyCode.Home => 0,
+                KeyCode.End => items.Length - 1,
+                _ when step != 0 => previous < 0 ? (step < 0 ? items.Length - 1 : 0)
+                    : Math.Clamp(previous + step, 0, items.Length - 1),
+                _ => -1
+            };
+            if (next >= 0)
+            {
+                SetCurrent(items[next]);
+                Reveal(items[next]);
+            }
+            else if (key == KeyCode.Space && current is not null) ToggleChoose(current);
+            else if (key == KeyCode.PageDown) ScrollBy(ViewportExtent);
+            else if (key == KeyCode.PageUp) ScrollBy(-ViewportExtent);
+        });
+    }
+
+    public void KeyUp(KeyCode key) { if (!disposed) Run(() => input.KeyUp(key)); }
+    public void TextInput(string text) { if (!disposed) Run(() => input.TextInput(text)); }
+    public void OnIdle(double timeSeconds)
+    {
+        if (disposed) return;
+        Run(() =>
+        {
+            input.OnIdle(timeSeconds);
+            if (requestedOffset is null || disposePending || arrangementDirty) return;
+            if (lastInteractiveCommit is double last && timeSeconds >= last && timeSeconds - last < ScrollInterval)
+                return;
+            lastInteractiveCommit = timeSeconds;
+            CommitInteractiveScroll();
+        });
+    }
+}

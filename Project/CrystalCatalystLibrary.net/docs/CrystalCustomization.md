@@ -9,6 +9,7 @@
 | CrystalScrollBar | Normalized offset, viewport ratio, orientation, dimensions, colors and cursor | Consumers own their scroll model. |
 | CrystalLayoutHost | Padding, frame, clipping, fallback cursor and generic bindings | Borrows bindings. Visual changes retain geometry. |
 | CrystalToolBar | Layout strategy, opt-in shared button style and independent controls | Borrows elements. Per-element style remains available. |
+| CrystalList | Frame and item delegates, list and scrollbar styles, cursors and optional selection policy | List-local decorations clip to the viewport and item allocation. Item authors control presentation ownership. |
 | CrystalSplitter | Style, frame and divider delegates, pane bindings, direction, keyboard step and persistent ratio | Borrows panes. Internal ratio changes can retain the outer allocation. |
 | CrystalPanelWindow | Background, margins, layout selection, commands, presentation hooks and clipboard services | Hosts input and presentation. Panel ownership is explicit. |
 
@@ -153,3 +154,5 @@ For a hover-only region with an application-owned target, use the overload
 `host.Bind(layout, draw, target, invalidationSource)`. Arrange the target
 against the same accepted bounds as the content. The target supplies
 `ICrystalCursor` and the passive visual supplies drawing and invalidation.
+
+See [CrystalList](CrystalList.md) for item decoration, nonfulfillment rendering and viewport cursor resolution examples.

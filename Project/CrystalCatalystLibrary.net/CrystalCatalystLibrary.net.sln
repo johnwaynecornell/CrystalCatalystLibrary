@@ -36,12 +36,14 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		docs\CrystalInvalidation.md = docs\CrystalInvalidation.md
 		docs\CrystalToolBar.md = docs\CrystalToolBar.md
 		CrystalSplitterDemo\README.md = CrystalSplitterDemo\README.md
+		CrystalListDemo\README.md = CrystalListDemo\README.md
 		docs\CrystalSplitter.md = docs\CrystalSplitter.md
 		docs\CrystalAuthoringVision.md = docs\CrystalAuthoringVision.md
 		docs\SplitLayout.md = docs\SplitLayout.md
 		docs\CrystalStatePersist.md = docs\CrystalStatePersist.md
 		docs\CrystalCustomization.md = docs\CrystalCustomization.md
 		docs\CrystalCollectionLayout.md = docs\CrystalCollectionLayout.md
+		docs\CrystalList.md = docs\CrystalList.md
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenGLCrystalTest_Ribbon", "OpenGLCrystalTest_Ribbon\OpenGLCrystalTest_Ribbon.csproj", "{39F8C3B9-333C-48C4-866B-823E4D0B0537}"
@@ -75,6 +77,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalToolBarDemo", "CrystalToolBarDemo\CrystalToolBarDemo.csproj", "{AFCDA8F0-D961-4124-BAC0-ED2F28CCD276}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalSplitterDemo", "CrystalSplitterDemo\CrystalSplitterDemo.csproj", "{09808EA6-25A2-4F7D-A33F-9082CFCC8985}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CrystalListDemo", "CrystalListDemo\CrystalListDemo.csproj", "{7E0466B6-DE96-4648-B85A-07EB4E279DE4}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -386,6 +390,18 @@ Global
 		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|x64.Build.0 = Release|Any CPU
 		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|x86.ActiveCfg = Release|Any CPU
 		{09808EA6-25A2-4F7D-A33F-9082CFCC8985}.Release|x86.Build.0 = Release|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Debug|x64.Build.0 = Debug|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Debug|x86.Build.0 = Debug|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Release|x64.ActiveCfg = Release|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Release|x64.Build.0 = Release|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Release|x86.ActiveCfg = Release|Any CPU
+		{7E0466B6-DE96-4648-B85A-07EB4E279DE4}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
