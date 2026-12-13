@@ -35,7 +35,7 @@ internal sealed record Workspace(string Root, string Bash)
         var start = new ProcessStartInfo(Bash)
         {
             WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         // The context wrapper writes a banner to stdout. The runner prepares its own lane
@@ -99,6 +99,9 @@ internal static class NewAgeCommand
             if (cancellation.IsCancellationRequested)
                 return new(-1, reportPath, null, null, true);
             if (!process.Start()) throw new InvalidOperationException("NewAge did not start.");
+            // With no console, Windows can leave inherited stdin invalid for the runner's child processes.
+            // Give the dispatcher a valid handle and signal EOF because Explorer supplies no input.
+            if (command.RedirectStandardInput) process.StandardInput.Close();
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

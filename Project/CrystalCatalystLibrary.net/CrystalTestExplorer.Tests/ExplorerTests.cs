@@ -107,8 +107,34 @@ public sealed class ExplorerTests
         var info = workspace.Command("Release", new(key.Repository, key.Runner, [key]), interactive: false);
         Assert.Equal(workspace.Root, info.WorkingDirectory);
         Assert.Equal("isolated bash", info.FileName);
+        Assert.True(info.RedirectStandardInput);
+        Assert.True(info.RedirectStandardOutput);
+        Assert.True(info.RedirectStandardError);
         Assert.Equal(new[] { "native", "Repo B", "Release", "--json", "--select", key.Id }, info.ArgumentList.Skip(3));
         Assert.Contains("--list", workspace.Command("Debug", null, false).ArgumentList);
+    }
+
+    [Fact]
+    public async Task DispatcherChildReceivesEndOfInputWithoutAConsole()
+    {
+        string bash = OperatingSystem.IsWindows() ?
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe") :
+            "/bin/bash";
+        if (!File.Exists(bash)) return;
+
+        using var directory = new Scratch();
+        string bin = Directory.CreateDirectory(Path.Combine(directory.Path, "bin")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(bin, "newage_test_invoke.sh"), """
+            exec bash -c 'true <&0 || exit 9; if IFS= read -r input; then exit 8; fi; cat "report fixture.json"'
+            """);
+        await File.WriteAllTextAsync(Path.Combine(directory.Path, "report fixture.json"), Example);
+
+        var command = new Workspace(directory.Path, bash).Command("Debug", null, false);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var result = await NewAgeCommand.Run(command, directory.Report, new(), timeout.Token);
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(result.Report);
+        Assert.False(result.Interrupted);
     }
 
     [Fact]
