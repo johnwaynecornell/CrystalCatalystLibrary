@@ -1,0 +1,19 @@
+{
+  "name": "CrystalSkia",
+  "description": "Skia rendering, layout and SVG with platform assets.",
+  "include": [
+    "CrystalCatalystLibrary.net",
+    "CrystalLayout",
+    "AnsiEffectSniffer"
+  ],
+  "myReferences": [
+    "CrystalSkia.net"
+  ],
+  "packageReferences": [
+    "<PackageReference Include=\"SkiaSharp\" Version=\"[3.119.2,4.0.0)\" />",
+    "<PackageReference Include=\"SkiaSharp.NativeAssets.Linux\" Version=\"[3.119.2,4.0.0)\" />",
+    "<PackageReference Include=\"SkiaSharp.NativeAssets.Win32\" Version=\"[3.119.2,4.0.0)\" />",
+    "<PackageReference Include=\"SkiaSharp.NativeAssets.macOS\" Version=\"[3.119.2,4.0.0)\" />",
+    "<PackageReference Include=\"Svg.Skia\" Version=\"5.0.0\" />"
+  ]
+}

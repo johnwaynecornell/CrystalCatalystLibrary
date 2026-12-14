@@ -1,0 +1,17 @@
+{
+  "name": "ClipFlow.Format",
+  "description": "Typed clipboard formats, endpoints and fluent commands. Clipboard access requires native CrystalCatalystLibrary.",
+  "include": [
+    "CrystalCatalystLibrary.net",
+    "FluentCommandLine"
+  ],
+  "myReferences": [
+    "ClipFlow.Format"
+  ],
+  "packageReferences": [
+    "<PackageReference Include=\"SkiaSharp\" Version=\"[3.119.2,4.0.0)\" />",
+    "<PackageReference Include=\"SkiaSharp.NativeAssets.Linux\" Version=\"[3.119.2,4.0.0)\" />",
+    "<PackageReference Include=\"SkiaSharp.NativeAssets.Win32\" Version=\"[3.119.2,4.0.0)\" />",
+    "<PackageReference Include=\"SkiaSharp.NativeAssets.macOS\" Version=\"[3.119.2,4.0.0)\" />"
+  ]
+}

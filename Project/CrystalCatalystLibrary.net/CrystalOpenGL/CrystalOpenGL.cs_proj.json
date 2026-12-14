@@ -1,0 +1,13 @@
+{
+  "name": "CrystalOpenGL",
+  "description": "OpenGL upload and presentation helpers.",
+  "include": [
+    "CrystalCatalystLibrary.net"
+  ],
+  "myReferences": [
+    "CrystalOpenGL"
+  ],
+  "packageReferences": [
+    "<PackageReference Include=\"Silk.NET.OpenGL\" Version=\"2.22.0\" />"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "CrystalLayout",
+  "description": "Standalone layout negotiation, strips and wrapping flows.",
+  "myReferences": [
+    "CrystalLayout"
+  ]
+}

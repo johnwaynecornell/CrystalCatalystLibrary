@@ -1,0 +1,10 @@
+{
+  "name": "CrystalCatalystLibrary.net",
+  "description": "Windowing and pixel data bindings. Window creation requires native CrystalCatalystLibrary.",
+  "include": [
+    "JWCEssentials.net"
+  ],
+  "myReferences": [
+    "CrystalCatalystLibrary.net"
+  ]
+}

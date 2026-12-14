@@ -117,6 +117,41 @@ Some platforms, especially Windows, may require extra transparent border space a
 
 `SvgSkiaRenderer.Border` provides this breathing room when rendering cropped cursor assets.
 
+## Configure a .NET 10 consumer
+
+Choose the smallest offering that covers your application. Build
+JWCEssentials first, then CrystalCatalystLibrary. Source discovery also
+works before provider builds.
+
+| Offering | Consumer surface |
+| --- | --- |
+| `CrystalLayout` | Standalone layout negotiation, strips and flows, with no graphics dependency |
+| `CrystalCatalystLibrary.net` | Windowing and pixel data bindings, including JWCEssentials.net |
+| `CrystalOpenGL` | Presentation and pixel upload helpers with Silk.NET.OpenGL |
+| `CrystalSkia` | Skia rendering, Svg.Skia, layout, ANSI rendering and platform assets |
+| `CrystalOpenAL` | Audio buffers and streaming with Silk.NET.OpenAL and OpenAL Soft, independent of windowing |
+| `CrystalOptics` | Display information and screen capture through CrystalOptics.net |
+| `ClipFlow.Format` | Typed clipboard formats, endpoints, FluentCommandLine and Skia image handling |
+
+```bash
+newage_csproj list --source --repo CrystalCatalystLibrary
+newage_csproj show CrystalSkia CrystalOpenGL --recursive
+newage_csproj apply MyApp.csproj CrystalSkia CrystalOpenGL --dry-run
+newage_csproj apply MyApp.csproj CrystalSkia CrystalOpenGL
+```
+
+These offerings configure managed references. Windowing and clipboard use
+require the native CrystalCatalystLibrary runtime. Capture needs native
+CrystalOptics. The OpenGL helpers expect the caller to supply a GL context
+for rendering. For standalone file application, pass a flat catalog with
+the included JWCEssentials offerings as well as the Crystal offerings.
+See `JWCEssentials/docs/CSProj-Manifests.md` for details.
+
+From the repository root, run `bash Tools/test_manifest_consumers.sh` in
+a configured workspace to build a fresh console project per offering and
+compare source and staged results. This headless check never captures the
+screen, opens an audio device or reads the clipboard.
+
 ## Managed example
 
 ~~~csharp
