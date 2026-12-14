@@ -1,0 +1,10 @@
+{
+  "name": "CrystalOptics",
+  "description": "Display information and screen capture. Requires native CrystalOptics.",
+  "include": [
+    "CrystalCatalystLibrary.net"
+  ],
+  "myReferences": [
+    "CrystalOptics.net"
+  ]
+}
