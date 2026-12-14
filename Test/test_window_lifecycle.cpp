@@ -227,6 +227,16 @@ void test_window_create_then_show_and_draw() {
     // Call Show
     CrystalWindow_Show(win, true);
 
+#if defined(_WIN32)
+    const int draws_after_show = s_draw_count.load();
+    CrystalWindow_QueueRedraw(win);
+    CrystalWindow_QueueRedraw(win);
+    assert(s_draw_count.load() == draws_after_show);
+    assert(GetUpdateRect(win_win->hwnd, nullptr, FALSE));
+    UpdateWindow(win_win->hwnd);
+    assert(s_draw_count.load() == draws_after_show + 1);
+#endif
+
     int32_t rc = Application_Run();
     assert(rc == 0);
     assert(s_idle_count.load() > 0);
