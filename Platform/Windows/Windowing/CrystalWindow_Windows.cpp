@@ -936,9 +936,8 @@ namespace NewAge
 
     void CrystalWindow_Windows::QueueRedraw()
     {
-        // Invalidate the window rectangle to force a redraw
-        InvalidateRect(hwnd, nullptr, TRUE);
-        UpdateWindow(hwnd);
+        // Let the message loop paint after the current callback has returned.
+        if (hwnd && !is_closed) InvalidateRect(hwnd, nullptr, FALSE);
     }
 
 

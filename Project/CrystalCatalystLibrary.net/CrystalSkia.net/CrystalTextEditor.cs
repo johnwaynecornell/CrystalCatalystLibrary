@@ -761,7 +761,11 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
 
     public void PointerDown(PointF position, CrystalMouseButton button)
     {
-        if (button != CrystalMouseButton.Left) return;
+        if (button != CrystalMouseButton.Left)
+        {
+            if (new RectangleF(PointF.Empty, Bounds.Size).Contains(position)) TryScrollWheel(button);
+            return;
+        }
         UpdateViewport();
         pointerPosition = position;
         capturedBar = BarAt(position);
@@ -776,6 +780,24 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         MoveToPoint(position, false);
         dragging = true;
         RefreshCursorRegion();
+    }
+
+    internal bool TryScrollWheel(CrystalMouseButton button)
+    {
+        (float x, float y) wheel = button switch
+        {
+            CrystalMouseButton.WheelUp => (0, -48),
+            CrystalMouseButton.WheelDown => (0, 48),
+            CrystalMouseButton.WheelLeft => (-48, 0),
+            CrystalMouseButton.WheelRight => (48, 0),
+            _ => (0, 0)
+        };
+        if (wheel == (0, 0)) return false;
+        var previous = ScrollOffset;
+        ScrollBy(wheel.x, wheel.y);
+        if (ScrollOffset == previous) return false;
+        RedrawRequested?.Invoke();
+        return true;
     }
 
     private CrystalScrollBar? BarAt(PointF position) =>

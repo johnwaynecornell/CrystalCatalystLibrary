@@ -188,6 +188,12 @@ wnd.CursorPix(
 );
 ~~~
 
+## Application: Crystal Test Explorer
+
+Inspect and run registered native and managed tests across a NewAge workspace. Crystal Test Explorer provides a filterable inventory, independent test choices and current-test inspection, and live dispatch diagnostics with archived execution reports. Build the managed solution and launch with `CrystalTestExplorer` from an entered NewAge shell.
+
+[User guide](Project/CrystalCatalystLibrary.net/CrystalTestExplorer/README.md) · [Developer guide](Project/CrystalCatalystLibrary.net/docs/CrystalTestExplorer.md)
+
 ## Demo: SvgIconAnimation
 
 `SvgIconAnimation` demonstrates the current managed/native rendering path:

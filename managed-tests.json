@@ -16,6 +16,10 @@
     {
       "id": "ClipFlow.Tests",
       "project": "Project/ClipFlowPack/ClipFlow.Tests/ClipFlow.Tests.csproj"
+    },
+    {
+      "id": "CrystalTestExplorer.Tests",
+      "project": "Project/CrystalCatalystLibrary.net/CrystalTestExplorer.Tests/CrystalTestExplorer.Tests.csproj"
     }
   ],
   "exclusions": {
