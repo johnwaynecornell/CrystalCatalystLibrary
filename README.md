@@ -127,8 +127,8 @@ beside `CrystalSkia.net.csproj`. Inspect the full set before applying.
 ```bash
 newage_csproj list --source --repo CrystalCatalystLibrary
 newage_csproj show CrystalOpenGL --recursive
-newage_csproj apply CrystalOpenGL MyApp.csproj --dry-run
-newage_csproj apply CrystalOpenGL MyApp.csproj
+newage_csproj apply MyApp.csproj CrystalOpenGL --dry-run
+newage_csproj apply MyApp.csproj CrystalOpenGL
 ```
 
 Run from a configured workspace. Source discovery works before provider
