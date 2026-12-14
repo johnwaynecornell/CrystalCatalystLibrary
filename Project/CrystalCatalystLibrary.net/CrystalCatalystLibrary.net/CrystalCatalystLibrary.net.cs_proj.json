@@ -1,0 +1,8 @@
+{
+  "name": "CrystalCatalystLibrary.net",
+  "description": "Crystal windowing and pixel data bindings.",
+  "myReferences": [
+    "JWCEssentials.net",
+    "CrystalCatalystLibrary.net"
+  ]
+}
