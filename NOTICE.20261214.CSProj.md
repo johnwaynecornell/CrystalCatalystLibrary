@@ -1,14 +1,14 @@
-# Coordinated review • CSProj manifests
+# Crystal .NET reference offerings
 
-Use branch `feature/csproj-manifests` in all three repositories.
-Build JWCEssentials first, then CrystalCatalystLibrary, then NewLib.
-Older staging scripts ignore offerings. Rebuild providers with the updated
-scripts before staged discovery. Existing project dependencies are unchanged.
-Keep these branches together during testing and remove this notice at release.
+Refresh NewAge scripts and build JWCEssentials before rebuilding
+CrystalCatalystLibrary. Named includes use the JWCEssentials.net,
+AnsiEffectSniffer and FluentCommandLine offerings. Build NewLib last
+if it is in your workspace.
 
-Use the JWCEssentials revision that publishes JWCEssentials.net,
-AnsiEffectSniffer and FluentCommandLine (a5e30983 or later). Rebuild
-its managed projects before staged application. CrystalOpenGL no longer
-adds AnsiEffectSniffer and CrystalSkia uses Svg.Skia without adding the
-older SkiaSharp.Svg package. Existing consumer XML is left in place.
-If your app directly uses either former dependency, keep it explicitly.
+Run `newage_csproj list --source --repo CrystalCatalystLibrary` to see
+the [seven offerings](README.md#configure-a-net-10-consumer). Preview
+with `newage_csproj apply MyApp.csproj CrystalSkia CrystalOpenGL --dry-run`.
+
+CrystalOpenGL alone does not add AnsiEffectSniffer. CrystalSkia uses
+Svg.Skia. Keep any additional packages or assemblies used directly by
+your application. Applying an offering never removes unused references.
