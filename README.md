@@ -117,6 +117,25 @@ Some platforms, especially Windows, may require extra transparent border space a
 
 `SvgSkiaRenderer.Border` provides this breathing room when rendering cropped cursor assets.
 
+## Configure a .NET 10 consumer
+
+After building JWCEssentials and CrystalCatalystLibrary, choose
+`CrystalCatalystLibrary.net` for windowing, `CrystalOpenGL` for presentation
+or `CrystalSkia` for layout, rendering and SVG. The last offering ships
+beside `CrystalSkia.net.csproj`. Inspect the full set before applying.
+
+```bash
+newage_csproj list --source --repo CrystalCatalystLibrary
+newage_csproj show CrystalOpenGL --recursive
+newage_csproj apply CrystalOpenGL MyApp.csproj --dry-run
+newage_csproj apply CrystalOpenGL MyApp.csproj
+```
+
+Run from a configured workspace. Source discovery works before provider
+builds. The commands configure managed references. Windowing still requires
+the native CrystalCatalyst library and its runtime dependencies. See
+`JWCEssentials/docs/CSProj-Manifests.md` in the workspace.
+
 ## Managed example
 
 ~~~csharp
