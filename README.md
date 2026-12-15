@@ -1,5 +1,7 @@
 # CrystalCatalystLibrary
 
+[Upgrade notice · Native requirements](NOTICE.20261215.NativeRequirements.md) — Rebuild the managed tools before querying updated manifests.
+
 CrystalCatalystLibrary is a cross-platform native and managed windowing/rendering substrate.
 
 It provides a native C++ window layer with a managed .NET-facing API for presenting pixels, setting icons and cursors, handling window lifecycle, and experimenting with OS-agnostic rendering surfaces.
@@ -139,6 +141,15 @@ newage_csproj show CrystalSkia CrystalOpenGL --recursive
 newage_csproj apply MyApp.csproj CrystalSkia CrystalOpenGL --dry-run
 newage_csproj apply MyApp.csproj CrystalSkia CrystalOpenGL
 ```
+
+Run `newage_csproj natives CrystalOpenGL CrystalOptics --all-platforms`
+to see inherited requirements. After building CrystalTestExplorer, try
+`newage_csproj check --app Project/CrystalCatalystLibrary.net/CrystalTestExplorer/bin/Debug/net10.0`.
+The Linux Wayland clipboard backend needs executable `crystal-clipboard`
+beside `libCrystalCatalystLibrary.so` in the lib lane. It is optional for other
+backends. Check its individual result. Skia and OpenAL Soft runtime assets
+come through packages. CrystalOpenAL explicitly lists zero NewAge-staged files.
+System OpenGL and audio prerequisites still apply.
 
 These offerings configure managed references. Windowing and clipboard use
 require the native CrystalCatalystLibrary runtime. Capture needs native
