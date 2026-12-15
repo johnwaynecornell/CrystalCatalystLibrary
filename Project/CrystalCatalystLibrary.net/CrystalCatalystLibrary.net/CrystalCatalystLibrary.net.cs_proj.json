@@ -6,5 +6,9 @@
   ],
   "myReferences": [
     "CrystalCatalystLibrary.net"
-  ]
+  ],
+  "native": {
+    "Linux": { "lib": ["libCrystalCatalystLibrary.so"], "optionalLib": ["crystal-clipboard"] },
+    "Windows": { "lib": ["CrystalCatalystLibrary.dll"] }
+  }
 }

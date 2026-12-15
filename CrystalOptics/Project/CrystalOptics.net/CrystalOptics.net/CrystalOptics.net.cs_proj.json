@@ -6,5 +6,9 @@
   ],
   "myReferences": [
     "CrystalOptics.net"
-  ]
+  ],
+  "native": {
+    "Linux": { "lib": ["libCrystalOptics.so"] },
+    "Windows": { "lib": ["CrystalOptics.dll"] }
+  }
 }
