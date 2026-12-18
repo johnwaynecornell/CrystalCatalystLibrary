@@ -887,7 +887,7 @@ namespace NewAge
             }
             break;
         case WM_CLOSE:
-            wnd->Close();
+            wnd->RequestClose();
             return 0;
 
         case WM_DESTROY:

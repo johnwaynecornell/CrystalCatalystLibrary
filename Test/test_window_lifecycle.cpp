@@ -397,6 +397,76 @@ void test_opengl_window_close_lifecycle() {
     std::cout << "[TEST] test_opengl_window_close_lifecycle PASSED." << std::endl;
 }
 
+// A posted close follows the same request path as a window-manager close.
+// Rejected requests keep the native window operational; direct Close bypasses negotiation.
+static int close_requests = 0, actual_closes = 0, close_idle_count = 0;
+static bool allow_close = false;
+static P_INSTANCE(WindowHandle) expected_close_handle = nullptr;
+static int32_t on_close_requested(P_INSTANCE(WindowHandle) handle) {
+    ++close_requests;
+    assert(handle && handle == expected_close_handle);
+    assert(!handle->crystal_window->is_closed);
+    return allow_close ? 1 : 0;
+}
+static void on_negotiated_close(P_INSTANCE(WindowHandle) handle) {
+    ++actual_closes;
+    assert(handle && handle == expected_close_handle);
+    CrystalWindow_ApplicationRelease(handle);
+    Application_SignalClose();
+}
+static void on_close_test_idle(P_INSTANCE(WindowHandle) handle) {
+    ++close_idle_count;
+    if (close_requests == 1 && !allow_close) {
+        assert(!handle->crystal_window->is_closed);
+        CrystalWindow_QueueRedraw(handle);
+        allow_close = true;
+        CrystalWindow_PostClose(handle);
+    }
+    if (close_idle_count > 200) {
+        assert(false && "posted close did not complete");
+        Application_SignalClose();
+    }
+}
+void test_close_negotiation() {
+    std::cout << "[TEST] Running test_close_negotiation..." << std::endl;
+    struct_array_struct<utf8_string_struct> args;
+    args.Alloc(0);
+    Application_Init(args);
+    auto win = CrystalWindow_Create(300, 200, "Close negotiation test");
+    assert(win);
+    // Shared negotiation and platform callbacks must use the same public handle.
+    assert(win->crystal_window->myHandle == win);
+    expected_close_handle = win;
+    CrystalWindow_ApplicationRetain(win);
+    const bool registered = CrystalWindow_SetMessageHandler(win, "on_close_requested", (P_INSTANCE(void))on_close_requested);
+    assert(registered);
+    CrystalWindow_SetMessageHandler(win, "on_close", (P_INSTANCE(void))on_negotiated_close);
+    CrystalWindow_SetMessageHandler(win, "on_idle", (P_INSTANCE(void))on_close_test_idle);
+    CrystalWindow_Show(win, true);
+    CrystalWindow_PostClose(win);
+    const int run_result = Application_Run();
+    assert(run_result == 0);
+    assert(close_requests == 2 && actual_closes == 1);
+    delete TheApplication;
+    TheApplication = nullptr;
+
+    Application_Init(args);
+    auto forced = CrystalWindow_CreateSimple(100, 100, "Forced close test");
+    assert(forced);
+    assert(forced->crystal_window->myHandle == forced);
+    expected_close_handle = forced;
+    allow_close = false;
+    CrystalWindow_ApplicationRetain(forced);
+    CrystalWindow_SetMessageHandler(forced, "on_close_requested", (P_INSTANCE(void))on_close_requested);
+    CrystalWindow_SetMessageHandler(forced, "on_close", (P_INSTANCE(void))on_negotiated_close);
+    CrystalWindow_Close(forced);
+    assert(close_requests == 2 && actual_closes == 2);
+    expected_close_handle = nullptr;
+    delete TheApplication;
+    TheApplication = nullptr;
+    std::cout << "[TEST] test_close_negotiation PASSED." << std::endl;
+}
+
 int main() {
     std::cout << "=== Running CrystalCatalyst Window Lifecycle Tests ===" << std::endl;
 
@@ -405,6 +475,7 @@ int main() {
     test_window_create_then_show_and_draw();
     test_repeated_show_safety();
     test_hidden_simple_window_clipboard();
+    test_close_negotiation();
     test_opengl_window_close_lifecycle();
 
     std::cout << "=== ALL WINDOW LIFECYCLE TESTS PASSED ===" << std::endl;

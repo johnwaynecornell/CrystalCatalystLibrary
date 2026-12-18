@@ -31,6 +31,15 @@ namespace NewAge {
         current_drag_receive_data = nullptr;
     }
 
+    void CrystalWindow::RequestClose()
+    {
+        if (is_closed || negotiating_close) return;
+        negotiating_close = true;
+        const bool allow = !callbacks.on_close_requested || callbacks.on_close_requested(myHandle) != 0;
+        negotiating_close = false;
+        if (allow && !is_closed) Close();
+    }
+
     void CrystalWindow::ApplicationRetain() {
         TheApplication->RetainerIncrement();
     }
@@ -251,6 +260,8 @@ namespace NewAge {
             handler_ptr = (P_OUT(P_INSTANCE(void)) )&callbacks->on_resize;
         else if (strcmp(handler_name, "on_close") == 0)
             handler_ptr = (P_OUT(P_INSTANCE(void)) )&callbacks->on_close;
+        else if (strcmp(handler_name, "on_close_requested") == 0)
+            handler_ptr = (P_OUT(P_INSTANCE(void)) )&callbacks->on_close_requested;
         else if (strcmp(handler_name, "on_focus_in") == 0)
             handler_ptr = (P_OUT(P_INSTANCE(void)) )&callbacks->on_focus_in;
         else if (strcmp(handler_name, "on_focus_out") == 0)

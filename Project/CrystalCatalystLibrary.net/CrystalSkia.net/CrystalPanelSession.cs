@@ -24,7 +24,8 @@ internal sealed class CrystalPanelSession : IDisposable
     private bool layoutPending = true;
     private bool frameQueued;
     private bool disposed;
-    private bool idling;
+    private bool idling, negotiatingClose;
+    internal bool IsNegotiatingClose => negotiatingClose;
     private bool sizeInitialized;
     private (int Width, int Height, double Deadline, double TimeoutAt)? pendingResize;
     internal LayoutProposition? Accepted { get; private set; }
@@ -331,6 +332,14 @@ internal sealed class CrystalPanelSession : IDisposable
         if (disposed || pendingResize is not { } resize) return;
         pendingResize = null;
         ApplySize(resize.Width, resize.Height);
+    }
+
+    internal bool CanClose()
+    {
+        if (disposed || negotiatingClose) return false;
+        negotiatingClose = true;
+        try { return panel.OnCloseRequested() && !disposed; }
+        finally { negotiatingClose = false; }
     }
 
     internal void Status(string message)
