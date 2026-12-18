@@ -1,22 +1,34 @@
-# Panel window close negotiation
+# Panel window close negotiation — coordinated rebuild required
 
-This change requires **matching native and managed CrystalCatalyst builds**.
-An older native library does not recognize `on_close_requested`; the managed
-window host fails explicitly rather than silently bypassing document protection.
+The native CrystalWindow callback contract has been extended with
+`on_close_requested`, enabling panels to decline or defer a close request.
+Existing panels retain their default close behavior without source changes.
 
-In NewAge, with the intended dependency and feature branches checked out:
+**All CrystalCatalyst users should rebuild both native and managed components,
+even in workspaces that do not contain NewLib.** An older native library does
+not recognize the new callback; the updated managed window host fails
+explicitly rather than silently bypassing close negotiation.
+
+After updating your checkout, in a configured NewAge shell run:
 
 ```bash
-newage_build_native.sh JWCEssentials Debug
-newage_build_managed.sh JWCEssentials Debug
-newage_build_native.sh CrystalCatalystLibrary Debug
-newage_build_managed.sh CrystalCatalystLibrary Debug
+newage_build_coordinated.sh CrystalCatalystLibrary Debug
+```
+
+Use `Release` or `Both` instead if those are the build lanes you consume.
+Keep native and managed artifacts from the same revision and lane together
+when staging or distributing applications. Rebuild affected downstream
+consumers against the updated libraries.
+
+For CrystalImageLab users, rebuild NewLib after CrystalCatalyst:
+
+```bash
 newage_build_managed.sh NewLib Debug
 ```
 
-Rebuild NewLib consumers after updating CrystalCatalyst. For this coordinated
-review, use NewLib `feature/crystal-image-lab-operations` with CrystalCatalyst
-`feature/panel-close-negotiation`. Merge CrystalCatalyst first only after
-approval and verification on both native platforms.
+NewLib is not required to use or rebuild CrystalCatalyst itself.
+
+This change has been built, tested and interactively smoke-tested by the
+maintainer on Windows and Linux under Wayland (X11 backend).
 
 See [Panel close negotiation](Project/CrystalCatalystLibrary.net/docs/PanelCloseNegotiation.md).
