@@ -10,7 +10,7 @@ public sealed class CrystalPanelWindow : IDisposable
     private CrystalPanelSession? session;
     private CrystalClipboardTransfer? clipboard;
     private readonly CrystalPanelWindowOptions options;
-    private bool retained, closed, nativeCapture;
+    private bool retained, closed, nativeCapture, closeHandlerAttached;
     private int clipboardCalls;
     private readonly int windowThread = Environment.CurrentManagedThreadId;
 
@@ -44,6 +44,17 @@ public sealed class CrystalPanelWindow : IDisposable
                 ?? throw new InvalidOperationException("The panel factory returned null.");
             session = new CrystalPanelSession(panel, ownsPanel, options, Window.QueueRedraw, Present, ReleaseNativeCapture,
                 new CrystalCursorPresentation(Window.SetStandardCursor, ApplyCustomCursor, Window.uptimeSeconds));
+            Window.OnCloseRequested = _ =>
+            {
+                try { return session?.CanClose() == true ? 1 : 0; }
+                catch (Exception error)
+                {
+                    // Never unwind a managed policy exception through the native event loop.
+                    try { ReportStatus("Close request failed: " + error.Message); } catch { }
+                    return 0;
+                }
+            };
+            closeHandlerAttached = true;
             AttachCallbacks();
             session.Resize(width, height);
             session.FocusRoot();
@@ -70,6 +81,14 @@ public sealed class CrystalPanelWindow : IDisposable
     public void RequestLayout() => session?.RequestLayout();
     public void RequestRedraw() => session?.RequestRedraw();
     public void TextInput(string value) => session?.TextInput(value);
+
+    /// <summary>Post another negotiated request. Dispose remains unconditional.</summary>
+    public void RequestClose()
+    {
+        if (Environment.CurrentManagedThreadId != windowThread)
+            throw new InvalidOperationException("Close requests require the window thread.");
+        if (!closed && session is { IsNegotiatingClose: false }) Window.PostClose();
+    }
 
     public void CancelCapture()
     {
@@ -138,6 +157,7 @@ public sealed class CrystalPanelWindow : IDisposable
         var text = bindings.GetText("text")!;
         return new CrystalPanelServices
         {
+            RequestClose = RequestClose,
             GetClipboard = type => closed ? null : bindings.GetText(type),
             GetImageClipboard = () => closed ? null : bindings.GetImage(),
             ReadClipboard = () =>
@@ -196,6 +216,7 @@ public sealed class CrystalPanelWindow : IDisposable
         Window.OnKeyDown = null;
         Window.OnKeyUp = null;
         Window.OnIdle = null;
+        if (closeHandlerAttached) { Window.OnCloseRequested = null; closeHandlerAttached = false; }
         Window.OnClose = null;
         ReleaseNativeCapture();
         if (clipboard is not null)

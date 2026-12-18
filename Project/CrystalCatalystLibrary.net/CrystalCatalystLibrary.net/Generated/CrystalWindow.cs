@@ -654,6 +654,26 @@ public partial class CrystalWindow : IDisposable
         get => delegate_on_close;
     }
 
+    public delegate int Delegate_on_close_requested(CrystalWindow window_handle);
+
+    private Imports.Delegate_on_close_requested? native_on_close_requested;
+    private Delegate_on_close_requested? delegate_on_close_requested;
+
+    /// <summary>Nonzero authorizes a user or posted close. Close() bypasses negotiation.</summary>
+    public Delegate_on_close_requested? OnCloseRequested
+    {
+        get => delegate_on_close_requested;
+        set
+        {
+            Imports.Delegate_on_close_requested? native = value is null ? null :
+                window_handle => value((CrystalWindow)window_handle);
+            if (!SetMessageHandler("on_close_requested", native is null ? IntPtr.Zero : Marshal.GetFunctionPointerForDelegate(native)))
+                throw new NotSupportedException("Native CrystalCatalystLibrary does not support close negotiation.");
+            native_on_close_requested = native;
+            delegate_on_close_requested = value;
+        }
+    }
+
     public delegate void Delegate_on_focus_in(CrystalWindow window_handle);
 
     protected static Imports.Delegate_on_focus_in TranslateDelegate_on_focus_in(Delegate_on_focus_in callback)
@@ -1378,6 +1398,7 @@ public partial class CrystalWindow : IDisposable
 
         // void (*on_close)(P_INSTANCE WindowHandle window_handle)
         public delegate void Delegate_on_close(IntPtr window_handle);
+        public delegate int Delegate_on_close_requested(IntPtr window_handle);
 
         // void (*on_focus_in)(P_INSTANCE WindowHandle window_handle)
         public delegate void Delegate_on_focus_in(IntPtr window_handle);

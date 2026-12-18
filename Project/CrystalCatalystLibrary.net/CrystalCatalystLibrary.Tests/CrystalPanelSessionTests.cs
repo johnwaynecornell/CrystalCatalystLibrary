@@ -409,6 +409,40 @@ public sealed class CrystalPanelSessionTests
         }
     }
 
+    [Fact]
+    public void CloseNegotiationDefaultsToAllowAndDeclinedSessionRemainsAlive()
+    {
+        using var defaultPanel = new ProbePanel();
+        using var normal = new CrystalPanelSession(defaultPanel, false, new(), () => { }, _ => { });
+        Assert.True(normal.CanClose()); // existing panel uses default member
+        using var panel = new NegotiatingPanel();
+        int frames = 0;
+        using var session = new CrystalPanelSession(panel, false, new(), () => { }, _ => frames++);
+        session.Resize(100, 100);
+        panel.Policy = () => { Assert.False(session.CanClose()); return false; };
+        Assert.False(session.CanClose());
+        session.Draw();
+        Assert.Equal(1, frames);
+        Assert.False(session.CanClose());
+        panel.Policy = () => true;
+        Assert.True(session.CanClose());
+        Assert.Equal(3, panel.Calls);
+        session.Dispose();
+        Assert.False(session.CanClose());
+        Assert.Equal(3, panel.Calls);
+    }
+
+    private sealed class NegotiatingPanel : ICrystalPanel
+    {
+        public CrystalLayoutHost Host { get; } = new(new LayoutParticipant((o, size, _) => [new(o, size, "Close probe")], (_, _) => { }));
+        public event Action? LayoutChanged { add { } remove { } }
+        public event Action? RedrawRequested { add { } remove { } }
+        internal Func<bool> Policy { get; set; } = () => false;
+        internal int Calls { get; private set; }
+        public bool OnCloseRequested() { Calls++; return Policy(); }
+        public void Dispose() => Host.Dispose();
+    }
+
     private sealed class EmbeddedPanel : ICrystalPanel
     {
         private readonly ICrystalPanel child;

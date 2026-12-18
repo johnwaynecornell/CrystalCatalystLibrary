@@ -82,6 +82,7 @@
             void (*on_data_interchange_error)(P_INSTANCE(WindowHandle) window_handle, P_INSTANCE(DataInterchange)  data, utf8_string_struct error);
 
             void (*on_idle)(P_INSTANCE(WindowHandle) window_handle);
+            int32_t (*on_close_requested)(P_INSTANCE(WindowHandle) window_handle);
         ");
     }
 

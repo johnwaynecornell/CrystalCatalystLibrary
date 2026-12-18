@@ -104,6 +104,9 @@ namespace NewAge {
         void (*on_data_interchange_error)(P_INSTANCE(WindowHandle) window_handle, P_INSTANCE(DataInterchange)  data, utf8_string_struct error);
 
         void (*on_idle)(P_INSTANCE(WindowHandle) window_handle);
+
+        // Return nonzero to authorize a user/post close; direct Close is forced.
+        int32_t (*on_close_requested)(P_INSTANCE(WindowHandle) window_handle);
     } WindowCallbacks;
 
 
@@ -176,6 +179,8 @@ namespace NewAge {
         bool received_first_message = false;
 
         bool is_closed = false;
+        bool negotiating_close = false;
+        void RequestClose();
 
         CrystalWindow();
 

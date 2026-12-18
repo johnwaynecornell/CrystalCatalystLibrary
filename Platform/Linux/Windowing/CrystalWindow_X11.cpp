@@ -578,7 +578,7 @@ Time CrystalWindow_X11::get_user_time(XEvent* ev) {
             return true;
             case ClientMessage:
                 if (event->xclient.data.l[0] == AppX11->atoms.window._delete) {
-                    Close();
+                    RequestClose();
 
                     return true;
                 }

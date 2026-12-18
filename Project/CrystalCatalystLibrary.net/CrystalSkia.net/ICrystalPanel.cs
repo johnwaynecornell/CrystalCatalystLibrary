@@ -13,11 +13,17 @@ public interface ICrystalPanel : IDisposable, ICrystalInvalidation
     /// <summary>Called after the root host has dispatched idle to its active controls.</summary>
     /// <remarks>Embedded panels can forward this notification without dispatching idle to controls again.</remarks>
     void AfterIdle() { }
+
+    /// <summary>Invoked on the window thread before a user or posted close. False declines/defer closure.</summary>
+    /// <remarks>Dispose is forced teardown. Later request closure through the host or services, not from this callback.</remarks>
+    bool OnCloseRequested() => true;
 }
 
 /// <summary>Optional services supplied to a panel by its owner.</summary>
 public sealed class CrystalPanelServices
 {
+    /// <summary>Post a new negotiated close request on the window thread; optional for embedded panels.</summary>
+    public Action? RequestClose { get; init; }
     public Func<string, BoundVar<string?>?>? GetClipboard { get; init; }
     public Func<CrystalImageClipboardBinding?>? GetImageClipboard { get; init; }
     public Func<string?>? ReadClipboard { get; init; }
