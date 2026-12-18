@@ -401,13 +401,16 @@ void test_opengl_window_close_lifecycle() {
 // Rejected requests keep the native window operational; direct Close bypasses negotiation.
 static int close_requests = 0, actual_closes = 0, close_idle_count = 0;
 static bool allow_close = false;
+static P_INSTANCE(WindowHandle) expected_close_handle = nullptr;
 static int32_t on_close_requested(P_INSTANCE(WindowHandle) handle) {
     ++close_requests;
+    assert(handle && handle == expected_close_handle);
     assert(!handle->crystal_window->is_closed);
     return allow_close ? 1 : 0;
 }
 static void on_negotiated_close(P_INSTANCE(WindowHandle) handle) {
     ++actual_closes;
+    assert(handle && handle == expected_close_handle);
     CrystalWindow_ApplicationRelease(handle);
     Application_SignalClose();
 }
@@ -431,26 +434,34 @@ void test_close_negotiation() {
     Application_Init(args);
     auto win = CrystalWindow_Create(300, 200, "Close negotiation test");
     assert(win);
+    // Shared negotiation and platform callbacks must use the same public handle.
+    assert(win->crystal_window->myHandle == win);
+    expected_close_handle = win;
     CrystalWindow_ApplicationRetain(win);
-    assert(CrystalWindow_SetMessageHandler(win, "on_close_requested", (P_INSTANCE(void))on_close_requested));
+    const bool registered = CrystalWindow_SetMessageHandler(win, "on_close_requested", (P_INSTANCE(void))on_close_requested);
+    assert(registered);
     CrystalWindow_SetMessageHandler(win, "on_close", (P_INSTANCE(void))on_negotiated_close);
     CrystalWindow_SetMessageHandler(win, "on_idle", (P_INSTANCE(void))on_close_test_idle);
     CrystalWindow_Show(win, true);
     CrystalWindow_PostClose(win);
-    assert(Application_Run() == 0);
+    const int run_result = Application_Run();
+    assert(run_result == 0);
     assert(close_requests == 2 && actual_closes == 1);
     delete TheApplication;
     TheApplication = nullptr;
 
     Application_Init(args);
-    auto forced = CrystalWindow_Create(100, 100, "Forced close test");
+    auto forced = CrystalWindow_CreateSimple(100, 100, "Forced close test");
     assert(forced);
+    assert(forced->crystal_window->myHandle == forced);
+    expected_close_handle = forced;
     allow_close = false;
     CrystalWindow_ApplicationRetain(forced);
     CrystalWindow_SetMessageHandler(forced, "on_close_requested", (P_INSTANCE(void))on_close_requested);
     CrystalWindow_SetMessageHandler(forced, "on_close", (P_INSTANCE(void))on_negotiated_close);
     CrystalWindow_Close(forced);
     assert(close_requests == 2 && actual_closes == 2);
+    expected_close_handle = nullptr;
     delete TheApplication;
     TheApplication = nullptr;
     std::cout << "[TEST] test_close_negotiation PASSED." << std::endl;
