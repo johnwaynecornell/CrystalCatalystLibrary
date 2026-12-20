@@ -120,17 +120,17 @@ namespace NewAge {
 
         ~CrystalApplication_X11() override;
 
-        virtual void Init();
+        void Init() override;
 
-        virtual P_INSTANCE(WindowHandle) WindowCreate(int32_t width, int32_t height, utf8_string_struct title);
-        virtual P_INSTANCE(WindowHandle) WindowCreate_Simple(int32_t width, int32_t height, utf8_string_struct title);
+        P_INSTANCE(WindowHandle) WindowCreate(int32_t width, int32_t height, utf8_string_struct title) override;
+        P_INSTANCE(WindowHandle) WindowCreate_Simple(int32_t width, int32_t height, utf8_string_struct title) override;
 
         virtual void DispatchEvent(XEvent &event);
         CrystalWindow_X11* FindWindow(Window id) const;
         static double ResizeTime();
 
-        virtual void DispatchCycle();
-        virtual bool HasMessage();
+        void DispatchCycle() override;
+        bool HasMessage() override;
 
     private:
         void ProcessPendingResizes();

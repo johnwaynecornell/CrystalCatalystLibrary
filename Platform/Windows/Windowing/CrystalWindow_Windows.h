@@ -31,17 +31,17 @@ public:
     bool owns_cursor = false;
     bool mouse_tracked = false;
 
-    virtual void PresentImage(utf8_string_struct pixformat, P_ELEMENTS(void)  pixdata, size_t pixdata_length, int32_t width, int32_t height);
-    virtual void QueueRedraw();
+    void PresentImage(utf8_string_struct pixformat, P_ELEMENTS(void)  pixdata, size_t pixdata_length, int32_t width, int32_t height) override;
+    void QueueRedraw() override;
 
-    virtual void MouseCapture();
-    virtual void MouseRelease();
-    virtual bool GLInitAdvanced(const GLOptions& options);
-    virtual void GLGetVersion(int32_t& major, int32_t& minor);
-    virtual void GLMakeCurrent();
-    virtual void GLPresent();
-    virtual void* GLGetProcAddress(const char* name);
-    virtual void Show(bool restore);
+    void MouseCapture() override;
+    void MouseRelease() override;
+    bool GLInitAdvanced(const GLOptions& options) override;
+    void GLGetVersion(int32_t& major, int32_t& minor) override;
+    void GLMakeCurrent() override;
+    void GLPresent() override;
+    void* GLGetProcAddress(const char* name) override;
+    void Show(bool restore) override;
 
     void Close() override;
     void PostClose() override;
@@ -57,25 +57,25 @@ public:
     void SetTitle(utf8_string_struct title) override;
     void GetTitle(P_OUT(utf8_string_struct) title) override;
 
-    virtual void RegisterDragTarget();
-    virtual void DragStart(P_INSTANCE(DragDropData) data, int32_t x, int32_t y);
+    void RegisterDragTarget() override;
+    void DragStart(P_INSTANCE(DragDropData) data, int32_t x, int32_t y) override;
 
-    virtual void Activate();
+    void Activate() override;
 
     /* INTERNAL */
-    HRESULT __stdcall QueryInterface(REFIID iid, P_ELEMENTS(void) * ppvObject);
-    ULONG __stdcall AddRef();
-    ULONG __stdcall Release();
+    HRESULT __stdcall QueryInterface(REFIID iid, P_ELEMENTS(void) * ppvObject) override;
+    ULONG __stdcall AddRef() override;
+    ULONG __stdcall Release() override;
 
     /* IDropTarget */
-    HRESULT __stdcall DragEnter(IDataObject* pDataObject, DWORD grfKeyState, POINTL pt, DWORD* pdwEffect);
-    HRESULT __stdcall DragOver(DWORD grfKeyState, POINTL pt, DWORD* pdwEffect);
-    HRESULT __stdcall DragLeave();
-    HRESULT __stdcall Drop(IDataObject* pDataObject, DWORD grfKeyState, POINTL pt, DWORD* pdwEffect);
+    HRESULT __stdcall DragEnter(IDataObject* pDataObject, DWORD grfKeyState, POINTL pt, DWORD* pdwEffect) override;
+    HRESULT __stdcall DragOver(DWORD grfKeyState, POINTL pt, DWORD* pdwEffect) override;
+    HRESULT __stdcall DragLeave() override;
+    HRESULT __stdcall Drop(IDataObject* pDataObject, DWORD grfKeyState, POINTL pt, DWORD* pdwEffect) override;
 
     /* IDropSource */
-    HRESULT __stdcall QueryContinueDrag(BOOL fEscapePressed, DWORD grfKeyState);
-    HRESULT __stdcall GiveFeedback(DWORD dwEffect);
+    HRESULT __stdcall QueryContinueDrag(BOOL fEscapePressed, DWORD grfKeyState) override;
+    HRESULT __stdcall GiveFeedback(DWORD dwEffect) override;
 };
 }
 #endif //CRYSTALCATALYST_WINDOWS_CRYSTALWINDOW_H

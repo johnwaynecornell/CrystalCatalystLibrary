@@ -24,13 +24,13 @@ public:
 
     ~CrystalApplication_Windows() override;
 
-    virtual void Init();
+    void Init() override;
 
-    virtual P_INSTANCE(WindowHandle) WindowCreate(int32_t width, int32_t height, utf8_string_struct title);
-    virtual P_INSTANCE(WindowHandle) WindowCreate_Simple(int32_t width, int32_t height, utf8_string_struct title);
+    P_INSTANCE(WindowHandle) WindowCreate(int32_t width, int32_t height, utf8_string_struct title) override;
+    P_INSTANCE(WindowHandle) WindowCreate_Simple(int32_t width, int32_t height, utf8_string_struct title) override;
 
-    virtual void DispatchCycle();
-    virtual bool HasMessage();
+    void DispatchCycle() override;
+    bool HasMessage() override;
 
 };
 }
