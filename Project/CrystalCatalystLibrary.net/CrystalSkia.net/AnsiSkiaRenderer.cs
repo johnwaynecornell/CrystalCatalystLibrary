@@ -178,7 +178,7 @@ public class AnsiSkiaRenderer
 
     public string FontFamilyForGlyph(string glyph)
     {
-        if (!FamilyCache.TryGetValue(glyph, out string family))
+        if (!FamilyCache.TryGetValue(glyph, out var family))
         {
             family = FontFamily;
 

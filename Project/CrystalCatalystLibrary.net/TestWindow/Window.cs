@@ -93,12 +93,11 @@ public class Window
         
         canvas.Clear(new SKColor(32, 36, 48, 255));
 
+        using var font = new SKFont(SKTypeface.Default, 72);
         using SKPaint textPaint = new()
         {
             Color = SKColors.White,
-            IsAntialias = true,
-            TextSize = 72,
-            Typeface = SKTypeface.Default
+            IsAntialias = true
         };
 
         using SKPaint accentPaint = new()
@@ -108,7 +107,7 @@ public class Window
         };
 
         canvas.DrawCircle(400, 300, 190, accentPaint);
-        canvas.DrawText("Hello World", 205, 325, textPaint);
+        canvas.DrawText("Hello World", 205, 325, font, textPaint);
         canvas.Flush();
 
         PixData pix = new PixData();

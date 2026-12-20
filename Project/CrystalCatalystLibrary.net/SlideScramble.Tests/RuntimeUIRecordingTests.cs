@@ -80,7 +80,7 @@ public class RuntimeUIRecordingTests
         var controller = new SessionRecordingController(grid, rules);
         controller.StartRecording();
 
-        Assert.False(controller.RuntimeUIEnabled.Contains(PuzzleOperationIds.Shuffle));
+        Assert.DoesNotContain(PuzzleOperationIds.Shuffle, controller.RuntimeUIEnabled);
         Assert.True(controller.SetRuntimeUIEnabled(PuzzleOperationIds.Shuffle, true));
         var intent = new ShuffleOperationIntent(3, 3, PortableLensCell.Circle, PortableLensCell.Star);
         var evaluator = new OperationRuleEvaluator(registry);

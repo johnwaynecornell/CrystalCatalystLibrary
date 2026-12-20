@@ -329,7 +329,7 @@ public class OperationAnimationTests
 
         SessionRecording recording = controller.StopRecording();
         Assert.Equal(visual.FinalCells, OperationBoardSnapshot.FromGrid(grid).Cells);
-        Assert.Equal(1, recording.Operations.Count);
+        Assert.Single(recording.Operations);
         Assert.Equal(4, recording.Moves.Count);
         Assert.Equal(1, recording.Operations[0].MoveCost);
     }

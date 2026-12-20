@@ -21,7 +21,7 @@ public static class GLHelper
     }
     
     private static readonly ConditionalWeakTable<GL, VersionInfo> _versionCache = new();
-    private static readonly ConditionalWeakTable<GL, HasDSAInfo?> _hasDSACache = new();
+    private static readonly ConditionalWeakTable<GL, HasDSAInfo> _hasDSACache = new();
     private static readonly ConditionalWeakTable<GL, string[]> _extensionStringCache = new();
 
     /// <summary>
