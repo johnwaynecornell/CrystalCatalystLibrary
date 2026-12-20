@@ -64,7 +64,10 @@ public class ClipUtilityWindow
 
             foreach (Type t in typeof(ClipType).GetNestedTypes().Where(t => t.IsSubclassOf(typeof(ClipType))))
             {
-                providers.Add((ClipTypeHeader)t.GetField("ClipTypeHeader", BindingFlags.Public | BindingFlags.Static).GetValue(null));
+                var field = t.GetField("ClipTypeHeader", BindingFlags.Public | BindingFlags.Static);
+                if (field?.GetValue(null) is not ClipTypeHeader header)
+                    throw new InvalidOperationException($"{t.FullName} must provide a public static ClipTypeHeader.");
+                providers.Add(header);
             }
 
             List<string> seen = new List<string>();

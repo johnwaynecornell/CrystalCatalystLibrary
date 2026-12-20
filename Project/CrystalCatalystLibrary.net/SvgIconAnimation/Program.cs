@@ -38,10 +38,8 @@ class Program
         wnd.ApplicationRetain();
         wnd.Show(true);
 
-        bool running = true;
         wnd.OnClose = (w) =>
         {
-            running = false;
             w.ApplicationRelease();
         };
 

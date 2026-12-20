@@ -42,7 +42,7 @@ int cl_index = 0;
 
 ClipCommand? clipCommand = null;
 
-FluentMethodRegistry.RegistryParseResult commandResult = null;
+FluentMethodRegistry.RegistryParseResult? commandResult = null;
 
 while (cl_index < cl.Count)
 {
@@ -91,7 +91,8 @@ if (commandResult == null)
         cmd = ClipFlow_Fluent.help();
     }
 }
-else cmd = (ClipCommand)commandResult.Result;
+else cmd = commandResult.Result as ClipCommand
+    ?? throw new InvalidOperationException("The parsed clipboard command was missing.");
 
 cmd.Execute(ctx);
 

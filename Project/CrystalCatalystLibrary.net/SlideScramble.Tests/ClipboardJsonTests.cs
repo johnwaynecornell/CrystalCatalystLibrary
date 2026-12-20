@@ -44,6 +44,7 @@ public class ClipboardJsonTests
         Assert.True(lens.AcceptPosition());
 
         string? json = ClipboardJson.Lens(tiles, lens);
+        Assert.NotNull(json);
 
         Assert.Equal($$"""
             {
@@ -54,7 +55,7 @@ public class ClipboardJsonTests
               ]
             }
             """.Replace("\r\n", "\n"), json.Replace("\r\n", "\n"));
-        using var document = JsonDocument.Parse(json!);
+        using var document = JsonDocument.Parse(json);
         Assert.Equal(x + 1, document.RootElement.GetProperty("at")[0].GetInt32());
         Assert.Equal(y + 1, document.RootElement.GetProperty("at")[1].GetInt32());
     }

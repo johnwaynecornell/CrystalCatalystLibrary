@@ -360,17 +360,17 @@ public class Window
         PixDataSkia.WithBitmapView(pix, (bitmap) => canvas.DrawBitmap(bitmap, 0, 0));
         
         // Overlay text
+        using var typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold);
+        using var font = new SKFont(typeface, 32);
         using var paint = new SKPaint
         {
             Color = SKColors.White.WithAlpha(200),
-            TextSize = 32,
-            IsAntialias = true,
-            Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold)
+            IsAntialias = true
         };
-        canvas.DrawText("OpenGL Ribbon Art", 30, 50, paint);
+        canvas.DrawText("OpenGL Ribbon Art", 30, 50, font, paint);
         
-        paint.TextSize = 18;
-        canvas.DrawText($"Time: {time:F2}s | Segments: {NumSegments} | Rotations: {NumRotations}", 30, 80, paint);
+        font.Size = 18;
+        canvas.DrawText($"Time: {time:F2}s | Segments: {NumSegments} | Rotations: {NumRotations}", 30, 80, font, paint);
 
         canvas.Flush();
         // Present to window
