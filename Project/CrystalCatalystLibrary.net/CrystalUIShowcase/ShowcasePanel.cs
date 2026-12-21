@@ -15,7 +15,7 @@ public sealed class ShowcasePanel : ICrystalPanel
     private readonly List<IDisposable> resources = [];
     private readonly CrystalTabSource source = new();
     private readonly CrystalTabs tabs;
-    private readonly CrystalSlider slider;
+    private readonly CrystalSlider slider, verticalSlider;
     private readonly CrystalTextEditor entry;
     private readonly CrystalImage lockImage;
     private CrystalLockGlyph.Realization lockRealization;
@@ -63,10 +63,17 @@ public sealed class ShowcasePanel : ICrystalPanel
         slider = new CrystalSlider(() => value, SetValue, mode: CrystalSliderMode.Open);
         resources.Add(slider);
         Host.Bind(slider.Layout, slider.OnDraw, slider, slider);
+        verticalSlider = new CrystalSlider(() => value, SetValue, mode: CrystalSliderMode.Open)
+        {
+            Orientation = SliderOrientation.Vertical
+        };
+        resources.Add(verticalSlider);
+        Host.Bind(verticalSlider.Layout, verticalSlider.OnDraw, verticalSlider, verticalSlider);
         entry.Changed += EntryChanged;
         modeButton = Button("Bound / open", () =>
         {
-            slider.Mode = slider.Mode == CrystalSliderMode.Open ? CrystalSliderMode.Bounded : CrystalSliderMode.Open;
+            var mode = slider.Mode == CrystalSliderMode.Open ? CrystalSliderMode.Bounded : CrystalSliderMode.Open;
+            slider.Mode = verticalSlider.Mode = mode;
             RedrawRequested?.Invoke();
         });
         tabs = new(source) { HeaderStyle = CrystalListStyle.Default with { Current = Cyan, Chosen = Gold } };
@@ -132,7 +139,7 @@ public sealed class ShowcasePanel : ICrystalPanel
     {
         if (syncing) return;
         invalid = !float.TryParse(entry.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) || !float.IsFinite(v);
-        if (!invalid) { value = v; slider.Refresh(); }
+        if (!invalid) { value = v; RefreshSliders(); }
         RedrawRequested?.Invoke();
     }
 
@@ -142,7 +149,14 @@ public sealed class ShowcasePanel : ICrystalPanel
         syncing = true;
         try { entry.Text = v.ToString("G", CultureInfo.InvariantCulture); invalid = false; }
         finally { syncing = false; }
+        RefreshSliders();
         RedrawRequested?.Invoke();
+    }
+
+    private void RefreshSliders()
+    {
+        slider.Refresh();
+        verticalSlider.Refresh();
     }
 
     private void AddTab()
@@ -194,7 +208,9 @@ public sealed class ShowcasePanel : ICrystalPanel
         Add(lockSpec, lockButton.Layout, lockSpec.X + 8, lockSpec.Y + 26, Math.Min(125, lockSpec.Width * .34f), 36);
         Add(lockSpec, paletteButton.Layout, lockSpec.X + lockSpec.Width * .36f, lockSpec.Y + 26, Math.Min(105, lockSpec.Width * .33f), 36);
         Add(sliderSpec, entryLayout, sliderSpec.X + 8, sliderSpec.Y + 30, sliderSpec.Width * .29f, 35);
-        Add(sliderSpec, slider.Layout, sliderSpec.X + sliderSpec.Width * .34f, sliderSpec.Y + 30, sliderSpec.Width * .63f, 35);
+        Add(sliderSpec, slider.Layout, sliderSpec.X + sliderSpec.Width * .34f, sliderSpec.Y + 30, sliderSpec.Width * .53f, 35);
+        Add(sliderSpec, verticalSlider.Layout, sliderSpec.X + sliderSpec.Width * .89f, sliderSpec.Y + 26,
+            Math.Min(36, sliderSpec.Width * .09f), 84);
         Add(sliderSpec, modeButton.Layout, sliderSpec.X + 8, sliderSpec.Y + 70, Math.Min(160, sliderSpec.Width - 16), 32);
         float buttonWidth = Math.Max(0, (tabSpec.Width - 16) / 3);
         Add(tabSpec, addButton.Layout, tabSpec.X + 8, tabSpec.Y + 25, buttonWidth, 32);
@@ -240,7 +256,7 @@ public sealed class ShowcasePanel : ICrystalPanel
         Card(sliderArea, "Authoritative scalar");
         Card(tabArea, "Dynamic tabs");
         Information(canvas, lockInfo, "CrystalLockGlyph", "Direct drawing and CreateImage share one geometry. Realize supplies a borrowed GlyphInstance and an owning lifetime. Colors, size and lock state are consumer choices. See docs/CrystalLockGlyph.md.");
-        Information(canvas, sliderInfo, "CrystalSlider", "The text field owns the unrestricted float. Drag or use arrow keys to update within [0,1]. Open mode signals an extended value; bounded mode only projects it. Refresh never writes. See docs/CrystalSlider.md.");
+        Information(canvas, sliderInfo, "CrystalSlider", "Both slider orientations project the same unrestricted float. Drag or use Left/Right or Down/Up to update within [0,1]. Open mode signals an extended value; bounded mode only projects it. Refresh never writes. See docs/CrystalSlider.md.");
         Information(canvas, tabInfo, "CrystalTabs / CrystalTabSource", "Logical identity survives header overflow. Selected content alone is acquired. Add, remove, cycle placement or scroll. Release withdraws interaction first. See docs/CrystalTabs.md.");
         using (new SKAutoCanvasRestore(canvas, true))
         {
