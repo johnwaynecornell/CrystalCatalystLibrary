@@ -91,6 +91,43 @@ public sealed class PromotedControlsTests
     }
 
     [Fact]
+    public void ShowcaseNativeKeysEditAuthoritativeScalarAndPreserveHostCommands()
+    {
+        using var panel = new ShowcasePanel(new CrystalPanelServices());
+        using var session = new CrystalPanelSession(panel, false,
+            new CrystalPanelWindowOptions { HandleCommand = panel.Handle }, () => { }, _ => { });
+        session.Resize(1120, 760);
+        session.FocusRoot();
+        // The authoritative editor lies in the second specimen's left column.
+        Assert.True(session.PointerDown(30, 280, CrystalMouseButton.Left));
+        session.PointerUp(30, 280, CrystalMouseButton.Left);
+        var editor = Assert.IsType<CrystalTextEditor>(panel.Host.FocusedLeaf);
+
+        session.KeyDown(KeyCode.Control_Left);
+        session.KeyDown((KeyCode)'A');
+        session.KeyUp(KeyCode.Control_Left);
+        session.KeyDown((KeyCode)'-');
+        Assert.Equal("-", editor.Text); // Invalid draft is retained for further typing.
+        session.KeyDown(KeyCode.KP_2);
+        session.KeyDown((KeyCode)'.');
+        session.KeyDown((KeyCode)'5');
+        Assert.Equal("-2.5", editor.Text);
+
+        session.KeyDown(KeyCode.BackSpace);
+        Assert.Equal("-2.", editor.Text);
+        session.KeyDown((KeyCode)'5');
+        session.KeyDown(KeyCode.Tab);
+        var slider = Assert.IsType<CrystalSlider>(panel.Host.FocusedLeaf);
+        Assert.Equal(-2.5f, slider.Value);
+        Assert.True(slider.Extended);
+        session.KeyDown((KeyCode)'7'); // No text routing when the slider owns focus.
+        Assert.Equal("-2.5", editor.Text);
+        session.KeyDown(KeyCode.End);
+        Assert.Equal(1f, slider.Value);
+        Assert.Equal("1", editor.Text);
+    }
+
+    [Fact]
     public void ShowcaseNegotiatesAndDrawsAtWideAndNarrowSizes()
     {
         using var panel = new ShowcasePanel(new CrystalPanelServices());

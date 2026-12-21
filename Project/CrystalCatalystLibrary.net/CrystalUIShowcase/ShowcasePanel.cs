@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Globalization;
+using System.Text;
 using CrystalCatalystLibrary.net;
 using CrystalLayout;
 using CrystalSkia.net;
@@ -104,6 +105,27 @@ public sealed class ShowcasePanel : ICrystalPanel
         lockRealization = next;
         lockImage.Image = CrystalLockGlyph.CreateImage(locked, alternate ? Gold : Cyan);
         RedrawRequested?.Invoke();
+    }
+
+    // Native panel key callbacks carry key symbols, not a composed text event.
+    // Convert printable input only when the editor owns focus; leave shortcuts,
+    // navigation and slider/button gestures to the ordinary host key routing.
+    public bool Handle(CrystalPanelKey key)
+    {
+        if (!entry.IsFocused || key.Control || key.OtherModifiers) return false;
+        int code = (int)key.Key;
+        if (key.Key is >= KeyCode.KP_0 and <= KeyCode.KP_9)
+            code = '0' + code - (int)KeyCode.KP_0;
+        else if (key.Key == KeyCode.KP_Decimal) code = '.';
+        else if (key.Key == KeyCode.KP_Subtract) code = '-';
+        else if (key.Key == KeyCode.KP_Add) code = '+';
+        else if (!OperatingSystem.IsWindows() && (code & unchecked((int)0xff000000)) == 0x01000000)
+            code &= 0x00ffffff;
+        else if (OperatingSystem.IsWindows() ? code >= 0xfe00 : code > 0xff) return false;
+        if (!Rune.TryCreate(code, out var rune) || Rune.IsControl(rune) || code is 0x2028 or 0x2029)
+            return false;
+        entry.TextInput(rune.ToString());
+        return true;
     }
 
     private void EntryChanged()
