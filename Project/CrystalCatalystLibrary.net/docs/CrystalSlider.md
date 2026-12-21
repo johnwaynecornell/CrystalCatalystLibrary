@@ -30,8 +30,14 @@ slider set the property instead, then Refresh. UserValueChanged reports only
 an actual change following interaction, never a refresh or programmatic edit.
 There's no polling; the consumer wires external notifications to Refresh.
 
-Pointer dragging, arrow keys (1% of range), Home and End work on the projection.
+Orientation defaults to SliderOrientation.Horizontal (minimum left, maximum right).
+Set Orientation = SliderOrientation.Vertical for minimum bottom and maximum top.
+Pointer dragging and axis-specific arrow keys (Left/Right or Down/Up, 1% of range),
+Home (minimum) and End (maximum) work on the projection. Orthogonal arrows
+do not change the value. Changing orientation ends an active drag and redraws
+without assigning the property or emitting UserValueChanged. Layout still accepts
+the offered rectangle; choose a tall or wide allocation as appropriate.
 CrystalSliderStyle customizes track, accent, extended and focus colors.
 Dispose after unbinding from the host; it drops notification subscribers and
 capture state. Use on the UI thread. See [CrystalUIShowcase](../CrystalUIShowcase/README.md)
-for a live authoritative numeric field and mode switch.
+for two slider orientations sharing one authoritative numeric field and mode switch.

@@ -125,6 +125,43 @@ public sealed class PromotedControlsTests
         session.KeyDown(KeyCode.End);
         Assert.Equal(1f, slider.Value);
         Assert.Equal("1", editor.Text);
+
+        session.KeyDown(KeyCode.Tab);
+        var vertical = Assert.IsType<CrystalSlider>(panel.Host.FocusedLeaf);
+        Assert.Equal(SliderOrientation.Vertical, vertical.Orientation);
+        Assert.Equal(1f, vertical.Value);
+        session.KeyDown(KeyCode.Home);
+        Assert.Equal(0, vertical.Value);
+        Assert.Equal(0, slider.Value);
+        Assert.Equal("0", editor.Text);
+        session.KeyDown(KeyCode.Up);
+        Assert.Equal(.01f, slider.Value);
+        Assert.Equal("0.01", editor.Text);
+        session.KeyDown(KeyCode.Shift_Left);
+        session.KeyDown(KeyCode.Tab);
+        session.KeyUp(KeyCode.Shift_Left);
+        Assert.Same(slider, panel.Host.FocusedLeaf);
+        session.KeyDown(KeyCode.End);
+        Assert.Equal(1f, vertical.Value);
+        Assert.Equal("1", editor.Text);
+
+        session.KeyDown(KeyCode.Shift_Left);
+        session.KeyDown(KeyCode.Tab);
+        session.KeyUp(KeyCode.Shift_Left);
+        Assert.Same(editor, panel.Host.FocusedLeaf);
+        session.KeyDown(KeyCode.Control_Left);
+        session.KeyDown((KeyCode)'A');
+        session.KeyUp(KeyCode.Control_Left);
+        session.KeyDown((KeyCode)'2');
+        Assert.True(slider.Extended);
+        Assert.True(vertical.Extended);
+        Assert.True(session.PointerDown(30, 320, CrystalMouseButton.Left));
+        session.PointerUp(30, 320, CrystalMouseButton.Left);
+        Assert.Equal(CrystalSliderMode.Bounded, slider.Mode);
+        Assert.Equal(slider.Mode, vertical.Mode);
+        Assert.Equal(1f, slider.Value);
+        Assert.Equal(1f, vertical.Value);
+        Assert.Equal("2", editor.Text);
     }
 
     [Fact]

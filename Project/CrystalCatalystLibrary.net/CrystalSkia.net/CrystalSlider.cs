@@ -8,6 +8,9 @@ namespace CrystalSkia.net;
 /// <summary>Bounded presentation or open (extended-value) presentation. All user gestures are bounded.</summary>
 public enum CrystalSliderMode { Bounded, Open }
 
+/// <summary>Horizontal increases rightward; vertical increases upward.</summary>
+public enum SliderOrientation { Horizontal, Vertical }
+
 public sealed record CrystalSliderStyle
 {
     public SKColor Track { get; init; } = new(71, 85, 105);
@@ -25,6 +28,7 @@ public sealed class CrystalSlider : ICrystalSkia, ICrystalInteractionTarget, ICr
     private readonly Action<float>? set;
     private float local;
     private CrystalSliderMode mode;
+    private SliderOrientation orientation;
     private CrystalSliderStyle style = CrystalSliderStyle.Default;
     private bool dragging, focused, disposed;
     public RectangleF Bounds { get; set; }
@@ -72,6 +76,21 @@ public sealed class CrystalSlider : ICrystalSkia, ICrystalInteractionTarget, ICr
         }
     }
 
+    /// <summary>Presentation and interaction axis; changing it ends an active drag without changing the value.</summary>
+    public SliderOrientation Orientation
+    {
+        get => orientation;
+        set
+        {
+            ThrowIfDisposed();
+            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
+            if (orientation == value) return;
+            orientation = value;
+            CancelPointerCapture();
+            Refresh();
+        }
+    }
+
     public CrystalSliderStyle Style
     {
         get => style;
@@ -98,6 +117,16 @@ public sealed class CrystalSlider : ICrystalSkia, ICrystalInteractionTarget, ICr
     public float DisplayValue => Project(Value);
     public bool Extended => Mode == CrystalSliderMode.Open && (!float.IsFinite(Value) || Value < Minimum || Value > Maximum);
     private double Range => (double)Maximum - Minimum;
+    private bool Vertical => orientation == SliderOrientation.Vertical;
+    private float TrackExtent => Vertical ? Bounds.Height : Bounds.Width;
+    private float CrossExtent => Vertical ? Bounds.Width : Bounds.Height;
+    private float Inset => Math.Min(6, TrackExtent / 4);
+    private float TrackLength => TrackExtent - 2 * Inset;
+
+    // Track points are in drawing coordinates; pointer positions are local to Bounds.
+    private SKPoint TrackPoint(float position) => Vertical
+        ? new(Bounds.Left + CrossExtent / 2, Bounds.Bottom - Inset - TrackLength * position)
+        : new(Bounds.Left + Inset + TrackLength * position, Bounds.Top + CrossExtent / 2);
     public void Refresh() { ThrowIfDisposed(); RedrawRequested?.Invoke(); }
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -105,16 +134,18 @@ public sealed class CrystalSlider : ICrystalSkia, ICrystalInteractionTarget, ICr
     {
         ThrowIfDisposed();
         if (Bounds.Width < 4 || Bounds.Height < 4) return;
-        float inset = Math.Min(6, Bounds.Width / 4), x = Bounds.Left + inset, w = Bounds.Width - 2 * inset;
-        float y = Bounds.Top + Bounds.Height / 2, knob = Math.Min(5, Bounds.Height / 3);
+        float knob = Math.Min(5, CrossExtent / 3);
         float value = Value;
         float position = (float)((Project(value) - (double)Minimum) / Range);
         bool extended = Mode == CrystalSliderMode.Open && (!float.IsFinite(value) || value < Minimum || value > Maximum);
         using var paint = new SKPaint { IsAntialias = true, Color = Style.Track, StrokeWidth = 4, StrokeCap = SKStrokeCap.Round };
-        canvas.DrawLine(x, y, x + w, y, paint);
+        var start = TrackPoint(0);
+        var end = TrackPoint(1);
+        var thumb = TrackPoint(position);
+        canvas.DrawLine(start, end, paint);
         paint.Color = extended ? Style.Extended : Style.Accent;
-        canvas.DrawLine(x, y, x + w * position, y, paint);
-        canvas.DrawCircle(x + w * position, y, knob, paint);
+        canvas.DrawLine(start, thumb, paint);
+        canvas.DrawCircle(thumb.X, thumb.Y, knob, paint);
         if (focused)
         {
             paint.Style = SKPaintStyle.Stroke; paint.StrokeWidth = 1; paint.Color = Style.Focus;
@@ -134,25 +165,27 @@ public sealed class CrystalSlider : ICrystalSkia, ICrystalInteractionTarget, ICr
         if (!before.Equals(actual)) UserValueChanged?.Invoke(actual);
     }
 
-    private void Move(float x)
+    private void Move(PointF p)
     {
-        float inset = Math.Min(6, Bounds.Width / 4);
-        if (Bounds.Width > 2 * inset && float.IsFinite(x))
-            UpdateFromUser((float)(Minimum + Range * Math.Clamp((x - inset) / (Bounds.Width - 2 * inset), 0, 1)));
+        float along = Vertical ? Bounds.Height - p.Y : p.X;
+        if (TrackLength > 0 && float.IsFinite(along))
+            UpdateFromUser((float)(Minimum + Range * Math.Clamp((along - Inset) / TrackLength, 0, 1)));
     }
 
     public void PointerDown(PointF p, CrystalMouseButton button)
-    { ThrowIfDisposed(); if (button == CrystalMouseButton.Left) { dragging = true; Move(p.X); } }
-    public void PointerMove(PointF p) { if (!disposed && dragging) Move(p.X); }
+    { ThrowIfDisposed(); if (button == CrystalMouseButton.Left) { dragging = true; Move(p); } }
+    public void PointerMove(PointF p) { if (!disposed && dragging) Move(p); }
     public void PointerUp(PointF p, CrystalMouseButton button)
-    { if (!disposed && dragging && button == CrystalMouseButton.Left) { dragging = false; Move(p.X); } }
+    { if (!disposed && dragging && button == CrystalMouseButton.Left) { dragging = false; Move(p); } }
     public void CancelPointerCapture() => dragging = false;
     public void SetFocus(bool value) { if (disposed) return; focused = value; Refresh(); }
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
         ThrowIfDisposed();
-        if (key == KeyCode.Left || key == KeyCode.Right)
-            UpdateFromUser((float)Math.Clamp(DisplayValue + (key == KeyCode.Left ? -.01 : .01) * Range, Minimum, Maximum));
+        KeyCode decrease = Vertical ? KeyCode.Down : KeyCode.Left;
+        KeyCode increase = Vertical ? KeyCode.Up : KeyCode.Right;
+        if (key == decrease || key == increase)
+            UpdateFromUser((float)Math.Clamp(DisplayValue + (key == decrease ? -.01 : .01) * Range, Minimum, Maximum));
         else if (key == KeyCode.Home) UpdateFromUser(Minimum);
         else if (key == KeyCode.End) UpdateFromUser(Maximum);
     }

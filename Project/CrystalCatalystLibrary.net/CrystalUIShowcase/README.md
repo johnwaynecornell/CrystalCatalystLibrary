@@ -11,7 +11,8 @@ launcher (Windows or Linux). The native host must already be built.
   different sizes, image button and realized glyph. Check transparent edges
   and the visibly open shackle.
 - **Slider** — starts at 1.5. Enter -0.3 or 2, switch Bound/Open and verify
-  the text stays unchanged until you drag or use arrow/Home/End. Invalid text
+  the text stays unchanged until you drag either slider or use axis-specific arrows/Home/End.
+  Both sliders must project the same value; vertical increases upward. Invalid text
   remains a draft. Check capture on pointer departure and focus changes.
 - **Tabs** — add/remove, switch positions, select any header, overflow by
   adding items, and resize. Watch header and content acquisition/release
