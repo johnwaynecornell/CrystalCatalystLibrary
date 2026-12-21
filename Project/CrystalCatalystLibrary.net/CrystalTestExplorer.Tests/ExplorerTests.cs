@@ -130,11 +130,19 @@ public sealed class ExplorerTests
         await File.WriteAllTextAsync(Path.Combine(directory.Path, "report fixture.json"), Example);
 
         var command = new Workspace(directory.Path, bash).Command("Debug", null, false);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var result = await NewAgeCommand.Run(command, directory.Report, new(), timeout.Token);
-        Assert.Equal(0, result.ExitCode);
-        Assert.NotNull(result.Report);
-        Assert.False(result.Interrupted);
+        // Solution-level test runs can start several test hosts concurrently.
+        // Allow Git Bash and its child processes time to start on a loaded Windows VM.
+        TimeSpan limit = TimeSpan.FromSeconds(60);
+        using var timeout = new CancellationTokenSource(limit);
+        var output = new OutputBuffer();
+        var result = await NewAgeCommand.Run(command, directory.Report, output, timeout.Token);
+        string details = $"ExitCode={result.ExitCode}; Interrupted={result.Interrupted}; " +
+            $"Report={(result.Report is null ? "missing" : "present")}; Error={result.Error ?? "(none)"}; " +
+            $"stderr: {output.Read(0).Text ?? "(empty)"}";
+        Assert.False(result.Interrupted && timeout.IsCancellationRequested,
+            $"Dispatcher timed out after {limit.TotalSeconds} seconds. {details}");
+        Assert.True(result is { ExitCode: 0, Report: not null, Error: null, Interrupted: false },
+            $"Dispatcher failed to receive EOF and return a valid report. {details}");
     }
 
     [Fact]
