@@ -168,3 +168,10 @@ Status
 This project is currently an experimental/revival host for custom composited UI work.
 
 APIs may change as the native host boundary, pixel presentation model, and platform integrations mature.
+
+## Promoted controls
+
+- [CrystalTabs](CrystalTabs.md)
+- [CrystalSlider](CrystalSlider.md)
+- [CrystalLockGlyph](CrystalLockGlyph.md)
+- [Crystal UI Showcase](../CrystalUIShowcase/README.md)
