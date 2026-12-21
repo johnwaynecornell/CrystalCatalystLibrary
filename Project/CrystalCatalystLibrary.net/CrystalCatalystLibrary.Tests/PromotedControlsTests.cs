@@ -128,6 +128,24 @@ public sealed class PromotedControlsTests
     }
 
     [Fact]
+    public void ShowcaseDefaultGeometryRealizesAndRoutesOverflowingHeaders()
+    {
+        using var panel = new ShowcasePanel(new CrystalPanelServices());
+        using var session = new CrystalPanelSession(panel, false, new CrystalPanelWindowOptions(), () => { }, _ => { });
+        session.Resize(1120, 760);
+        session.FocusRoot();
+        // The first header is in the bottom specimen, below the counters.
+        Assert.True(session.PointerDown(30, 550, CrystalMouseButton.Left));
+        session.PointerUp(30, 550, CrystalMouseButton.Left);
+        var list = Assert.IsType<CrystalList>(panel.Host.FocusedLeaf);
+        Assert.Equal(8, list.Arrangement!.Count);
+        Assert.InRange(list.RealizedCount, 1, 7);
+        Assert.True(list.Viewport.Height >= 32);
+        Assert.True(list.ContentExtent > list.ViewportExtent);
+        Assert.All(list.Arrangement, slot => Assert.NotNull(slot.Accepted));
+    }
+
+    [Fact]
     public void ShowcaseNegotiatesAndDrawsAtWideAndNarrowSizes()
     {
         using var panel = new ShowcasePanel(new CrystalPanelServices());

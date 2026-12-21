@@ -22,6 +22,7 @@ public sealed class CrystalTabs : IDisposable
     private bool busy, pending, hasRequest, revealPending, disposed, disposePending;
     private SizeF previousHeaderSize;
     private TabHeaderPlacement placement;
+    private float? headerExtent;
 
     public CrystalTabs(ICrystalTabSource source, TabHeaderPlacement placement = TabHeaderPlacement.Top)
     {
@@ -61,7 +62,39 @@ public sealed class CrystalTabs : IDisposable
         }
     }
 
-    public CrystalListStyle HeaderStyle { get => headers.Style; set => headers.Style = value; }
+    /// <summary>Desired usable header cross-axis extent, excluding list padding
+    /// and scrollbar allowance. Null uses 38 pixels horizontally or 172 vertically.
+    /// The outer allocation is capped at half the available cross axis.</summary>
+    public float? HeaderExtent
+    {
+        get => headerExtent;
+        set
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (value is { } extent && (!float.IsFinite(extent) || extent <= 0))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            if (headerExtent == value) return;
+            headerExtent = value;
+            InvalidateHeaderGeometry();
+        }
+    }
+
+    public CrystalListStyle HeaderStyle
+    {
+        get => headers.Style;
+        set
+        {
+            var before = headers.Style.Padding;
+            headers.Style = value;
+            if (headers.Style.Padding != before) InvalidateHeaderGeometry();
+        }
+    }
+
+    private void InvalidateHeaderGeometry()
+    {
+        revealPending = true;
+        Host.InvalidateLayout();
+    }
     public CrystalScrollBarStyle ScrollBarStyle { get => headers.ScrollBarStyle; set => headers.ScrollBarStyle = value; }
     public Action<SKCanvas, CrystalListItemVisual>? DrawHeaderBackground { get => headers.DrawItemBackground; set => headers.DrawItemBackground = value; }
     public Action<SKCanvas, CrystalListItemVisual>? DrawHeaderOverlay { get => headers.DrawItemOverlay; set => headers.DrawItemOverlay = value; }
@@ -139,6 +172,7 @@ public sealed class CrystalTabs : IDisposable
         hasRequest = false;
         requested = null;
         bool membershipChanged = !items.SequenceEqual(next, ReferenceEqualityComparer.Instance);
+        bool stripVisibilityChanged = (items.Length == 0) != (next.Length == 0);
         if (membershipChanged)
         {
             foreach (var item in next)
@@ -155,6 +189,7 @@ public sealed class CrystalTabs : IDisposable
             if (target is not null) AcquireContent(target);
             contentHost.InvalidateLayout();
         }
+        if (stripVisibilityChanged) InvalidateHeaderGeometry();
         if (changed || membershipChanged || explicitRequest)
         {
             revealPending = true;
@@ -207,8 +242,12 @@ public sealed class CrystalTabs : IDisposable
 
     private IEnumerable<LayoutProposition> Suggest(LayoutParticipant owner, (float Width, float Height) size, LayoutOrientation orientation)
     {
-        float cross = Horizontal ? Math.Min(46, size.Height / 2) : Math.Min(180, size.Width / 2);
-        if (items.Length == 0) cross = 0;
+        // CrystalList may reserve its scrollbar after the first negotiation.
+        // Budget for that rail even when it is not currently visible, so a
+        // fixed-size header stays feasible and the content rectangle is stable.
+        float desired = headerExtent ?? (Horizontal ? 38 : 172);
+        float cross = items.Length == 0 ? 0 : (float)Math.Min(
+            headers.OuterCrossExtent(desired), (Horizontal ? size.Height : size.Width) / 2.0);
         var headerSize = Horizontal ? (size.Width, cross) : (cross, size.Height);
         var contentSize = Horizontal ? (size.Width, size.Height - cross) : (size.Width - cross, size.Height);
         var headerAt = placement switch { TabHeaderPlacement.Bottom => (0f, contentSize.Item2), TabHeaderPlacement.Right => (contentSize.Item1, 0f), _ => (0f, 0f) };
@@ -232,7 +271,10 @@ public sealed class CrystalTabs : IDisposable
     private void RevealSelected()
     {
         if (!revealPending || selected is null || !adapters.TryGetValue(selected, out var adapter) ||
-            headers.ViewportExtent <= 0 || headers.Arrangement?.Count != items.Length) return;
+            headers.ViewportExtent <= 0 || headers.Arrangement is not { } arrangement ||
+            arrangement.Count != items.Length) return;
+        int index = Array.FindIndex(items, item => ReferenceEquals(item, selected));
+        if (index < 0 || arrangement[index].Accepted is null) return;
         // List membership can be deferred during pointer callbacks. Retry on layout.
         if (headers.Reveal(adapter))
         {

@@ -48,9 +48,20 @@ when the removed item was last. Empty means no selection. Select(item) requires
 membership; SelectRelative(delta) wraps. Re-selecting the same successfully
 realized item does not release/reacquire it.
 
-Top, bottom, left and right use a single scrollable strip, with a capped
-cross-axis allocation (46 horizontal / 180 vertical, reduced for small
-windows). The remaining rectangle is negotiated with the selected content alone.
+Top, bottom, left and right use a single scrollable strip. HeaderExtent is
+the desired **usable cross-axis extent** (height for top/bottom, width for
+left/right), exclusive of CrystalList padding and scrollbar allowance.
+Null uses 38 or 172 respectively. The list supplies its actual two-sided
+padding and full possible scrollbar extent; the outer strip defaults to
+54 or 188 pixels with the default style. The scrollbar itself is still
+reserved and drawn only by CrystalList when needed. Budgeting for it keeps
+fixed-size headers feasible and the content boundary stable when overflow
+begins or ends. Without overflow the extra space is available to the headers.
+Set HeaderExtent to a larger positive finite value for taller/wider fixed
+headers; changing it or HeaderStyle padding invalidates parent layout.
+The outer strip remains capped at half the available cross axis, so a small
+window may still make fixed headers unfulfillable. Empty sources use no
+strip; the remaining rectangle is negotiated with the selected content alone.
 Selection and resizing reveal the selected header when space permits. Manual
 scrolling can temporarily hide it. Header layouts may use different extents;
 the author supplies meaningful partial offers for constrained space.

@@ -9,9 +9,9 @@ namespace CrystalCatalystLibrary.Tests;
 
 public sealed class TabsTests
 {
-    private sealed class Item(float width = 75, bool interactive = false) : ICrystalTabItem
+    private sealed class Item(float width = 75, bool interactive = false, bool fixedSize = false) : ICrystalTabItem
     {
-        public ILayoutParticipant HeaderLayout { get; } = new LayoutOfferParticipant((owner, offer, _) =>
+        public ILayoutParticipant HeaderLayout { get; } = fixedSize ? LayoutFulfillment.FixedSize((width, 32)) : new LayoutOfferParticipant((owner, offer, _) =>
         {
             float w = Math.Min(width, offer.Width ?? width), h = Math.Min(25, offer.Height ?? 25);
             return w > 0 && h > 0 ? [new(owner, (w, h), "Header")] : [];
@@ -162,6 +162,111 @@ public sealed class TabsTests
         Assert.Same(items[^1], tabs.SelectedItem);
         tabs.Dispose();
         Assert.All(items, item => { Assert.Equal(item.Headers, item.ReleasedHeaders); Assert.Equal(item.Contents, item.ReleasedContents); });
+    }
+
+    [Theory]
+    [InlineData(TabHeaderPlacement.Top)]
+    [InlineData(TabHeaderPlacement.Bottom)]
+    [InlineData(TabHeaderPlacement.Left)]
+    [InlineData(TabHeaderPlacement.Right)]
+    public void FixedHeadersRemainFeasibleThroughOverflowAndGeometryChanges(TabHeaderPlacement placement)
+    {
+        var source = new CrystalTabSource();
+        var items = Enumerable.Range(0, 8).Select(_ => new Item(125, fixedSize: true)).ToArray();
+        foreach (var item in items) source.Add(item);
+        using var tabs = new CrystalTabs(source, placement);
+        bool horizontal = placement is TabHeaderPlacement.Top or TabHeaderPlacement.Bottom;
+
+        // Actual strip allocation at the 1120 x 760 showcase's default size.
+        const float w = 588.8f, h = 220.88f;
+        Arrange(tabs, w, h);
+        RectangleF content = tabs.ContentBounds;
+        Assert.InRange(tabs.RealizedHeaderCount, 1, items.Length - 1);
+        Assert.Equal(1, items[0].Headers - items[0].ReleasedHeaders);
+        tabs.Select(items[^1]);
+        Assert.True(tabs.HeaderScrollOffset > 0);
+        Assert.Equal(1, items[^1].Headers - items[^1].ReleasedHeaders);
+
+        // Growing only the main axis removes the scrollbar without shifting
+        // the content boundary; shrinking reveals the selected tab again.
+        Arrange(tabs, horizontal ? 1100 : w, horizontal ? h : 600);
+        Assert.Equal(items.Length, tabs.RealizedHeaderCount);
+        Assert.Equal(0, tabs.HeaderScrollOffset);
+        Assert.Equal(horizontal ? content.Y : content.X, horizontal ? tabs.ContentBounds.Y : tabs.ContentBounds.X);
+        Assert.Equal(horizontal ? content.Height : content.Width, horizontal ? tabs.ContentBounds.Height : tabs.ContentBounds.Width);
+        Arrange(tabs, w, h);
+        Assert.True(tabs.HeaderScrollOffset > 0);
+        Assert.Equal(1, items[^1].Headers - items[^1].ReleasedHeaders);
+
+        // Collection mutations also toggle overflow without changing the
+        // outer strip or the selected content.
+        foreach (var item in items[..^1]) source.Remove(item);
+        Arrange(tabs, w, h);
+        Assert.Equal(0, tabs.HeaderScrollOffset);
+        Assert.Equal(1, tabs.RealizedHeaderCount);
+        Assert.Equal(content, tabs.ContentBounds);
+        foreach (var item in items[..^1]) source.Insert(0, item);
+        Arrange(tabs, w, h);
+        Assert.True(tabs.HeaderScrollOffset > 0);
+        Assert.Equal(1, items[^1].Headers - items[^1].ReleasedHeaders);
+        Assert.Equal(1, items[^1].Contents);
+
+        // Style and extent are geometry changes, even without outer resizing.
+        var old = tabs.Host.Accepted!;
+        tabs.HeaderStyle = tabs.HeaderStyle with { Padding = new SizeF(7, 11) };
+        Assert.False(old.IsCurrent);
+        Arrange(tabs, w, h);
+        tabs.HeaderExtent = horizontal ? 32 : 125;
+        Arrange(tabs, w, h);
+        Assert.Equal(horizontal ? 62f : 147f, horizontal ? tabs.HeaderBounds.Height : tabs.HeaderBounds.Width);
+        Assert.Equal(1, items[^1].Headers - items[^1].ReleasedHeaders);
+        tabs.HeaderExtent = 1;
+        Arrange(tabs, w, h);
+        Assert.Equal(0, tabs.RealizedHeaderCount);
+        tabs.HeaderExtent = null;
+        Arrange(tabs, w, h);
+        Assert.Equal(1, items[^1].Headers - items[^1].ReleasedHeaders);
+        Assert.Same(items[^1], tabs.SelectedItem);
+
+        foreach (var next in Enum.GetValues<TabHeaderPlacement>())
+        {
+            tabs.Placement = next;
+            Arrange(tabs, w, h);
+            Assert.True(tabs.HeaderScrollOffset > 0);
+            Assert.Equal(1, items[^1].Headers - items[^1].ReleasedHeaders);
+            Assert.Equal(1, items[^1].Contents);
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => tabs.HeaderExtent = float.NaN);
+        Assert.Throws<ArgumentOutOfRangeException>(() => tabs.HeaderExtent = -1);
+        tabs.Dispose();
+        Assert.All(items, item =>
+        {
+            Assert.Equal(item.Headers, item.ReleasedHeaders);
+            Assert.Equal(item.Contents, item.ReleasedContents);
+        });
+    }
+
+    [Fact]
+    public void StripAppearsAndDisappearsWhenMembershipBecomesNonemptyOrEmpty()
+    {
+        var source = new CrystalTabSource();
+        using var tabs = new CrystalTabs(source);
+        Arrange(tabs, 500, 200);
+        Assert.Equal(0, tabs.HeaderBounds.Height);
+        var empty = tabs.Host.Accepted!;
+        var item = new Item(125, fixedSize: true);
+        source.Add(item);
+        Assert.False(empty.IsCurrent);
+        Arrange(tabs, 500, 200);
+        Assert.Equal(1, tabs.RealizedHeaderCount);
+        var populated = tabs.Host.Accepted!;
+        source.Remove(item);
+        Assert.False(populated.IsCurrent);
+        Arrange(tabs, 500, 200);
+        Assert.Equal(0, tabs.HeaderBounds.Height);
+        Assert.Equal(item.Headers, item.ReleasedHeaders);
+        Assert.Equal(item.Contents, item.ReleasedContents);
     }
 
     [Fact]

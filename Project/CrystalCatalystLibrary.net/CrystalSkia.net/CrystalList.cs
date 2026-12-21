@@ -121,6 +121,15 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         }
     }
 
+    // Hosts that require a stable item cross extent can budget for the worst
+    // case without duplicating the list's padding or overflow policy.
+    internal double OuterCrossExtent(float itemCrossExtent)
+    {
+        float padding = strategy.Orientation == LayoutOrientation.Horizontal
+            ? style.Padding.Height : style.Padding.Width;
+        return (double)itemCrossExtent + 2.0 * padding + barExtent;
+    }
+
     public CrystalScrollBarStyle ScrollBarStyle { get => bar.Style; set { ThrowIfDisposed(); bar.Style = value; } }
     public ICrystalCursor? ScrollBarCursor { get => bar.Cursor; set { CheckCursor(value); bar.Cursor = value; } }
     public ICrystalCursor? Cursor { get => cursor.Provider; set { CheckCursor(value); cursor.Provider = value; } }
