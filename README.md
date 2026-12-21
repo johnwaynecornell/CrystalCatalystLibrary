@@ -1,5 +1,9 @@
 # CrystalCatalystLibrary
 
+[Upgrade notice · Infrastructure promotion](NOTICE.20261221.InfrastructurePromotion.md) — coordinated managed rebuild.
+
+[Crystal UI Showcase](Project/CrystalCatalystLibrary.net/CrystalUIShowcase/README.md) — live lock glyph, slider and tabs examples.
+
 [Upgrade notice · Native requirements](NOTICE.20261215.NativeRequirements.md) — Rebuild the managed tools before querying updated manifests.
 
 CrystalCatalystLibrary is a cross-platform native and managed windowing/rendering substrate.
