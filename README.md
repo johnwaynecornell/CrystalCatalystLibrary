@@ -2,7 +2,7 @@
 
 [Upgrade notice · Infrastructure promotion](NOTICE.20261221.InfrastructurePromotion.md) — coordinated managed rebuild.
 
-[Crystal UI Showcase](Project/CrystalCatalystLibrary.net/CrystalUIShowcase/README.md) — live lock glyph, slider and tabs examples.
+[Crystal UI Showcase](Project/CrystalCatalystLibrary.net/CrystalUIShowcase/README.md) — live lock glyph, slider, tabs and [composable parameter editor](Project/CrystalCatalystLibrary.net/docs/CrystalParameterEditors.md) examples.
 
 [Upgrade notice · Native requirements](NOTICE.20261215.NativeRequirements.md) — Rebuild the managed tools before querying updated manifests.
 

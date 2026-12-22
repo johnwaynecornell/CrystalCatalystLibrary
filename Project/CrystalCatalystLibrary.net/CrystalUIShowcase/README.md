@@ -24,3 +24,15 @@ launcher (Windows or Linux). The native host must already be built.
 The headless draw test is in CrystalCatalystLibrary.Tests. The showcase
 does not replace the standalone [glyph](../docs/CrystalLockGlyph.md),
 [slider](../docs/CrystalSlider.md) and [tabs](../docs/CrystalTabs.md) contracts.
+
+## Parameter editor page
+
+Select **Switch showcase page** at the upper right. The three presentations
+share one unrestricted finite float. Enter 2.5, then an incomplete minus sign;
+the other presentations and committed-value label must retain 2.5. Step or
+drag another presentation to replace the draft, or use Set 1.5 externally.
+Try tab focus and keyboard editing on both platforms. The WaveSettings record
+is defined by the Showcase, not CrystalSkia: move amplitude/period and toggle
+symmetry; the graph and committed summary must follow. Resize the window,
+switch back to the first page and repeat the old glyph/slider/tabs smoke.
+See [parameter editor contracts](../docs/CrystalParameterEditors.md).
