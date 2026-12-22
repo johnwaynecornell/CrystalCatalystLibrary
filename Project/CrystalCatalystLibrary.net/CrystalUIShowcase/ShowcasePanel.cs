@@ -26,7 +26,9 @@ public sealed class ShowcasePanel : ICrystalPanel
     private bool locked = true, alternate, syncing, invalid;
     private float value = 1.5f;
     private int nextTab, headerAcquires, headerReleases, contentAcquires, contentReleases;
-    private bool disposed;
+    private bool disposed, showParameters;
+    private readonly ParameterShowcase parameterShowcase;
+    private readonly CrystalButton pageButton;
     private static readonly SKColor Cyan = new(91, 210, 224);
     private static readonly SKColor Gold = new(240, 181, 93);
     private static readonly SKColor Background = new(21, 28, 38);
@@ -36,6 +38,15 @@ public sealed class ShowcasePanel : ICrystalPanel
         Host = new(new LayoutParticipant(Suggest, Arrange)) { Background = Background };
         notes = Fill("Explanations", r => notesBounds = r);
         Host.Bind(notes, DrawNotes);
+        parameterShowcase = new(renderer, services);
+        resources.Add(parameterShowcase);
+        Host.Bind(parameterShowcase.Host);
+        pageButton = Button("Switch showcase page", () =>
+        {
+            showParameters = !showParameters;
+            Host.InvalidateLayout();
+            RedrawRequested?.Invoke();
+        });
 
         lockImage = new CrystalImage(CrystalLockGlyph.CreateImage(locked, Cyan), ownsImage: true);
         resources.Add(lockImage);
@@ -93,7 +104,7 @@ public sealed class ShowcasePanel : ICrystalPanel
     public CrystalLayoutHost Host { get; }
     public event Action? RedrawRequested;
     event Action? ICrystalInvalidation.LayoutChanged { add { } remove { } }
-    public void AfterIdle() { if (entry.IsFocused) RedrawRequested?.Invoke(); }
+    public void AfterIdle() { if (Host.FocusedLeaf is CrystalTextEditor) RedrawRequested?.Invoke(); }
 
     private CrystalButton Button(string name, Action action)
     {
@@ -119,7 +130,7 @@ public sealed class ShowcasePanel : ICrystalPanel
     // navigation and slider/button gestures to the ordinary host key routing.
     public bool Handle(CrystalPanelKey key)
     {
-        if (!entry.IsFocused || key.Control || key.OtherModifiers) return false;
+        if (Host.FocusedLeaf is not CrystalTextEditor focused || focused.IsReadOnly || key.Control || key.OtherModifiers) return false;
         int code = (int)key.Key;
         if (key.Key is >= KeyCode.KP_0 and <= KeyCode.KP_9)
             code = '0' + code - (int)KeyCode.KP_0;
@@ -131,7 +142,7 @@ public sealed class ShowcasePanel : ICrystalPanel
         else if (OperatingSystem.IsWindows() ? code >= 0xfe00 : code > 0xff) return false;
         if (!Rune.TryCreate(code, out var rune) || Rune.IsControl(rune) || code is 0x2028 or 0x2029)
             return false;
-        entry.TextInput(rune.ToString());
+        focused.TextInput(rune.ToString());
         return true;
     }
 
@@ -196,6 +207,15 @@ public sealed class ShowcasePanel : ICrystalPanel
         float w = Math.Max(0, size.Width), h = Math.Max(0, size.Height);
         bool wide = w >= 760;
         float top = Math.Min(44, h), avail = h - top;
+        if (pageButton.Layout.Suggest((Math.Min(200, w), top)).FirstOrDefault() is { } page)
+            slots.Add(new(page, (Math.Max(0, w - 205), 0)));
+        if (showParameters)
+        {
+            if (parameterShowcase.Host.Layout.Suggest((w, avail)).FirstOrDefault() is { } editorPage)
+                slots.Add(new(editorPage, (0, top)));
+            yield return new(owner, size, "Parameter showcase", orientation, slots);
+            yield break;
+        }
         float a = avail * .27f, b = avail * .30f, c = avail - a - b;
         float specimen = wide ? w * .54f : w;
         Section(top, a, out var lockSpec, out _);
