@@ -285,6 +285,66 @@ public sealed class CrystalPanelSessionTests
         Assert.False(commands[^1].Control);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FocusedEditorClaimsCtrlAAndAltGrTextIsNotACommand(bool multiline)
+    {
+        using var panel = new EditorProbePanel(multiline);
+        int commands = 0;
+        using var session = new CrystalPanelSession(panel, false, new()
+        {
+            HandleCommand = _ => { commands++; return true; }
+        }, () => { }, _ => { });
+        session.Resize(300, 100);
+        session.FocusRoot();
+        Assert.Same(panel.Editor, panel.Host.FocusedLeaf);
+        session.KeyDown(KeyCode.Control_Right);
+        session.KeyDown(KeyCode.Shift_Left);
+        session.KeyDown(KeyCode.A);
+        Assert.Equal(panel.Editor.Text, panel.Editor.SelectedText);
+        Assert.Equal(0, commands);
+        session.KeyUp(KeyCode.Shift_Left);
+        session.KeyDown(KeyCode.Alt_Right);
+        session.KeyDown((KeyCode)0x020020ac); // Windows translated AltGr text
+        Assert.Equal("€", panel.Editor.Text);
+        Assert.Equal(0, commands);
+        session.KeyUp(KeyCode.Alt_Right);
+        session.KeyUp(KeyCode.Control_Right);
+        panel.Editor.IsReadOnly = true;
+        session.KeyDown(KeyCode.Control_Left);
+        session.KeyDown(KeyCode.A);
+        session.KeyDown(KeyCode.X);
+        Assert.Equal("€", panel.Editor.Text);
+        Assert.Equal("€", panel.Editor.SelectedText);
+        session.FocusLost();
+        session.FocusRoot();
+        session.KeyDown(KeyCode.F2);
+        Assert.Equal(1, commands);
+    }
+
+    private sealed class EditorProbePanel : ICrystalPanel
+    {
+        internal CrystalTextEditor Editor { get; }
+        public CrystalLayoutHost Host { get; }
+        public event Action? LayoutChanged { add { } remove { } }
+        public event Action? RedrawRequested { add { } remove { } }
+        public EditorProbePanel(bool multiline)
+        {
+            Editor = new CrystalTextEditor(RectangleF.Empty) { MultiLine = multiline, Text = multiline ? "one\ntwo" : "one two" };
+            var editorLayout = new LayoutParticipant((owner, offer, _) =>
+                [new LayoutProposition(owner, offer, "Editor")],
+                (plan, at) => Editor.Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
+            var layout = new LayoutParticipant((owner, offer, _) =>
+                [new LayoutProposition(owner, offer, "Editor host",
+                    children: [new(editorLayout.Suggest(offer).Single(), (0, 0))])],
+                (plan, _) => new LayoutPlacement(plan.Children[0].Proposition, (0, 0)).Arrange());
+            Host = new CrystalLayoutHost(layout);
+            Host.Bind(editorLayout, Editor);
+        }
+        public void Dispose() { Host.Dispose(); Editor.Dispose(); }
+    }
+
     [Fact]
     public void IdleDispatchesOnceThenLetsThePanelRequestOnlyNecessaryFrames()
     {

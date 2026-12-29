@@ -127,22 +127,93 @@ clipboard accessors available as patterns for future toolbars.
 
 ## Semantic JSON interchange
 
-The existing `GetClipboard(format)`/text binding supports these string formats:
+The existing string binding supports generic JSON and vendor MIME names ending
+in `+json`. Such a binding offers UTF-8 vendor JSON, generic JSON and ordinary
+plain text, and reads them in that order (including plain-text aliases).
+Consumers should use explicit descriptors below to own the fallback policy.
+Always validate document format/version/content; MIME labels are not proof of
+validity. CrystalCatalyst does not interpret JSON itself.
 
-- `application/json`
-- `application/vnd.newage.palette+json`
-- `application/vnd.newage.operation-preset+json`
+## Consumer-defined representations
 
-Writing a vendor format offers the same UTF-8 JSON in the vendor format,
-generic JSON and ordinary plain text. Generic JSON offers JSON and plain text.
-Reading prefers the requested representation, then generic JSON, then supported
-plain-text aliases. Always validate the payload's format/version/contents:
-clipboard MIME labels are not proof of validity. The binding does not interpret
-JSON itself. Existing text and PNG semantics remain unchanged.
+No global registration is needed. A composer supplies a reusable descriptor:
 
-Windows registers these identifiers in the existing native data-object markup
-table and transfers them as NUL-terminated UTF-8 markup. Wayland's native
-multi-representation backend carries the MIME names directly; the legacy
-utility fallback may expose only plain text. No new native dependency or
-clipboard service interface is required. Rebuild the Windows native library
-as well as managed CrystalSkia before cross-platform smoke testing.
+```csharp
+var specimen = new CrystalClipboardTextFormat(
+    "application/vnd.example.specimen+json",
+    readFallbacks: ["application/json", "text/plain"],
+    offerAliases: ["application/json", "text/plain"]);
+var binding = services.GetClipboardText?.Invoke(specimen);
+if (binding is not null)
+{
+    binding.Value = """{"name":"Snow 雪"}""";
+    string? restored = binding.Value; // typed first, then generic, then plain
+}
+var formats = services.ClipboardFormats?.Invoke();
+```
+
+Each read queries the current selection; each write offers the primary format
+and explicit aliases simultaneously. Consumers validate the content regardless
+of format advertised. Plain fallback includes existing X11 text aliases.
+The old string binding remains available (including generic +json convention);
+new consumers should prefer descriptors for explicit policy. The demo's
+**Specimen JSON** mode defines its own descriptor and **Formats** discovers
+the currently offered representations.
+
+For raw bytes use `WriteClipboardData` and `ReadClipboardData` with an ordered
+list of names. No decoding occurs there; a missing representation returns null.
+For example:
+
+```csharp
+services.WriteClipboardData?.Invoke(new Dictionary<string, byte[]>
+{
+    ["application/vnd.example.blob"] = [0, 1, 0, 255, 0]
+});
+var payload = services.ReadClipboardData?.Invoke(["application/vnd.example.blob"]);
+```
+
+Use stable lowercase MIME type/subtype names (portable ASCII token subset,
+maximum 200 characters, no parameters). A descriptor copies its alias lists,
+the transfer snapshots offered arrays, and reads return independent byte arrays.
+Access is on the window thread; the window owns clipboard lifetime.
+Native Wayland and X11 carry custom MIME/atom names directly. The legacy
+Wayland utility fallback may offer only one representation. Windows dynamically
+registers portable names on demand and discovers registered formats by name,
+not a list of application-specific names. Standard Unicode, HTML, RTF, file
+and image conversions are unchanged. Text MIME types, JSON/+json, SVG and
++xml retain NUL-terminated registered MIME representations (RTF keeps its
+traditional native name). They are text, not binary containers.
+
+Other portable MIME names use the registered Windows name
+`CrystalCatalyst.Bytes.v1:<mime>`: an unsigned little-endian 64-bit logical
+length followed by exactly that many bytes. This preserves empty and embedded/
+trailing zero bytes despite HGLOBAL allocation padding. External unframed
+registered MIME data may be read as the full HGLOBAL allocation (including
+possible padding); use the framed convention for an exact raw-byte contract.
+Windows registered names are session resources: reuse stable identities, don't
+generate names per document. Do not use text formats for arbitrary bytes.
+
+## Keyboard consistency
+
+On Windows, Ctrl+letter is translated before ToUnicodeEx can convert it to
+a C0 character. Both Ctrl keys and Ctrl+Shift use the lowercase command identity.
+Right Alt with Ctrl may yield actual AltGr text; native translation marks that
+scalar separately and the panel forwards it as text rather than an accelerator.
+Left Alt/Ctrl+Alt command routing and WM_SYSKEY default handling are retained.
+The existing callback is still scalar-oriented, not a complete IME/dead-key
+composition API. Focus loss clears tracked modifiers. Focused controls may
+implement ICrystalShortcutTarget to claim a supported shortcut before a panel
+command; CrystalTextEditor claims its existing editing commands, including
+read-only select/copy. Unclaimed application accelerators retain their policy.
+
+Smoke in ClipboardDemo and ImageLab on Wayland and Windows: select partial
+text then Ctrl+A in single/multiline fields, Ctrl+C/X/V, Ctrl+Insert and
+Shift+Insert, Ctrl+Shift arrows/Home/End, Ctrl+Enter, Tab/Shift+Tab,
+read-only fields, both Ctrl keys, release ordering and focus loss, AltGr
+where the installed keyboard layout supplies it, Alt+F4, popup dismissal and
+focus return. Copy/specimen/read/Formats, paste JSON into an ordinary editor,
+copy generic or plain JSON back, close the producing window and paste again.
+Exercise the palette and operation-preset popup in ImageLab in both directions.
+Native test_keycodes drives actual Windows window messages with Ctrl state;
+test_clipboard_persistence tests dynamically registered text, binary and empty
+representations. Run native and managed registered suites in the usual lanes.
