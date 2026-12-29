@@ -159,6 +159,14 @@ public sealed class CrystalPanelWindow : IDisposable
         {
             RequestClose = RequestClose,
             GetClipboard = type => closed ? null : bindings.GetText(type),
+            GetClipboardText = descriptor => closed ? null : bindings.GetText(descriptor),
+            ClipboardFormats = () => WithClipboard(transfer => transfer.Formats(), writing: false),
+            ReadClipboardData = formats => WithClipboard(transfer => transfer.Read(formats), writing: false),
+            WriteClipboardData = formats =>
+            {
+                foreach (var name in formats.Keys) CrystalClipboardTextFormat.ValidateName(name);
+                WithClipboard(transfer => { transfer.Write(formats); return true; }, writing: true);
+            },
             GetImageClipboard = () => closed ? null : bindings.GetImage(),
             ReadClipboard = () =>
             {

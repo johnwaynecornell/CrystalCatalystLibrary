@@ -1,3 +1,5 @@
+#include <cstring>
+#include <cstdint>
 #include <vector>
 #include <ShlObj_core.h>
 #include <iostream>
@@ -292,27 +294,48 @@ ULONG SimpleDataObject::Release() {
 }
 
 // Registered formats whose clipboard representation is a NUL-terminated byte string.
-static const struct { const char* mime; const char* native; } clipboardMarkup[] = {
-    {"text/rtf", "Rich Text Format"},
-    {"image/svg+xml", "image/svg+xml"},
-    {"application/json", "application/json"},
-    {"application/vnd.newage.palette+json", "application/vnd.newage.palette+json"},
-    {"application/vnd.newage.operation-preset+json", "application/vnd.newage.operation-preset+json"}
-};
+// Standard registered markup retains its historical native names and NUL
+// termination. Arbitrary MIME byte formats use a length-framed native name:
+// GlobalSize can exceed the requested allocation, so padding is not data.
+static constexpr char bytePrefix[] = "CrystalCatalyst.Bytes.v1:";
+
+static bool PortableMime(const std::string& mime)
+{
+    if (mime.size() < 3 || mime.size() > 200 || mime.front() == '/' || mime.back() == '/') return false;
+    unsigned slashes = 0;
+    for (char c : mime) {
+        if (c == '/') { ++slashes; continue; }
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            std::strchr("!#$&^_.+-", c))) return false;
+    }
+    return slashes == 1;
+}
+
+static bool TextMime(const std::string& mime)
+{
+    return mime.compare(0, 5, "text/") == 0 || mime == "application/json" ||
+        mime == "application/rtf" || mime == "image/svg+xml" ||
+        (mime.size() > 5 && mime.compare(mime.size() - 5, 5, "+json") == 0) ||
+        (mime.size() > 4 && mime.compare(mime.size() - 4, 4, "+xml") == 0);
+}
 
 static UINT ClipboardMarkupFormat(const std::string& mime)
 {
-    for (const auto& item : clipboardMarkup)
-        if (mime == item.mime) return RegisterClipboardFormatA(item.native);
-    return 0;
+    if (!PortableMime(mime)) return 0;
+    if (mime == "text/rtf") return RegisterClipboardFormatA("Rich Text Format");
+    return RegisterClipboardFormatA((TextMime(mime) ? mime : bytePrefix + mime).c_str());
 }
 
-static const char* ClipboardMarkupMime(UINT format)
+// Reverse lookup only: discovery never registers external or unused names.
+static std::string ClipboardMarkupMime(UINT format)
 {
-    if (!format) return nullptr;
-    for (const auto& item : clipboardMarkup)
-        if (format == RegisterClipboardFormatA(item.native)) return item.mime;
-    return nullptr;
+    char name[256] = {};
+    if (!GetClipboardFormatNameA(format, name, sizeof(name))) return {};
+    std::string native(name);
+    if (native == "Rich Text Format") return "text/rtf";
+    if (native.compare(0, sizeof(bytePrefix) - 1, bytePrefix) == 0)
+        native.erase(0, sizeof(bytePrefix) - 1);
+    return PortableMime(native) ? native : std::string{};
 }
 
 HGLOBAL DataInterchange_MakeHGLOBAl(P_INSTANCE(DataInterchange) dataInterchange, utf8_string_struct format, UINT *cfFormat)
@@ -385,11 +408,20 @@ HGLOBAL DataInterchange_MakeHGLOBAl(P_INSTANCE(DataInterchange) dataInterchange,
                 GlobalUnlock(hGlobal);
             }
         }
-    } else if (ClipboardMarkupFormat(f)) {
-        hGlobal = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, size + 1);
+    } else if (PortableMime(f) && f != "image/png" && f != "image/bmp" && f != "text/file-uri") {
+        const bool text = TextMime(f);
+        const size_t overhead = text ? 1 : sizeof(uint64_t);
+        if (size > SIZE_MAX - overhead) return nullptr;
+        hGlobal = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, size + overhead);
         if (hGlobal) {
             if (void* target = GlobalLock(hGlobal)) {
-                memcpy(target, data_ptr, size);
+                if (text) {
+                    memcpy(target, data_ptr, size);
+                } else {
+                    const uint64_t length = size;
+                    memcpy(target, &length, sizeof(length));
+                    memcpy(static_cast<char*>(target) + sizeof(length), data_ptr, size);
+                }
                 GlobalUnlock(hGlobal);
             } else {
                 GlobalFree(hGlobal);
@@ -483,6 +515,8 @@ HRESULT SimpleDataObject::GetData(FORMATETC *pFormatEtc, STGMEDIUM *pMedium) {
     P_INSTANCE(void)data_ptr = nullptr;
     size_t size = 0;
 
+    if (QueryGetData(pFormatEtc) != S_OK) return DV_E_FORMATETC;
+    const auto registeredMime = ClipboardMarkupMime(pFormatEtc->cfFormat);
     if (pFormatEtc->cfFormat == CF_UNICODETEXT) {
         format = "text/plain";
     } else if (pFormatEtc->cfFormat == RegisterClipboardFormat(CFSTR_HTML)) {
@@ -493,8 +527,8 @@ HRESULT SimpleDataObject::GetData(FORMATETC *pFormatEtc, STGMEDIUM *pMedium) {
         format = "image/png";
     } else if (pFormatEtc->cfFormat == CF_DIB || pFormatEtc->cfFormat == CF_DIBV5) {
         format = "image/bmp";
-    } else if (const char* mime = ClipboardMarkupMime(pFormatEtc->cfFormat)) {
-        format = mime;
+    } else if (!registeredMime.empty()) {
+        format = registeredMime.c_str();
     } else {
         return DV_E_FORMATETC;
     }
@@ -682,7 +716,9 @@ HRESULT DataInterchange_ReadFormats(P_INSTANCE(DataInterchange) data, IDataObjec
                     else if (fmt.cfFormat == CF_HDROP) my_type = "text/file-uri";
                     else if (fmt.cfFormat == cf_png) my_type = "image/png";
                     else if (fmt.cfFormat == CF_DIB || fmt.cfFormat == CF_DIBV5) my_type = "image/bmp";
-                    else if (const char* mime = ClipboardMarkupMime(fmt.cfFormat)) my_type = mime;
+                    const auto registeredMime = ClipboardMarkupMime(fmt.cfFormat);
+                    if (my_type == nullptr && !registeredMime.empty() && (fmt.tymed & TYMED_HGLOBAL))
+                        my_type = registeredMime.c_str();
 
                     name[0] = 0;
                     if (GetClipboardFormatNameA(fmt.cfFormat, name, 1023) > 0) {
@@ -747,17 +783,16 @@ HRESULT DataInterchange_ReadFormats(P_INSTANCE(DataInterchange) data, IDataObjec
         }
     }
 
-    for (const auto& item : clipboardMarkup) {
-        UINT format = RegisterClipboardFormatA(item.native);
-        if (!format || DataInterchange_FormatExists(data, item.mime)) continue;
-        FORMATETC available = { static_cast<CLIPFORMAT>(format), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
-        if ((pDataObject && pDataObject->QueryGetData(&available) == S_OK) ||
-            (data->selection_type == DataInterchange::E_CLIPBOARD && IsClipboardFormatAvailable(format)))
-            DataInterchange_FormatAdd(data, item.mime);
-    }
-
-    // Also check standard Win32 clipboard formats if this is a clipboard operation
+    // Clipboard owners need not expose all Win32 formats via OLE enumeration.
     if (data->selection_type == DataInterchange::E_CLIPBOARD) {
+        if (OpenClipboard(nullptr)) {
+            for (UINT id = EnumClipboardFormats(0); id; id = EnumClipboardFormats(id)) {
+                const auto mime = ClipboardMarkupMime(id);
+                if (!mime.empty() && !DataInterchange_FormatExists(data, mime.c_str()))
+                    DataInterchange_FormatAdd(data, mime.c_str());
+            }
+            CloseClipboard();
+        }
         if (!DataInterchange_FormatExists(data, "text/file-uri") && IsClipboardFormatAvailable(CF_HDROP)) {
             DataInterchange_FormatAdd(data, "text/file-uri");
         }
@@ -803,8 +838,16 @@ void DataInterchange_Select(P_INSTANCE(DataInterchange) data, utf8_string_struct
         return;
     }
 
-    STGMEDIUM stg;
-    HRESULT hr = ((IDataObject *)data->context)->GetData(&fmt, &stg);
+    STGMEDIUM stg = {};
+    bool framed = PortableMime(f) && !TextMime(f) && f != "image/png" && f != "image/bmp";
+    HRESULT hr = fmt.cfFormat ? ((IDataObject *)data->context)->GetData(&fmt, &stg) : DV_E_FORMATETC;
+    if (FAILED(hr) && framed) {
+        // External applications may publish the bare registered MIME name.
+        // Their HGLOBAL does not communicate a logical byte length.
+        fmt.cfFormat = static_cast<CLIPFORMAT>(RegisterClipboardFormatA(f.c_str()));
+        hr = fmt.cfFormat ? ((IDataObject *)data->context)->GetData(&fmt, &stg) : DV_E_FORMATETC;
+        framed = false;
+    }
 
     if (SUCCEEDED(hr)) {
         if (f == "text/plain") {
@@ -831,9 +874,21 @@ void DataInterchange_Select(P_INSTANCE(DataInterchange) data, utf8_string_struct
                 DataInterchange_SelectionSet(data, format, (P_INSTANCE(void))fragment, fragment_size);
                 GlobalUnlock(stg.hGlobal);
             }
-        } else if (ClipboardMarkupFormat(f)) {
-            if (char* text = static_cast<char*>(GlobalLock(stg.hGlobal))) {
-                DataInterchange_SelectionSet(data, format, text, strnlen(text, GlobalSize(stg.hGlobal)));
+        } else if (PortableMime(f) && f != "image/png" && f != "image/bmp" && f != "text/file-uri") {
+            if (char* bytes = static_cast<char*>(GlobalLock(stg.hGlobal))) {
+                const size_t capacity = GlobalSize(stg.hGlobal);
+                if (TextMime(f)) {
+                    DataInterchange_SelectionSet(data, format, bytes, strnlen(bytes, capacity));
+                } else if (framed) {
+                    uint64_t length = 0;
+                    if (capacity >= sizeof(length)) memcpy(&length, bytes, sizeof(length));
+                    if (capacity >= sizeof(length) && length <= capacity - sizeof(length))
+                        DataInterchange_SelectionSet(data, format, bytes + sizeof(length), static_cast<size_t>(length));
+                    else
+                        handleDataInterchangeError(data->m_handle, data, "Invalid CrystalCatalyst byte format length.");
+                } else {
+                    DataInterchange_SelectionSet(data, format, bytes, capacity);
+                }
                 GlobalUnlock(stg.hGlobal);
             }
         } else if (f == "image/png") {
