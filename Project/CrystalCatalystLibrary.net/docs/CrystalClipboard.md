@@ -124,3 +124,25 @@ FlowLayout. The editors and previews use a StripLayout. The panel tracks
 the selected type and uses the same read and write commands for each
 selection. This leaves the grouping, selection styling, and retained
 clipboard accessors available as patterns for future toolbars.
+
+## Semantic JSON interchange
+
+The existing `GetClipboard(format)`/text binding supports these string formats:
+
+- `application/json`
+- `application/vnd.newage.palette+json`
+- `application/vnd.newage.operation-preset+json`
+
+Writing a vendor format offers the same UTF-8 JSON in the vendor format,
+generic JSON and ordinary plain text. Generic JSON offers JSON and plain text.
+Reading prefers the requested representation, then generic JSON, then supported
+plain-text aliases. Always validate the payload's format/version/contents:
+clipboard MIME labels are not proof of validity. The binding does not interpret
+JSON itself. Existing text and PNG semantics remain unchanged.
+
+Windows registers these identifiers in the existing native data-object markup
+table and transfers them as NUL-terminated UTF-8 markup. Wayland's native
+multi-representation backend carries the MIME names directly; the legacy
+utility fallback may expose only plain text. No new native dependency or
+clipboard service interface is required. Rebuild the Windows native library
+as well as managed CrystalSkia before cross-platform smoke testing.

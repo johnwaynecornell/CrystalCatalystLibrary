@@ -51,6 +51,27 @@ public sealed class CrystalClipboardTests
         Assert.Empty(backend.Errors);
     }
 
+    [Theory]
+    [InlineData("application/vnd.newage.palette+json")]
+    [InlineData("application/vnd.newage.operation-preset+json")]
+    public void JsonOffersTypedGenericAndPlainTextAndPrefersTyped(string type)
+    {
+        var backend = new Backend();
+        const string json = "{\"name\": \"雪 🙂\"}\n";
+        var binding = backend.Bindings.GetText(type)!;
+        binding.Value = json;
+        Assert.Equal(3, backend.Payloads.Count);
+        Assert.Equal(json, backend.Bindings.GetText("text")!.Value);
+        Assert.Equal(json, backend.Bindings.GetText("application/json")!.Value);
+        backend.Payloads["text/plain"] = Encoding.UTF8.GetBytes("plain");
+        backend.Payloads["application/json"] = Encoding.UTF8.GetBytes("generic");
+        Assert.Equal(json, binding.Value);
+        backend.Payloads.Remove(type);
+        Assert.Equal("generic", binding.Value);
+        backend.Payloads.Remove("application/json");
+        Assert.Equal("plain", binding.Value);
+    }
+
     [Fact]
     public void LegacyFormatsAndFileListsHaveExplicitConversion()
     {
