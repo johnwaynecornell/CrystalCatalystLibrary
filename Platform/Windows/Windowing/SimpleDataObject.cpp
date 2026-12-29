@@ -294,7 +294,10 @@ ULONG SimpleDataObject::Release() {
 // Registered formats whose clipboard representation is a NUL-terminated byte string.
 static const struct { const char* mime; const char* native; } clipboardMarkup[] = {
     {"text/rtf", "Rich Text Format"},
-    {"image/svg+xml", "image/svg+xml"}
+    {"image/svg+xml", "image/svg+xml"},
+    {"application/json", "application/json"},
+    {"application/vnd.newage.palette+json", "application/vnd.newage.palette+json"},
+    {"application/vnd.newage.operation-preset+json", "application/vnd.newage.operation-preset+json"}
 };
 
 static UINT ClipboardMarkupFormat(const std::string& mime)

@@ -12,13 +12,19 @@ internal sealed class CrystalClipboardBindings(
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly Encoding RtfBytes = Encoding.GetEncoding(28591,
         EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+    private static readonly string[] PlainFormats = ["text/plain", "text/plain;charset=utf-8", "UTF8_STRING", "STRING", "TEXT"];
     private static readonly string[] RasterFormats = ["image/png", "image/bmp", "image/jpeg", "image/webp", "image/gif"];
 
     internal BoundVar<string?>? GetText(string type)
     {
-        string[]? formats = type?.Trim().ToLowerInvariant() switch
+        string? requested = type?.Trim().ToLowerInvariant();
+        bool json = requested is "application/json" or "application/vnd.newage.palette+json" or "application/vnd.newage.operation-preset+json";
+        string[]? formats = requested switch
         {
-            "text" => ["text/plain", "text/plain;charset=utf-8", "UTF8_STRING", "STRING", "TEXT"],
+            "text" => PlainFormats,
+            "application/json" => ["application/json", .. PlainFormats],
+            "application/vnd.newage.palette+json" or "application/vnd.newage.operation-preset+json" =>
+                [requested, "application/json", .. PlainFormats],
             "html" => ["text/html", "HTML", "HTML_TEXT"],
             "rtf" => ["text/rtf", "application/rtf", "text/richtext", "Rich Text Format"],
             "svg" => ["image/svg+xml", "image/svg"],
@@ -36,6 +42,11 @@ internal sealed class CrystalClipboardBindings(
                 var encoding = format == "text/rtf" ? RtfBytes : Utf8;
                 var bytes = encoding.GetBytes(value);
                 var representations = new Dictionary<string, byte[]> { [format] = bytes };
+                if (json)
+                {
+                    representations["application/json"] = bytes;
+                    representations["text/plain"] = bytes;
+                }
                 if (format == "text/rtf" && OperatingSystem.IsLinux())
                     representations["application/rtf"] = bytes;
                 write(representations);
