@@ -232,7 +232,7 @@ static void testWindowsFiles() {
     handle->crystal_window->callbacks.on_clipboard_provide_chosen = [](WindowHandle*, DataInterchange* data, utf8_string_struct name) {
         std::string bytes;
         if (std::string(name.c_str) == "application/vnd.example.specimen") bytes = std::string("A\0B\0", 4);
-        else if (std::string(name.c_str) != "application/vnd.example.empty") bytes = "{\"specimen\":true}";
+        else if (std::string(name.c_str) != "application/vnd.example.empty") bytes = "{\"specimen\":\"\xE9\x9B\xAA\"}";
         DataInterchange_SelectionSet(data, name, (void*)bytes.data(), bytes.size());
     };
     lastError.clear();
@@ -244,13 +244,13 @@ static void testWindowsFiles() {
     for (const char* name : {jsonMime, binaryMime, emptyMime, "text/plain"})
         assert(DataInterchange_FormatExists(customPaste, name));
     DataInterchange_Select(customPaste, jsonMime);
-    checkPayload(customPaste, "{\"specimen\":true}");
+    checkPayload(customPaste, "{\"specimen\":\"\xE9\x9B\xAA\"}");
     DataInterchange_Select(customPaste, binaryMime);
     checkPayload(customPaste, std::string("A\0B\0", 4));
     DataInterchange_Select(customPaste, emptyMime);
     checkPayload(customPaste, "");
     DataInterchange_Select(customPaste, "text/plain");
-    checkPayload(customPaste, "{\"specimen\":true}");
+    checkPayload(customPaste, "{\"specimen\":\"\xE9\x9B\xAA\"}");
     assert(lastError.empty());
     DataInterchange_Free(customPaste);
     delete TheApplication;

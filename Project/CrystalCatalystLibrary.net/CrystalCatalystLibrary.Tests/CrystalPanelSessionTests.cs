@@ -299,6 +299,9 @@ public sealed class CrystalPanelSessionTests
         session.Resize(300, 100);
         session.FocusRoot();
         Assert.Same(panel.Editor, panel.Host.FocusedLeaf);
+        panel.Editor.KeyDown(KeyCode.Home, false, true);
+        panel.Editor.KeyDown(KeyCode.Right, true, false);
+        Assert.Equal("o", panel.Editor.SelectedText);
         session.KeyDown(KeyCode.Control_Right);
         session.KeyDown(KeyCode.Shift_Left);
         session.KeyDown(KeyCode.A);

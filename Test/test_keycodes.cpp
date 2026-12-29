@@ -173,6 +173,22 @@ static void testEvents(const std::map<std::string, int32_t>& keys) {
     send('C', 0x2E, false, keys.at("C"), false, false, VK_RCONTROL);
     send('V', 0x2F, false, keys.at("V"), false, false, VK_LCONTROL);
     assert(SetKeyboardState(originalState));
+
+    // Where the German layout is installed, exercise the real ToUnicodeEx
+    // AltGr path (Q produces @), not only the pure scalar tagging helper.
+    const HKL german = LoadKeyboardLayoutW(L"00000407", 0);
+    if (german && LOWORD(reinterpret_cast<uintptr_t>(german)) == 0x0407 &&
+        ActivateKeyboardLayout(german, 0) && GetKeyboardLayout(0) == german) {
+        BYTE state[256] = {};
+        state[VK_CONTROL] = state[VK_LCONTROL] = 0x80;
+        state[VK_MENU] = state[VK_RMENU] = 0x80;
+        assert(SetKeyboardState(state));
+        pressed.clear();
+        LPARAM info = 1 | (static_cast<LPARAM>(0x10) << 16) | (static_cast<LPARAM>(1) << 29);
+        SendMessage(window->hwnd, WM_SYSKEYDOWN, 'Q', info);
+        assert(pressed == std::vector<int32_t>{WindowsComposedText('@')});
+        assert(SetKeyboardState(originalState));
+    }
     assert(ActivateKeyboardLayout(originalLayout, 0));
 #endif
     delete TheApplication;
