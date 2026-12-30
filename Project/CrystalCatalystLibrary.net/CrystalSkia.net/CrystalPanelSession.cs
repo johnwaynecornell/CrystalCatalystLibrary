@@ -404,7 +404,9 @@ internal sealed class CrystalPanelSession : IDisposable
     {
         if (frame is not { } bitmap || layoutPending || root.Accepted is null ||
             (point is { } p && !root.Bounds.Contains(p))) return false;
-        if (CrystalContextRequest.From(root, point) is not { } request) return false;
+        var resolution = CrystalContextRequest.From(root, point, null);
+        if (resolution.Declined) return true;
+        if (resolution.Request is not { } request) return false;
         var original = root.Bounds;
         var routed = request.Through(root, () => root.AcceptsInput && root.Bounds == original && !disposed,
             () => input.SetFocus(root));

@@ -5,8 +5,8 @@ capabilities are offered, authority is delegated, composition determines behavio
 
 ## Construction
 
-A text editor needs no menu service and defaults to no contextual presentation.
-The composer can attach one using a local callback. The renderer owns its cached font;
+A text editor needs no menu service and has no contextual presentation unless
+the composer supplies local or inherited fulfillment. The renderer owns its cached font;
 the menu borrows it and any optional glyph images.
 
 ```csharp
@@ -36,8 +36,16 @@ editor.ContextMenuProvider = (field, location) =>
                 () => !field.IsReadOnly) { SeparatorBefore = true }]),
         font, new CrystalCommandMenuStyle { Highlight = SKColors.Teal });
 
-// Decline, including when replacing a previously supplied offering.
+// Delegate to the containing composition instead of a local offering.
 editor.ContextMenuProvider = null;
+editor.AllowContextFallback = true;
+
+// One optional composer-owned policy for the entire host subtree.
+host.ContextFallbackProvider = (target, location) => target is CrystalTextEditor text
+    ? CrystalContextMenu.Text(text, location, font) : null;
+
+// Explicitly decline inherited fulfillment (including enclosing object menus).
+editor.AllowContextFallback = false;
 ```
 
 In a multiline composer, preserve line breaks in the paste policy. The
@@ -78,11 +86,24 @@ ICrystalContextTarget is an optional local routing capability, not a universal
 object/action interface. A point is local to the target; null means keyboard
 invocation on the focused route. CrystalLayoutHost and CrystalList reuse
 their existing hit-testing, clipping, focus and active/realized target paths.
-The most specific target wins. A layout host can supply its own
-ContextMenuProvider as a fallback when a child declines. Splitters and tabs
-continue through their existing hosts. A composer-owned popup wrapper can
-forward the request through CrystalPopupHost.GetContextRequest with its
-coordinate conversion, as with ordinary input.
+The local editor provider has first opportunity, followed by the nearest
+host's ContextFallbackProvider, then enclosing hosts. These providers receive
+the actual eligible editor and its local coordinates, not the host's hit point.
+A provider returning null allows the next policy to try. The original
+ContextMenuProvider on a host still supplies an object menu when the descendant
+route is unfulfilled (e.g. the palette strip). Explicitly declining inherited
+fulfillment suppresses that gesture, including enclosing object menus; a local
+provider may still supply a menu. A standalone editor needs no fallback.
+
+ResolveContext carries the optional inherited policy and the resolution
+(request, unfulfilled, or declined). Existing ICrystalContextTarget implementations
+can retain GetContextRequest alone; delegating elements and container wrappers
+opt into ResolveContext. A wrapper forwards the policy and declined result
+along the same route and translates only a fulfilled request's anchor.
+CrystalList forwards through the current realization; splitters and tabs
+continue through their existing hosts. CrystalPopupHost forwards through
+current content. No separate hit test or ambient registry is required.
+Changing a fallback provider or withdrawing permission prevents stale activation.
 
 CrystalPanelWindow uses one CrystalContextualPopup per managed session.
 Right-click constructs on press, with no competing underlying press or release;
@@ -133,7 +154,7 @@ ShowcaseContextPageDrawsAtWideAndConstrainedSizes test.
   Copy, cut, paste, delete and select-all agree with Ctrl shortcuts. Test an
   image-only clipboard and a readable Unicode text clipboard. Read-only can
   copy but not mutate. The specialized menu adds a command and different
-  colors; the fourth editor deliberately has none.
+  colors; the fourth editor explicitly declines inherited fulfillment.
 - Menu key and Shift+F10, arrow navigation, Enter, Escape, outside-click,
   repeated invocation, window-edge placement and resize with the menu open.
 - Switch pages/close while open; verify no stale invocation or exceptions.

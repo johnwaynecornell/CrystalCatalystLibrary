@@ -199,19 +199,22 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget, 
     private static SKColor ToSkColor(Color color) => new(color.R, color.G, color.B, color.A);
 
     /// <summary>Dispatches a window-coordinate press for hosts that route the modal manually.</summary>
-    public CrystalContextRequest? GetContextRequest(PointF? position)
+    public CrystalContextRequest? GetContextRequest(PointF? position) => ResolveContext(position, null).Request;
+
+    public CrystalContextResolution ResolveContext(PointF? position, CrystalContextFallback? fallback)
     {
         if (!visible || content is not { } child ||
-            (position is { } p && !ContainsLocal(p))) return null;
+            (position is { } p && !ContainsLocal(p))) return default;
         PointF? point = position is { } local ? ToContainingSurface(local) : null;
-        if (CrystalContextRequest.From(child, point) is not { } request) return null;
+        var resolution = CrystalContextRequest.From(child, point, fallback);
+        if (resolution.Request is not { } request || resolution.Declined) return resolution;
         // Child bounds are expressed in the containing surface, not popup-local coordinates.
         var original = child.Bounds;
-        return request with
+        return new(request with
         {
             IsCurrent = () => visible && ReferenceEquals(content, child) && child.Bounds == original && request.Current,
             Focus = () => { input.SetFocus(child); request.Focus?.Invoke(); }
-        };
+        });
     }
 
     public void PointerDown(PointF position, CrystalMouseButton button) =>

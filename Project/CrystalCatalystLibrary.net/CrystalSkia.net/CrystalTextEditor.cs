@@ -350,16 +350,31 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     /// <summary>The host requests clipboard text and delivers it through Paste.</summary>
     public Action? RequestClipboardText { get; set; }
 
-    /// <summary>Composer-owned contextual fulfillment. Null leaves right-click unfulfilled.</summary>
+    /// <summary>Composer-owned local contextual fulfillment. Null delegates to the
+    /// containing composition, if it supplies a fallback.</summary>
     public Func<CrystalTextEditor, PointF?, CrystalContextRequest?>? ContextMenuProvider { get; set; }
 
-    public CrystalContextRequest? GetContextRequest(PointF? position)
+    /// <summary>Allow inherited contextual fulfillment when the local provider does not
+    /// produce a request. False explicitly declines the gesture in that case.</summary>
+    public bool AllowContextFallback { get; set; } = true;
+
+    public CrystalContextRequest? GetContextRequest(PointF? position) => ResolveContext(position, null).Request;
+
+    public CrystalContextResolution ResolveContext(PointF? position, CrystalContextFallback? fallback)
     {
-        if (disposed || ContextMenuProvider is not { } provider ||
-            (position is { } point && !new RectangleF(PointF.Empty, Bounds.Size).Contains(point))) return null;
-        if (provider(this, position) is not { } request) return null;
+        if (disposed || (position is { } point && !new RectangleF(PointF.Empty, Bounds.Size).Contains(point))) return default;
+        var provider = ContextMenuProvider;
+        var request = provider?.Invoke(this, position);
+        bool delegated = request is null;
+        if (delegated)
+        {
+            if (!AllowContextFallback) return CrystalContextResolution.Decline;
+            request = fallback?.Invoke(this, position);
+        }
+        if (request is null) return default;
         // Right-click does not move the caret or change selection, even outside the selection.
-        return request with { IsCurrent = () => !disposed && ReferenceEquals(ContextMenuProvider, provider) && request.Current };
+        return new(request with { IsCurrent = () => !disposed && ReferenceEquals(ContextMenuProvider, provider) &&
+            (!delegated || AllowContextFallback) && request.Current });
     }
 
     public bool CanCopy => !disposed && SelectionLength > 0 && WriteClipboardText is not null;

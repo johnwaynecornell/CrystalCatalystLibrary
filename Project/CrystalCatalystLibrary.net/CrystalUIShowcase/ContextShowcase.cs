@@ -24,14 +24,10 @@ internal sealed class ContextShowcase : IDisposable
             Make("Select a word, then right-click or Shift+F10."),
             Make("Composer-defined actions can extend the standard menu."),
             Make("Read-only text can still be copied."),
-            Make("This editor has no contextual provider.")
+            Make("This editor explicitly declines contextual fallback.")
         ];
         editors[2].IsReadOnly = true;
-        editors[0].ContextMenuProvider = editors[2].ContextMenuProvider = (editor, position) =>
-        {
-            constructions++;
-            return CrystalContextMenu.Text(editor, position, font);
-        };
+        editors[3].AllowContextFallback = false;
         editors[1].ContextMenuProvider = (editor, position) =>
         {
             constructions++;
@@ -65,6 +61,12 @@ internal sealed class ContextShowcase : IDisposable
             foreach (var slot in p.Children)
                 slot.Proposition.Participant.Arrange(slot.Proposition, (at.X + slot.Offset.X, at.Y + slot.Offset.Y));
         })) { Background = new(21, 28, 38) };
+        Host.ContextFallbackProvider = (target, position) =>
+        {
+            if (target is not CrystalTextEditor editor) return null;
+            constructions++;
+            return CrystalContextMenu.Text(editor, position, font);
+        };
         Host.Bind(notes, Draw);
         for (int i = 0; i < fields.Length; i++) Host.Bind(fields[i], editors[i].OnDraw, editors[i]);
 
@@ -89,14 +91,14 @@ internal sealed class ContextShowcase : IDisposable
     {
         using var font = new SKFont(renderer.GetTypeface(renderer.FontFamily), 14);
         using var paint = new SKPaint { IsAntialias = true, Color = new SKColor(91, 210, 224) };
-        var labels = new[] { "Standard text actions", "Specialized offering", "Read-only", "Unfulfilled contextual capability" };
+        var labels = new[] { "Inherited standard actions", "Specialized offering", "Read-only", "Explicitly declined context" };
         float stride = Math.Min(78, Math.Max(0, (area.Height - 30) / 4));
         for (int i = 0; i < labels.Length; i++)
             canvas.DrawText(labels[i], area.Left + 12, area.Top + 24 + i * stride, font, paint);
         float x = area.Left + (area.Width >= 760 ? area.Width * .56f + 12 : 12);
         float y = area.Top + (area.Width >= 760 ? 24 : 40 + 4 * stride);
-        foreach (string line in new[] { "Constructive delegation", "Right-click / Menu key / Shift+F10", "The composer supplies the callback.",
-            "The editor supplies editing capabilities.", "The popup borrows the menu until dismissal.",
+        foreach (string line in new[] { "Constructive delegation", "Right-click / Menu key / Shift+F10", "The host supplies a contextual fallback.",
+            "Local offerings override inherited ones.", "The popup borrows the menu until dismissal.",
             "Escape or outside-click withdraws it.", $"Invocations constructed: {constructions}", "See docs/CrystalObjectExperience.md." })
         {
             canvas.DrawText(line, x, y, font, paint);

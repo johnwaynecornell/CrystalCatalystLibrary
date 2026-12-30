@@ -440,23 +440,43 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
 
     public void SetPointerOver(bool over) { if (!over) interaction.PointerLeave(); }
     public void CancelPointerCapture() => interaction.CancelCapture();
-    /// <summary>Optional fallback contextual construction, after the hit or focused child declines.</summary>
+    /// <summary>Optional object-level contextual construction, after the hit or focused child remains unfulfilled.</summary>
     public Func<PointF?, CrystalContextRequest?>? ContextMenuProvider { get; set; }
 
-    public CrystalContextRequest? GetContextRequest(PointF? position)
+    /// <summary>Optional contextual fulfillment for eligible descendant elements.
+    /// The nearest supplying host has priority; a null result delegates farther out.</summary>
+    public CrystalContextFallback? ContextFallbackProvider { get; set; }
+
+    public CrystalContextRequest? GetContextRequest(PointF? position) => ResolveContext(position, null).Request;
+
+    public CrystalContextResolution ResolveContext(PointF? position, CrystalContextFallback? fallback)
     {
-        if (!AcceptsInput || (position is { } point && !Contains(point))) return null;
+        if (!AcceptsInput || (position is { } point && !Contains(point))) return default;
         var child = position is { } p ? interaction.TargetAt(p) : FocusedChild;
-        if (child is not null && CrystalContextRequest.From(child, position) is { } request)
+        var local = ContextFallbackProvider;
+        CrystalContextFallback? inherited = local is null && fallback is null ? null : (target, at) =>
         {
-            var original = child.Bounds;
-            return request.Through(child,
-                () => AcceptsInput && child.Bounds == original && Eligible(child) &&
-                    active.Any(b => ReferenceEquals(b.Target, child)),
-                () => FocusChild(child));
+            var offered = local?.Invoke(target, at) ?? fallback?.Invoke(target, at);
+            return offered is null ? null : offered with
+            {
+                IsCurrent = () => AcceptsInput && ReferenceEquals(ContextFallbackProvider, local) && offered.Current
+            };
+        };
+        if (child is not null)
+        {
+            var result = CrystalContextRequest.From(child, position, inherited);
+            if (result.Declined) return result;
+            if (result.Request is { } request)
+            {
+                var original = child.Bounds;
+                return new(request.Through(child,
+                    () => AcceptsInput && child.Bounds == original && Eligible(child) &&
+                        active.Any(b => ReferenceEquals(b.Target, child)),
+                    () => FocusChild(child)));
+            }
         }
-        if (ContextMenuProvider is not { } provider || provider(position) is not { } own) return null;
-        return own with { IsCurrent = () => AcceptsInput && ReferenceEquals(ContextMenuProvider, provider) && own.Current };
+        if (ContextMenuProvider is not { } provider || provider(position) is not { } own) return default;
+        return new(own with { IsCurrent = () => AcceptsInput && ReferenceEquals(ContextMenuProvider, provider) && own.Current });
     }
 
     public void PointerDown(PointF position, CrystalMouseButton button)

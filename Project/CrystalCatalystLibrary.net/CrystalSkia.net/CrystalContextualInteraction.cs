@@ -9,6 +9,22 @@ namespace CrystalSkia.net;
 public interface ICrystalContextTarget
 {
     CrystalContextRequest? GetContextRequest(PointF? position);
+
+    /// <summary>Optional propagation of a composer-supplied fallback. Existing targets
+    /// retain their local behavior; delegating targets and containers opt in.</summary>
+    CrystalContextResolution ResolveContext(PointF? position, CrystalContextFallback? fallback) =>
+        new(GetContextRequest(position));
+}
+
+/// <summary>Composer policy applied to the actual eligible invoking element, with
+/// a point in its local coordinates (null for keyboard invocation).</summary>
+public delegate CrystalContextRequest? CrystalContextFallback(ICrystal target, PointF? position);
+
+/// <summary>A route can fulfill, remain unfulfilled, or explicitly decline the
+/// gesture. Declining prevents enclosing object menus from taking over.</summary>
+public readonly record struct CrystalContextResolution(CrystalContextRequest? Request, bool Declined = false)
+{
+    public static CrystalContextResolution Decline => new(null, true);
 }
 
 /// <summary>A fresh presentation and its optional release callback. The popup borrows
@@ -35,13 +51,13 @@ public sealed record CrystalContextRequest(PointF Anchor,
         };
     }
 
-    internal static CrystalContextRequest? From(ICrystal? child, PointF? position)
+    internal static CrystalContextResolution From(ICrystal? child, PointF? position, CrystalContextFallback? fallback)
     {
         if (child is null || child.Bounds.Width <= 0 || child.Bounds.Height <= 0 ||
-            child is ICrystalInteractionTarget { AcceptsInput: false }) return null;
+            child is ICrystalInteractionTarget { AcceptsInput: false }) return default;
         PointF? local = position is { } point ? new(point.X - child.Bounds.X, point.Y - child.Bounds.Y) : null;
-        if (child is ICrystalContextTarget target) return target.GetContextRequest(local);
-        return (child as ICrystalLayoutScope)?.InteractionScope.GetContextRequest(local);
+        if (child is ICrystalContextTarget target) return target.ResolveContext(local, fallback);
+        return (child as ICrystalLayoutScope)?.InteractionScope.ResolveContext(local, fallback) ?? default;
     }
 }
 

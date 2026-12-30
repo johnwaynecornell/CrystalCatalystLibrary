@@ -39,9 +39,9 @@ See [parameter editor contracts](../docs/CrystalParameterEditors.md).
 
 ## Contextual interaction page
 
-Select **Switch showcase page** twice from the initial page. Try a standard
-menu, the specialized composer menu, a read-only editor, and the intentionally
-unfulfilled editor. Right-click preserves selection even outside it; Menu or
+Select **Switch showcase page** twice from the initial page. Try the standard
+menu inherited from the host, the local specialized composer menu, read-only
+inherited editing, and the editor that explicitly declines the fallback. Right-click preserves selection even outside it; Menu or
 Shift+F10 opens the focused offering. Resize, dismiss with Escape or the
 outside pointer, and switch pages. The invocation counter changes only when a
 provider is requested. See [contextual actions](../docs/CrystalContextualActions.md)
