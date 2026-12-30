@@ -35,6 +35,13 @@ public interface ICrystalInteractionTarget : ICrystal
     bool HandleTab(bool shift) => false;
 }
 
+/// <summary>Optional focused-control command priority.</summary>
+public interface ICrystalShortcutTarget
+{
+    // A focused control may claim a command before application accelerators.
+    bool ClaimsShortcut(KeyCode key, bool shift, bool control);
+}
+
 /// <summary>Routes containing-surface coordinates to targets, with focus and primary-button capture.</summary>
 public sealed class CrystalInteraction
 {

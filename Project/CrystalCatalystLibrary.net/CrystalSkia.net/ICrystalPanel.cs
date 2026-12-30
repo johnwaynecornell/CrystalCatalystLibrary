@@ -25,6 +25,10 @@ public sealed class CrystalPanelServices
     /// <summary>Post a new negotiated close request on the window thread; optional for embedded panels.</summary>
     public Action? RequestClose { get; init; }
     public Func<string, BoundVar<string?>?>? GetClipboard { get; init; }
+    public Func<CrystalClipboardTextFormat, BoundVar<string?>?>? GetClipboardText { get; init; }
+    public Func<IReadOnlyList<string>?>? ClipboardFormats { get; init; }
+    public Func<IReadOnlyList<string>, (string Format, byte[] Bytes)?>? ReadClipboardData { get; init; }
+    public Action<IReadOnlyDictionary<string, byte[]>>? WriteClipboardData { get; init; }
     public Func<CrystalImageClipboardBinding?>? GetImageClipboard { get; init; }
     public Func<string?>? ReadClipboard { get; init; }
     public Action<string>? WriteClipboard { get; init; }

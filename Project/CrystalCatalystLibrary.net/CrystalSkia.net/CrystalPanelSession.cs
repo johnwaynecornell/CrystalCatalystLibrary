@@ -247,6 +247,14 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void KeyDown(KeyCode key)
     {
         if (disposed) return;
+        // Windows AltGr printable input is explicitly tagged by the native
+        // translator. It is text, not an application accelerator.
+        if (((int)key & unchecked((int)0xff000000)) == 0x02000000)
+        {
+            if (System.Text.Rune.TryCreate((int)key & 0x00ffffff, out var rune) &&
+                !System.Text.Rune.IsControl(rune)) TextInput(rune.ToString());
+            return;
+        }
         if (IsModifier(key))
         {
             modifiers.Add(key);
@@ -256,7 +264,12 @@ internal sealed class CrystalPanelSession : IDisposable
         bool shift = modifiers.Contains(KeyCode.Shift_Left) || modifiers.Contains(KeyCode.Shift_Right);
         bool control = modifiers.Contains(KeyCode.Control_Left) || modifiers.Contains(KeyCode.Control_Right);
         bool other = modifiers.Any(k => k is not (KeyCode.Shift_Left or KeyCode.Shift_Right or KeyCode.Control_Left or KeyCode.Control_Right));
-        if (options.HandleCommand?.Invoke(new(key, shift, control, other)) != true && !other && !disposed)
+        if (control && (int)key is >= 'A' and <= 'Z') key = (KeyCode)((int)key + 'a' - 'A');
+        if (!other && root.FocusedLeaf is ICrystalShortcutTarget target && target.ClaimsShortcut(key, shift, control))
+        {
+            input.KeyDown(key, shift, control);
+        }
+        else if (options.HandleCommand?.Invoke(new(key, shift, control, other)) != true && !other && !disposed)
         {
             if (key == KeyCode.Tab && !control)
             {
@@ -272,7 +285,6 @@ internal sealed class CrystalPanelSession : IDisposable
             }
             else
             {
-                if (control && (int)key is >= 'A' and <= 'Z') key = (KeyCode)((int)key + 'a' - 'A');
                 input.KeyDown(key, shift, control);
             }
         }
@@ -283,6 +295,7 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void KeyUp(KeyCode key)
     {
         if (disposed) return;
+        if (((int)key & unchecked((int)0xff000000)) == 0x02000000) return;
         modifiers.Remove(key);
         input.KeyUp(key);
         ReconcileCursor();

@@ -175,14 +175,19 @@ void test_x11_atom_format_mapping_and_aliases() {
     P_INSTANCE(DataInterchange) di = DataInterchange_Create();
     di->m_handle = win;
 
-    Atom advertised[5];
+    Atom advertised[6];
     advertised[0] = XInternAtom(dpy, "image/png", False);
     advertised[1] = XInternAtom(dpy, "image/x-bmp", False);
     advertised[2] = XInternAtom(dpy, "image/x-MS-bmp", False);
     advertised[3] = XInternAtom(dpy, "image/bmp", False);
     advertised[4] = XInternAtom(dpy, "text/uri-list", False);
 
-    DataImterchange_FormatsFromAtomArray(di, advertised, 5);
+    advertised[5] = XInternAtom(dpy, "application/vnd.example.specimen+json", False);
+    Atom custom = None;
+    assert(FormatToAtom(dpy, "application/vnd.example.specimen+json", &custom));
+    assert(custom == advertised[5]);
+    DataImterchange_FormatsFromAtomArray(di, advertised, 6);
+    assert(DataInterchange_FormatExists(di, "application/vnd.example.specimen+json"));
 
     // image/png should be present
     assert(DataInterchange_FormatExists(di, "image/png"));
@@ -196,10 +201,10 @@ void test_x11_atom_format_mapping_and_aliases() {
     for (P_INSTANCE(DataInterchange::Node) n = DataInterchange_FormatEnum(di); n != nullptr; n = DataInterchange_FormatEnumNext(n)) {
         count++;
     }
-    assert(count == 3); // image/png, image/bmp, text/file-uri
+    assert(count == 4); // three standard formats and the independent MIME
 
     // Verify xwin->advertised_atoms captured the 5 atoms
-    assert(xwin->advertised_atoms.size() == 5);
+    assert(xwin->advertised_atoms.size() == 6);
 
     DataInterchange_Free(di);
 
@@ -1038,7 +1043,7 @@ static void assert_wayland_payload(WindowHandle* win, const char* format,
     size_t size = 0;
     DataInterchange_SelectionReveal(paste.get(), &selected, &bytes, &size);
     require_wayland(selected && strcmp(selected, format) == 0, "unexpected selected clipboard format");
-    require_wayland(bytes && size == expected.size() && memcmp(bytes, expected.data(), size) == 0,
+    require_wayland(bytes && size == expected.size() && (size == 0 || memcmp(bytes, expected.data(), size) == 0),
                     "selected bytes differ from the producer payload");
 }
 
@@ -1075,6 +1080,8 @@ static std::vector<uint8_t> process_fixture_bytes(std::string_view format) {
     if (format == "text/plain") text = "Clipboard fixture\r\n";
     if (format == "text/html") text = "<p>Clipboard fixture</p>\n";
     if (format == "text/file-uri") text = "/tmp/Crystal clipboard # test.txt\n";
+    if (format == "application/vnd.example.specimen+json") text = "{\"specimen\":true}";
+    if (format == "application/vnd.example.specimen") return {0, 42, 0, 255, 0};
     return {text.begin(), text.end()};
 }
 
@@ -1094,11 +1101,11 @@ static int run_wayland_process_fixture(std::string_view operation) {
                 };
             std::unique_ptr<DataInterchange, decltype(&DataInterchange_Free)> copy(
                 DataInterchange_Create(), DataInterchange_Free);
-            for (const char* format : {"image/png", "image/x-bmp", "text/plain", "text/html", "text/file-uri"})
+            for (const char* format : {"image/png", "image/x-bmp", "text/plain", "text/html", "text/file-uri", "application/vnd.example.specimen+json", "application/vnd.example.specimen", "application/vnd.example.empty"})
                 DataInterchange_FormatAdd(copy.get(), format);
             copy_wayland_test_selection(window, copy.get(), true, true);
         } else if (operation == "--wayland-native-consume") {
-            for (const char* format : {"image/png", "image/bmp", "text/plain", "text/html", "text/file-uri"})
+            for (const char* format : {"image/png", "image/bmp", "text/plain", "text/html", "text/file-uri", "application/vnd.example.specimen+json", "application/vnd.example.specimen", "application/vnd.example.empty"})
                 assert_wayland_payload(window, format, process_fixture_bytes(format), true);
         } else {
             CrystalWindow_ClipboardClear();

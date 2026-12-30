@@ -8,7 +8,7 @@ using SkiaSharp;
 namespace CrystalCatalystLibrary.net;
 
 /// <summary>A text editor whose caret and selection use UTF-16 offsets.</summary>
-public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalCursor,
+public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget, ICrystalShortcutTarget, IDisposable, ICrystalCursor,
     ICrystalStatePersist, ICrystalInvalidation
 {
     private readonly CrystalCursorSlot cursor = new();
@@ -875,6 +875,14 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         ReplaceSelection("\t");
         return true;
     }
+
+    public bool ClaimsShortcut(KeyCode key, bool shift, bool control) =>
+        (control && key is (KeyCode.A or KeyCode.C or KeyCode.X or KeyCode.V or
+            KeyCode.Left or KeyCode.Right or KeyCode.KP_Left or KeyCode.KP_Right or
+            KeyCode.Home or KeyCode.End or KeyCode.KP_Home or KeyCode.KP_End or
+            KeyCode.Insert or KeyCode.KP_Insert)) ||
+        (control && MultiLine && key is (KeyCode.Enter or KeyCode.KP_Enter)) ||
+        (!control && shift && key is (KeyCode.Insert or KeyCode.KP_Insert));
 
     public void KeyDown(KeyCode key, bool shift, bool control)
     {

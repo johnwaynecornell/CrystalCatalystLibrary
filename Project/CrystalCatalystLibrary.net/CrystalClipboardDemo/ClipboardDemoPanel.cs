@@ -18,8 +18,12 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         ("rtf", "RTF", """{\rtf1\ansi Hello \b Crystal\b0!}"""),
         ("svg", "SVG", """<svg xmlns="http://www.w3.org/2000/svg" width="120" height="64"><circle cx="45" cy="32" r="24" fill="teal"/></svg>"""),
         ("files", "Files", ""),
-        ("image", "Image", "")
+        ("image", "Image", ""),
+        ("specimen", "Specimen JSON", """{"name":"Independent specimen","note":"雪 🙂"}""")
     ];
+    private static readonly CrystalClipboardTextFormat Specimen = new("application/vnd.example.specimen+json",
+        ["application/json", "text/plain"], ["application/json", "text/plain"]);
+    private readonly Func<IReadOnlyList<string>?>? discover;
     private readonly Dictionary<string, string> drafts = Types.ToDictionary(type => type.Name, type => type.Sample);
     private readonly Dictionary<string, BoundVar<string?>?> textBindings;
     private readonly CrystalImageClipboardBinding? imageBinding;
@@ -44,7 +48,9 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
     {
         ArgumentNullException.ThrowIfNull(services);
         textBindings = Types.Where(type => type.Name != "image")
-            .ToDictionary(type => type.Name, type => services.GetClipboard?.Invoke(type.Name));
+            .ToDictionary(type => type.Name, type => type.Name == "specimen"
+                ? services.GetClipboardText?.Invoke(Specimen) : services.GetClipboard?.Invoke(type.Name));
+        discover = services.ClipboardFormats;
         imageBinding = services.GetImageClipboard?.Invoke();
         Host = new CrystalLayoutHost(new LayoutParticipant(Suggest, Arrange));
         var renderer = new AnsiSkiaRenderer { FontSize = 16 };
@@ -65,6 +71,8 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         MakeButton("Read Clipboard", Read);
         MakeButton("Write Clipboard", Write);
         MakeButton("Copy Result Image", () => WriteImage(useResult: true));
+        MakeButton("Formats", () => RunClipboard(() =>
+            ShowStatus(discover?.Invoke() is { } names ? string.Join(" · ", names) : "Format discovery unavailable.")));
         SetSelectorColor(selectors[selected], active: true);
 
         status = MakeLabel("Choose a type, then read or write the system clipboard.");

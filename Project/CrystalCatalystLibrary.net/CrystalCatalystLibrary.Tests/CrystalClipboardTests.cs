@@ -52,13 +52,14 @@ public sealed class CrystalClipboardTests
     }
 
     [Theory]
-    [InlineData("application/vnd.newage.palette+json")]
-    [InlineData("application/vnd.newage.operation-preset+json")]
+    [InlineData("application/vnd.example.specimen+json")]
+    [InlineData("application/vnd.example.second+json")]
     public void JsonOffersTypedGenericAndPlainTextAndPrefersTyped(string type)
     {
         var backend = new Backend();
         const string json = "{\"name\": \"雪 🙂\"}\n";
-        var binding = backend.Bindings.GetText(type)!;
+        var format = new CrystalClipboardTextFormat(type, ["application/json", "text/plain"], ["application/json", "text/plain"]);
+        var binding = backend.Bindings.GetText(format);
         binding.Value = json;
         Assert.Equal(3, backend.Payloads.Count);
         Assert.Equal(json, backend.Bindings.GetText("text")!.Value);
@@ -70,6 +71,23 @@ public sealed class CrystalClipboardTests
         Assert.Equal("generic", binding.Value);
         backend.Payloads.Remove("application/json");
         Assert.Equal("plain", binding.Value);
+    }
+
+    [Fact]
+    public void DescriptorOwnsFallbackAndOfferPolicy()
+    {
+        var backend = new Backend();
+        string[] aliases = ["text/plain"];
+        var descriptor = new CrystalClipboardTextFormat("application/example", aliases, []);
+        aliases[0] = "application/json";
+        var binding = backend.Bindings.GetText(descriptor);
+        binding.Value = "";
+        Assert.Single(backend.Payloads);
+        Assert.Equal("", binding.Value);
+        backend.Payloads.Clear();
+        backend.Payloads["UTF8_STRING"] = Encoding.UTF8.GetBytes("雪");
+        Assert.Equal("雪", binding.Value);
+        Assert.Throws<ArgumentException>(() => new CrystalClipboardTextFormat("INVALID"));
     }
 
     [Fact]
@@ -144,23 +162,24 @@ public sealed class CrystalClipboardTests
         using var panel = new ClipboardDemoPanel(new CrystalPanelServices
         {
             GetClipboard = backend.Bindings.GetText,
+            GetClipboardText = backend.Bindings.GetText,
             GetImageClipboard = backend.Bindings.GetImage
         });
         Assert.Equal(0, backend.Reads);
         Assert.Equal(0, backend.Writes);
 
         ClickButton(1); // HTML
-        ClickButton(7); // Write
+        ClickButton(8); // Write
         Assert.Contains("text/html", backend.Payloads.Keys);
-        ClickButton(6); // Read
+        ClickButton(7); // Read
         Assert.Equal(1, backend.Reads);
 
         ClickButton(5); // Image
-        ClickButton(7);
+        ClickButton(8);
         Assert.Contains("image/png", backend.Payloads.Keys);
-        ClickButton(6);
+        ClickButton(7);
         Assert.Equal(2, backend.Reads);
-        ClickButton(8, width: 510); // Copy Result Image after the toolbar wraps
+        ClickButton(9, width: 510); // Copy Result Image after the toolbar wraps
         Assert.Contains("image/png", backend.Payloads.Keys);
         Assert.Equal(3, backend.Writes);
 

@@ -61,6 +61,25 @@ internal sealed class CrystalClipboardTransfer : IDisposable
         finally { busy = false; }
     }
 
+    internal IReadOnlyList<string> Formats()
+    {
+        Begin();
+        try
+        {
+            using var data = window.ClipboardPaste();
+            CheckError();
+            var result = new List<string>();
+            if (window.hasClosed) return result;
+            for (var node = data.FormatEnum(); node != IntPtr.Zero; node = DataInterchange.FormatEnumNext(node))
+            {
+                DataInterchange.FormatEnumText(node, out string name);
+                result.Add(name);
+            }
+            return result.AsReadOnly();
+        }
+        finally { busy = false; }
+    }
+
     internal void Write(IReadOnlyDictionary<string, byte[]> formats)
     {
         Begin();
@@ -70,10 +89,12 @@ internal sealed class CrystalClipboardTransfer : IDisposable
         DataInterchange? next = null;
         try
         {
+            if (formats.Count == 0) throw new ArgumentException("Offer at least one clipboard format.", nameof(formats));
+            var snapshot = formats.ToDictionary(pair => pair.Key, pair => (byte[])pair.Value.Clone(), StringComparer.Ordinal);
             next = DataInterchange.Create();
-            foreach (string format in formats.Keys) next.FormatAdd(format);
+            foreach (string format in snapshot.Keys) next.FormatAdd(format);
             offer = next;
-            payloads = formats;
+            payloads = snapshot;
             if (OperatingSystem.IsWindows()) window.ClipboardCopyPersist(next);
             else window.ClipboardCopy(next);
             CheckError();

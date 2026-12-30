@@ -71,6 +71,12 @@ static void testWindowsMapping(const std::map<std::string, int32_t>& keys) {
     assert(TranslateWindowsNamedKey(0x11, 0x1D, true) == keys.at("Control_Right"));
     assert(TranslateWindowsNamedKey(0x12, 0x38, false) == keys.at("Alt_Left"));
     assert(TranslateWindowsNamedKey(0x12, 0x38, true) == keys.at("Alt_Right"));
+    assert(TranslateWindowsControlKey('A', true, false) == keys.at("A"));
+    assert(TranslateWindowsControlKey('C', true, false) == keys.at("C"));
+    assert(TranslateWindowsControlKey('A', true, true) == 0);
+    assert(TranslateWindowsControlKey('A', false, false) == 0);
+    assert(WindowsComposedText(0x20ac) == 0x020020ac);
+    assert(WindowsComposedText(1) == 0);
     // Printable keys and unrecognized keys must reach the existing fallback,
     // not accidentally become navigation keys with overlapping numeric values.
     for (uint32_t vk : {0x20U, 0x31U, 0x41U, 0x52U, 0x53U, 0xBAU, 0xFFU})
@@ -132,10 +138,11 @@ static void testEvents(const std::map<std::string, int32_t>& keys) {
     assert(originalLayout);
     BYTE originalState[256];
     assert(GetKeyboardState(originalState));
-    auto send = [&](UINT vk, unsigned scan, bool extended, int32_t expected, bool system = false, bool shift = false) {
+    auto send = [&](UINT vk, unsigned scan, bool extended, int32_t expected, bool system = false, bool shift = false, UINT control = 0) {
         pressed.clear(); released.clear();
         BYTE state[256] = {};
         if (shift) state[VK_SHIFT] = 0x80;
+        if (control) state[VK_CONTROL] = state[control] = 0x80;
         assert(SetKeyboardState(state));
         LPARAM info = 1 | (static_cast<LPARAM>(scan) << 16) | (static_cast<LPARAM>(extended) << 24);
         if (system) info |= static_cast<LPARAM>(1) << 29;
@@ -161,7 +168,27 @@ static void testEvents(const std::map<std::string, int32_t>& keys) {
     send('S', 0x1F, false, 'S', false, true);
     send('R', 0x13, false, 'r');
     send('1', 0x02, false, '1');
+    send('A', 0x1E, false, keys.at("A"), false, false, VK_LCONTROL);
+    send('A', 0x1E, false, keys.at("A"), false, true, VK_RCONTROL);
+    send('C', 0x2E, false, keys.at("C"), false, false, VK_RCONTROL);
+    send('V', 0x2F, false, keys.at("V"), false, false, VK_LCONTROL);
     assert(SetKeyboardState(originalState));
+
+    // Where the German layout is installed, exercise the real ToUnicodeEx
+    // AltGr path (Q produces @), not only the pure scalar tagging helper.
+    const HKL german = LoadKeyboardLayoutW(L"00000407", 0);
+    if (german && LOWORD(reinterpret_cast<uintptr_t>(german)) == 0x0407 &&
+        ActivateKeyboardLayout(german, 0) && GetKeyboardLayout(0) == german) {
+        BYTE state[256] = {};
+        state[VK_CONTROL] = state[VK_LCONTROL] = 0x80;
+        state[VK_MENU] = state[VK_RMENU] = 0x80;
+        assert(SetKeyboardState(state));
+        pressed.clear();
+        LPARAM info = 1 | (static_cast<LPARAM>(0x10) << 16) | (static_cast<LPARAM>(1) << 29);
+        SendMessage(window->hwnd, WM_SYSKEYDOWN, 'Q', info);
+        assert(pressed == std::vector<int32_t>{WindowsComposedText('@')});
+        assert(SetKeyboardState(originalState));
+    }
     assert(ActivateKeyboardLayout(originalLayout, 0));
 #endif
     delete TheApplication;

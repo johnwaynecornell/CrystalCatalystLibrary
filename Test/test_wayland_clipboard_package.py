@@ -95,7 +95,7 @@ def exercise(build):
             owner = next(iter(owners))
             run("--wayland-native-consume")
             require(not marker.exists(), "native operations invoked an external clipboard utility")
-            print("[PASS] All five formats survived producer process exit from a path with spaces")
+            print("[PASS] All eight formats (including custom JSON, binary and empty) survived producer process exit from a path with spaces")
             run("--wayland-native-produce")
             wait_for_exit(helper, owner)
             owners = owner_pids(helper)

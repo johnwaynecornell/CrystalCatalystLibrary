@@ -62,4 +62,19 @@ inline int32_t TranslateWindowsNamedKey(uint32_t virtualKey, uint32_t scanCode, 
     }
 }
 
+// Ctrl+letters are commands, not the C0 control characters returned by
+// ToUnicodeEx. AltGr (right Alt with Ctrl) must reach the text translation.
+inline int32_t TranslateWindowsControlKey(uint32_t virtualKey, bool control, bool alt) {
+    return control && !alt && virtualKey >= 'A' && virtualKey <= 'Z'
+        ? static_cast<int32_t>(virtualKey - 'A' + 'a') : 0;
+}
+
+// Explicit text event carried by the existing integer callback. Distinct
+// from X11 Unicode keysyms, named keys and command identity.
+inline int32_t WindowsComposedText(uint32_t scalar) {
+    if (scalar < 0x20 || (scalar >= 0x7f && scalar <= 0x9f) ||
+        (scalar >= 0xd800 && scalar <= 0xdfff) || scalar > 0x10ffff) return 0;
+    return static_cast<int32_t>(0x02000000u | scalar);
+}
+
 } // namespace NewAge

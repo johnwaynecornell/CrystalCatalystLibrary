@@ -221,6 +221,38 @@ static void testWindowsFiles() {
     DataInterchange_Free(invalid);
     DataInterchange_Free(paste);
     DataInterchange_Free(copy);
+    // Independent application formats, offered simultaneously; no static
+    // registry entries. Persistence materializes all bytes before release.
+    const char* jsonMime = "application/vnd.example.specimen+json";
+    const char* binaryMime = "application/vnd.example.specimen";
+    const char* emptyMime = "application/vnd.example.empty";
+    auto* custom = DataInterchange_Create();
+    for (const char* name : {jsonMime, binaryMime, emptyMime, "text/plain"})
+        DataInterchange_FormatAdd(custom, name);
+    handle->crystal_window->callbacks.on_clipboard_provide_chosen = [](WindowHandle*, DataInterchange* data, utf8_string_struct name) {
+        std::string bytes;
+        if (std::string(name.c_str) == "application/vnd.example.specimen") bytes = std::string("A\0B\0", 4);
+        else if (std::string(name.c_str) != "application/vnd.example.empty") bytes = "{\"specimen\":\"\xE9\x9B\xAA\"}";
+        DataInterchange_SelectionSet(data, name, (void*)bytes.data(), bytes.size());
+    };
+    lastError.clear();
+    CrystalWindow_ClipboardCopyPersist(handle, custom);
+    assert(lastError.empty());
+    DataInterchange_Free(custom);
+    assert(IsClipboardFormatAvailable(RegisterClipboardFormatA(jsonMime)));
+    auto* customPaste = CrystalWindow_ClipboardPaste(handle);
+    for (const char* name : {jsonMime, binaryMime, emptyMime, "text/plain"})
+        assert(DataInterchange_FormatExists(customPaste, name));
+    DataInterchange_Select(customPaste, jsonMime);
+    checkPayload(customPaste, "{\"specimen\":\"\xE9\x9B\xAA\"}");
+    DataInterchange_Select(customPaste, binaryMime);
+    checkPayload(customPaste, std::string("A\0B\0", 4));
+    DataInterchange_Select(customPaste, emptyMime);
+    checkPayload(customPaste, "");
+    DataInterchange_Select(customPaste, "text/plain");
+    checkPayload(customPaste, "{\"specimen\":\"\xE9\x9B\xAA\"}");
+    assert(lastError.empty());
+    DataInterchange_Free(customPaste);
     delete TheApplication;
     TheApplication = nullptr;
 }

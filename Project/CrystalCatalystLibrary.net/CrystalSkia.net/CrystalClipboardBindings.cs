@@ -18,20 +18,34 @@ internal sealed class CrystalClipboardBindings(
     internal BoundVar<string?>? GetText(string type)
     {
         string? requested = type?.Trim().ToLowerInvariant();
-        bool json = requested is "application/json" or "application/vnd.newage.palette+json" or "application/vnd.newage.operation-preset+json";
+        bool json = requested == "application/json" || requested?.EndsWith("+json", StringComparison.Ordinal) == true;
         string[]? formats = requested switch
         {
             "text" => PlainFormats,
             "application/json" => ["application/json", .. PlainFormats],
-            "application/vnd.newage.palette+json" or "application/vnd.newage.operation-preset+json" =>
-                [requested, "application/json", .. PlainFormats],
+            _ when json && CrystalClipboardTextFormat.IsPortableName(requested) =>
+                [requested!, "application/json", .. PlainFormats],
             "html" => ["text/html", "HTML", "HTML_TEXT"],
             "rtf" => ["text/rtf", "application/rtf", "text/richtext", "Rich Text Format"],
             "svg" => ["image/svg+xml", "image/svg"],
             "files" => ["text/file-uri"],
+            _ when CrystalClipboardTextFormat.IsPortableName(requested) => [requested!],
             _ => null
         };
-        return formats is null ? null : new BoundVar<string?>(
+        return formats is null ? null : BindText(formats, json ? ["application/json", "text/plain"] :
+            formats[0] == "text/rtf" && OperatingSystem.IsLinux() ? ["application/rtf"] : []);
+    }
+
+    internal BoundVar<string?> GetText(CrystalClipboardTextFormat descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        var formats = new[] { descriptor.Name }.Concat(descriptor.ReadFallbacks)
+            .SelectMany(name => name == "text/plain" ? PlainFormats : [name])
+            .Distinct(StringComparer.Ordinal).ToArray();
+        return BindText(formats, descriptor.OfferAliases);
+    }
+
+    private BoundVar<string?> BindText(string[] formats, IReadOnlyList<string> aliases) => new(
             () => Report(() => read(formats) is { } payload ? DecodeText(formats[0], payload) : null),
             value => Report(() =>
             {
@@ -42,17 +56,10 @@ internal sealed class CrystalClipboardBindings(
                 var encoding = format == "text/rtf" ? RtfBytes : Utf8;
                 var bytes = encoding.GetBytes(value);
                 var representations = new Dictionary<string, byte[]> { [format] = bytes };
-                if (json)
-                {
-                    representations["application/json"] = bytes;
-                    representations["text/plain"] = bytes;
-                }
-                if (format == "text/rtf" && OperatingSystem.IsLinux())
-                    representations["application/rtf"] = bytes;
+                foreach (var alias in aliases) representations[alias] = bytes;
                 write(representations);
                 return true;
             }));
-    }
 
     internal CrystalImageClipboardBinding GetImage() => new(
         () => Report(() =>

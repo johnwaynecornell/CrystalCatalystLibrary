@@ -79,11 +79,23 @@ namespace NewAge
         BYTE keyboardState[256] = {};
         if (!GetKeyboardState(keyboardState)) return 0;
 
+        const bool control = (keyboardState[VK_CONTROL] | keyboardState[VK_LCONTROL] | keyboardState[VK_RCONTROL]) & 0x80;
+        const bool alt = (keyboardState[VK_MENU] | keyboardState[VK_LMENU] | keyboardState[VK_RMENU]) & 0x80;
+        const bool altGr = control && (keyboardState[VK_RMENU] & 0x80);
+        if (const int32_t command = TranslateWindowsControlKey(keyCode, control, alt)) return command;
+
         wchar_t unicodeChar[2] = {};
         int32_t result = ToUnicodeEx(keyCode, scanCode, keyboardState, unicodeChar, 2,
                                     1U << 2, GetKeyboardLayout(0));
 
         if (result > 0) {
+            if (altGr) {
+                uint32_t scalar = unicodeChar[0];
+                if (result == 2 && scalar >= 0xd800 && scalar <= 0xdbff &&
+                    unicodeChar[1] >= 0xdc00 && unicodeChar[1] <= 0xdfff)
+                    scalar = 0x10000 + ((scalar - 0xd800) << 10) + (unicodeChar[1] - 0xdc00);
+                return WindowsComposedText(scalar);
+            }
             return unicodeChar[0];
         }
         return 0;
