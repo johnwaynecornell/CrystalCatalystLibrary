@@ -17,6 +17,9 @@ internal sealed class CrystalPanelSession : IDisposable
     private readonly Action? releaseNativeCapture;
     private readonly CrystalCursorPresentation? cursorPresentation;
     private readonly CrystalInteraction input = new();
+    private readonly CrystalContextualPopup context = new();
+    private readonly HashSet<CrystalMouseButton> contextualPresses = [];
+    internal CrystalContextualPopup ContextualPopup => context;
     private readonly Func<ICrystalCursor?> resolveCursor;
     private readonly HashSet<KeyCode> modifiers = [];
     private SKBitmap? frame;
@@ -84,6 +87,8 @@ internal sealed class CrystalPanelSession : IDisposable
 
     private void SuspendPointerRouting()
     {
+        context.Close();
+        contextualPresses.Clear();
         input.CancelCapture();
         releaseNativeCapture?.Invoke();
         input.PointerLeave();
@@ -106,6 +111,7 @@ internal sealed class CrystalPanelSession : IDisposable
 
     internal void RequestLayout()
     {
+        context.Close();
         layoutPending = true;
         RequestRedraw();
     }
@@ -183,6 +189,7 @@ internal sealed class CrystalPanelSession : IDisposable
         InvokeDraw(options.BeforeDraw);
         root.OnDraw(drawing);
         InvokeDraw(options.AfterDraw);
+        context.OnDraw(drawing);
         drawing.Flush();
         present(bitmap);
 
@@ -198,6 +205,15 @@ internal sealed class CrystalPanelSession : IDisposable
     internal bool PointerDown(int x, int y, CrystalMouseButton button)
     {
         if (disposed || !Inside(x, y)) return false;
+        contextualPresses.Remove(button);
+        var point = new PointF(x, y);
+        if (context.PointerDown(point, button) ||
+            (button == CrystalMouseButton.Right && TryContext(point)))
+        {
+            contextualPresses.Add(button);
+            RequestRedraw();
+            return context.IsVisible && button == CrystalMouseButton.Left;
+        }
         input.PointerDown(x, y, button);
         ReconcileCursor();
         RequestRedraw();
@@ -207,7 +223,8 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void PointerMove(int x, int y)
     {
         if (disposed || pendingResize is not null) return;
-        input.PointerMove(x, y, Inside(x, y));
+        if (context.Refresh()) context.PointerMove(new(x, y));
+        else if (!contextualPresses.Contains(CrystalMouseButton.Left)) input.PointerMove(x, y, Inside(x, y));
         ReconcileCursor();
         RequestRedraw();
     }
@@ -215,7 +232,9 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void PointerUp(int x, int y, CrystalMouseButton button)
     {
         if (disposed || pendingResize is not null) return;
-        input.PointerUp(x, y, button, Inside(x, y));
+        if (contextualPresses.Remove(button) || context.Refresh())
+            context.PointerUp(new(x, y), button);
+        else input.PointerUp(x, y, button, Inside(x, y));
         ReconcileCursor();
         RequestRedraw();
     }
@@ -223,6 +242,7 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void PointerLeave()
     {
         if (disposed) return;
+        context.PointerLeave();
         input.PointerLeave();
         ReconcileCursor();
         RequestRedraw();
@@ -232,6 +252,8 @@ internal sealed class CrystalPanelSession : IDisposable
     {
         if (disposed) return;
         modifiers.Clear();
+        context.Close();
+        contextualPresses.Clear();
         input.SetFocus(null);
         PointerLeave();
     }
@@ -239,6 +261,8 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void CancelCapture()
     {
         if (disposed) return;
+        context.Close();
+        contextualPresses.Clear();
         input.CancelCapture();
         ReconcileCursor();
         RequestRedraw();
@@ -265,7 +289,16 @@ internal sealed class CrystalPanelSession : IDisposable
         bool control = modifiers.Contains(KeyCode.Control_Left) || modifiers.Contains(KeyCode.Control_Right);
         bool other = modifiers.Any(k => k is not (KeyCode.Shift_Left or KeyCode.Shift_Right or KeyCode.Control_Left or KeyCode.Control_Right));
         if (control && (int)key is >= 'A' and <= 'Z') key = (KeyCode)((int)key + 'a' - 'A');
-        if (!other && root.FocusedLeaf is ICrystalShortcutTarget target && target.ClaimsShortcut(key, shift, control))
+        if (context.IsVisible)
+        {
+            // Consume a key aimed at an overlay even if its owner is withdrawn
+            // during revalidation; do not redirect it to an unrelated command.
+            if (!other) context.KeyDown(key, shift, control);
+            else context.Refresh();
+        }
+        else if (!other && !control && (key == KeyCode.Menu || (shift && key == KeyCode.F10)) &&
+            TryContext(null)) { }
+        else if (!other && root.FocusedLeaf is ICrystalShortcutTarget target && target.ClaimsShortcut(key, shift, control))
         {
             input.KeyDown(key, shift, control);
         }
@@ -297,7 +330,8 @@ internal sealed class CrystalPanelSession : IDisposable
         if (disposed) return;
         if (((int)key & unchecked((int)0xff000000)) == 0x02000000) return;
         modifiers.Remove(key);
-        input.KeyUp(key);
+        if (context.IsVisible) context.KeyUp(key);
+        else input.KeyUp(key);
         ReconcileCursor();
         RequestRedraw();
     }
@@ -305,7 +339,8 @@ internal sealed class CrystalPanelSession : IDisposable
     internal void TextInput(string value)
     {
         if (disposed) return;
-        input.TextInput(value);
+        if (context.IsVisible) context.TextInput(value);
+        else input.TextInput(value);
         ReconcileCursor();
         RequestRedraw();
     }
@@ -321,6 +356,9 @@ internal sealed class CrystalPanelSession : IDisposable
             input.OnIdle(time);
             if (disposed) return;
             panel.AfterIdle();
+            bool wasVisible = context.IsVisible;
+            context.OnIdle(time);
+            if (wasVisible) RequestRedraw();
             if (disposed) return;
             if (cursorPresentation is null) input.ReconcilePointer();
             else cursorPresentation.Reconcile(resolveCursor, time);
@@ -337,7 +375,7 @@ internal sealed class CrystalPanelSession : IDisposable
     {
         if (disposed) return null;
         input.ReconcilePointer();
-        return disposed ? null : input.ResolveCursor();
+        return disposed || context.Refresh() ? null : input.ResolveCursor();
     }
 
     private void CommitPendingResize()
@@ -360,6 +398,20 @@ internal sealed class CrystalPanelSession : IDisposable
         if (disposed) return;
         panel.ShowStatus(message);
         RequestRedraw();
+    }
+
+    private bool TryContext(PointF? point)
+    {
+        if (frame is not { } bitmap || layoutPending || root.Accepted is null ||
+            (point is { } p && !root.Bounds.Contains(p))) return false;
+        if (CrystalContextRequest.From(root, point) is not { } request) return false;
+        var original = root.Bounds;
+        var routed = request.Through(root, () => root.AcceptsInput && root.Bounds == original && !disposed,
+            () => input.SetFocus(root));
+        input.CancelCapture();
+        releaseNativeCapture?.Invoke();
+        input.PointerLeave();
+        return context.Show(routed, new(0, 0, bitmap.Width, bitmap.Height));
     }
 
     private bool Inside(int x, int y) => pendingResize is null && frame is { } bitmap &&
@@ -386,8 +438,12 @@ internal sealed class CrystalPanelSession : IDisposable
         root.RedrawRequested -= RequestRedraw;
         panel.LayoutChanged -= RequestLayout;
         panel.RedrawRequested -= RequestRedraw;
-        try { cursorPresentation?.Dispose(); }
-        finally { ReleaseContent(); }
+        try { context.Dispose(); }
+        finally
+        {
+            try { cursorPresentation?.Dispose(); }
+            finally { ReleaseContent(); }
+        }
     }
 
     private void ReleaseContent()

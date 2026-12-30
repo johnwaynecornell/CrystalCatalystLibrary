@@ -117,6 +117,25 @@ public sealed partial class CrystalList
 
     private void RefreshPointer() => input.Refresh(pointer);
 
+    public CrystalContextRequest? GetContextRequest(PointF? position)
+    {
+        if (!AcceptsInput || (position is { } point && !viewport.Contains(point))) return null;
+        var child = position is { } p ? input.TargetAt(p) : FocusedChild;
+        if (child is null || ReferenceEquals(child, bar)) return null;
+        CrystalContextRequest? result = null;
+        Run(() =>
+        {
+            var entry = realized.Values.FirstOrDefault(e => e.Registered && ReferenceEquals(e.Presentation.Target, child));
+            if (entry is null || CrystalContextRequest.From(child, position) is not { } request) return;
+            var original = child.Bounds;
+            result = request.Through(child,
+                () => AcceptsInput && child.Bounds == original && entry.Registered &&
+                    realized.TryGetValue(entry.Item, out var current) && ReferenceEquals(current, entry),
+                () => Run(() => { if (entry.Registered) input.SetFocus(child); }));
+        });
+        return result;
+    }
+
     public void PointerDown(PointF position, CrystalMouseButton button)
     {
         if (!AcceptsInput || !new RectangleF(PointF.Empty, bounds.Size).Contains(position)) return;

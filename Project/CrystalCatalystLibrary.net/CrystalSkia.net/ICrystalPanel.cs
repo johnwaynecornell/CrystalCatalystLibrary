@@ -27,6 +27,12 @@ public sealed class CrystalPanelServices
     public Func<string, BoundVar<string?>?>? GetClipboard { get; init; }
     public Func<CrystalClipboardTextFormat, BoundVar<string?>?>? GetClipboardText { get; init; }
     public Func<IReadOnlyList<string>?>? ClipboardFormats { get; init; }
+    /// <summary>Clipboard discovery for presentation availability. Null means unavailable or unknown.</summary>
+    public IReadOnlyList<string>? DiscoverClipboardFormats()
+    {
+        try { return ClipboardFormats?.Invoke(); }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException) { return null; }
+    }
     public Func<IReadOnlyList<string>, (string Format, byte[] Bytes)?>? ReadClipboardData { get; init; }
     public Action<IReadOnlyDictionary<string, byte[]>>? WriteClipboardData { get; init; }
     public Func<CrystalImageClipboardBinding?>? GetImageClipboard { get; init; }

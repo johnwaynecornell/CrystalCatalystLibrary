@@ -50,7 +50,7 @@ public sealed class PopupResult
 /// Use <see cref="Show"/> to display the popup, then read <see cref="Result"/> after <see cref="IsVisible"/>
 /// becomes false.
 /// </summary>
-public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
+public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget, ICrystalContextTarget
 {
     private ICrystalSkia? content;
     private bool visible;
@@ -187,7 +187,7 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
         canvas.DrawRect(new SKRect(windowBounds.Left, windowBounds.Top, windowBounds.Right, windowBounds.Bottom), backdropPaint);
 
         // Draw content border
-        var borderRect = new SKRoundRect(
+        using var borderRect = new SKRoundRect(
             new SKRect(Bounds.X, Bounds.Y, Bounds.X + Bounds.Width, Bounds.Y + Bounds.Height),
             8f, 8f);
         canvas.DrawRoundRect(borderRect, borderPaint);
@@ -199,6 +199,21 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget
     private static SKColor ToSkColor(Color color) => new(color.R, color.G, color.B, color.A);
 
     /// <summary>Dispatches a window-coordinate press for hosts that route the modal manually.</summary>
+    public CrystalContextRequest? GetContextRequest(PointF? position)
+    {
+        if (!visible || content is not { } child ||
+            (position is { } p && !ContainsLocal(p))) return null;
+        PointF? point = position is { } local ? ToContainingSurface(local) : null;
+        if (CrystalContextRequest.From(child, point) is not { } request) return null;
+        // Child bounds are expressed in the containing surface, not popup-local coordinates.
+        var original = child.Bounds;
+        return request with
+        {
+            IsCurrent = () => visible && ReferenceEquals(content, child) && child.Bounds == original && request.Current,
+            Focus = () => { input.SetFocus(child); request.Focus?.Invoke(); }
+        };
+    }
+
     public void PointerDown(PointF position, CrystalMouseButton button) =>
         ((ICrystal)this).PointerDown(ToHostLocal(position), button);
 
