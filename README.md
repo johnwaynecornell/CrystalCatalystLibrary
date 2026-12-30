@@ -2,6 +2,8 @@
 
 [Crystal Object Experience](docs/CrystalObjectExperience.md) — Version 0.1, a living design note on constructive authority, semantic objects and graphical composition.
 
+[Contextual actions](Project/CrystalCatalystLibrary.net/docs/CrystalContextualActions.md) — optional on-demand construction and delegated interaction.
+
 [Upgrade notice · Infrastructure promotion](NOTICE.20261221.InfrastructurePromotion.md) — coordinated managed rebuild.
 
 [Crystal UI Showcase](Project/CrystalCatalystLibrary.net/CrystalUIShowcase/README.md) — live lock glyph, slider, tabs and [composable parameter editor](Project/CrystalCatalystLibrary.net/docs/CrystalParameterEditors.md) examples.

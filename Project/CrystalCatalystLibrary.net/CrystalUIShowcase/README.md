@@ -36,3 +36,13 @@ is defined by the Showcase, not CrystalSkia: move amplitude/period and toggle
 symmetry; the graph and committed summary must follow. Resize the window,
 switch back to the first page and repeat the old glyph/slider/tabs smoke.
 See [parameter editor contracts](../docs/CrystalParameterEditors.md).
+
+## Contextual interaction page
+
+Select **Switch showcase page** twice from the initial page. Try a standard
+menu, the specialized composer menu, a read-only editor, and the intentionally
+unfulfilled editor. Right-click preserves selection even outside it; Menu or
+Shift+F10 opens the focused offering. Resize, dismiss with Escape or the
+outside pointer, and switch pages. The invocation counter changes only when a
+provider is requested. See [contextual actions](../docs/CrystalContextualActions.md)
+and [Crystal Object Experience](../../../docs/CrystalObjectExperience.md).

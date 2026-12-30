@@ -26,8 +26,9 @@ public sealed class ShowcasePanel : ICrystalPanel
     private bool locked = true, alternate, syncing, invalid;
     private float value = 1.5f;
     private int nextTab, headerAcquires, headerReleases, contentAcquires, contentReleases;
-    private bool disposed, showParameters;
+    private bool disposed, showParameters, showContext;
     private readonly ParameterShowcase parameterShowcase;
+    private readonly ContextShowcase contextShowcase;
     private readonly CrystalButton pageButton;
     private static readonly SKColor Cyan = new(91, 210, 224);
     private static readonly SKColor Gold = new(240, 181, 93);
@@ -41,9 +42,14 @@ public sealed class ShowcasePanel : ICrystalPanel
         parameterShowcase = new(renderer, services);
         resources.Add(parameterShowcase);
         Host.Bind(parameterShowcase.Host);
+        contextShowcase = new(renderer, services);
+        resources.Add(contextShowcase);
+        Host.Bind(contextShowcase.Host);
         pageButton = Button("Switch showcase page", () =>
         {
-            showParameters = !showParameters;
+            if (showParameters) { showParameters = false; showContext = true; }
+            else if (showContext) showContext = false;
+            else showParameters = true;
             Host.InvalidateLayout();
             RedrawRequested?.Invoke();
         });
@@ -209,6 +215,13 @@ public sealed class ShowcasePanel : ICrystalPanel
         float top = Math.Min(44, h), avail = h - top;
         if (pageButton.Layout.Suggest((Math.Min(200, w), top)).FirstOrDefault() is { } page)
             slots.Add(new(page, (Math.Max(0, w - 205), 0)));
+        if (showContext)
+        {
+            if (contextShowcase.Host.Layout.Suggest((w, avail)).FirstOrDefault() is { } contextPage)
+                slots.Add(new(contextPage, (0, top)));
+            yield return new(owner, size, "Contextual actions showcase", orientation, slots);
+            yield break;
+        }
         if (showParameters)
         {
             if (parameterShowcase.Host.Layout.Suggest((w, avail)).FirstOrDefault() is { } editorPage)
