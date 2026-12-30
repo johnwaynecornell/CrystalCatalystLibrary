@@ -11,7 +11,7 @@ internal interface ICrystalLayoutScope
 }
 
 /// <summary>Packages a layout plan, optional drawing bindings and a local input surface.</summary>
-public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalInvalidation, ICrystalCursor, ICrystalLayoutScope
+public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget, IDisposable, ICrystalInvalidation, ICrystalCursor, ICrystalLayoutScope, ICrystalContextTarget
 {
     private readonly CrystalCursorSlot cursor = new();
 
@@ -440,6 +440,45 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
 
     public void SetPointerOver(bool over) { if (!over) interaction.PointerLeave(); }
     public void CancelPointerCapture() => interaction.CancelCapture();
+    /// <summary>Optional object-level contextual construction, after the hit or focused child remains unfulfilled.</summary>
+    public Func<PointF?, CrystalContextRequest?>? ContextMenuProvider { get; set; }
+
+    /// <summary>Optional contextual fulfillment for eligible descendant elements.
+    /// The nearest supplying host has priority; a null result delegates farther out.</summary>
+    public CrystalContextFallback? ContextFallbackProvider { get; set; }
+
+    public CrystalContextRequest? GetContextRequest(PointF? position) => ResolveContext(position, null).Request;
+
+    public CrystalContextResolution ResolveContext(PointF? position, CrystalContextFallback? fallback)
+    {
+        if (!AcceptsInput || (position is { } point && !Contains(point))) return default;
+        var child = position is { } p ? interaction.TargetAt(p) : FocusedChild;
+        var local = ContextFallbackProvider;
+        CrystalContextFallback? inherited = local is null && fallback is null ? null : (target, at) =>
+        {
+            var offered = local?.Invoke(target, at) ?? fallback?.Invoke(target, at);
+            return offered is null ? null : offered with
+            {
+                IsCurrent = () => AcceptsInput && ReferenceEquals(ContextFallbackProvider, local) && offered.Current
+            };
+        };
+        if (child is not null)
+        {
+            var result = CrystalContextRequest.From(child, position, inherited);
+            if (result.Declined) return result;
+            if (result.Request is { } request)
+            {
+                var original = child.Bounds;
+                return new(request.Through(child,
+                    () => AcceptsInput && child.Bounds == original && Eligible(child) &&
+                        active.Any(b => ReferenceEquals(b.Target, child)),
+                    () => FocusChild(child)));
+            }
+        }
+        if (ContextMenuProvider is not { } provider || provider(position) is not { } own) return default;
+        return new(own with { IsCurrent = () => AcceptsInput && ReferenceEquals(ContextMenuProvider, provider) && own.Current });
+    }
+
     public void PointerDown(PointF position, CrystalMouseButton button)
     {
         if (AcceptsInput && Contains(position)) interaction.PointerDown(position.X, position.Y, button);

@@ -7,7 +7,7 @@ namespace CrystalSkia.net;
 
 /// <summary>A viewport over logical collection allocations with on-demand graphical presentations.</summary>
 public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarget, ICrystalCursor,
-    ICrystalInvalidation, IDisposable
+    ICrystalInvalidation, IDisposable, ICrystalContextTarget
 {
     private readonly LayoutParticipant layout;
     private readonly CrystalInteraction input = new();

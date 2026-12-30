@@ -287,3 +287,8 @@ input are separate paths, so a host handling the key should not synthesize
 an additional text-input event for it.
 
 See [Crystal cursors](CrystalCursors.md) for cursor inheritance, hover coordinates, and pixel ownership.
+
+## Contextual input
+
+See [Crystal contextual actions](CrystalContextualActions.md) for the optional
+request route through hosts and realized list items and the managed panel overlay.

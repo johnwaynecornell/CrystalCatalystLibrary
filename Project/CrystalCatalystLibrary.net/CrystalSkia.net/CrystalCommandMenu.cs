@@ -4,15 +4,38 @@ using SkiaSharp;
 
 namespace CrystalSkia.net;
 
-public sealed record CrystalMenuEntry(string Label, string? Shortcut = null, bool Enabled = true);
+public sealed record CrystalMenuEntry(string Label, string? Shortcut = null, bool Enabled = true)
+{
+    public SKImage? Glyph { get; init; }
+    public bool SeparatorBefore { get; init; }
+}
+
+/// <summary>Menu styling is a presentation choice; the supplied font and glyphs are borrowed.</summary>
+public sealed record CrystalCommandMenuStyle
+{
+    public float Width { get; init; } = 340;
+    public float HeaderHeight { get; init; } = 42;
+    public float RowHeight { get; init; } = 31;
+    public float Padding { get; init; } = 10;
+    public float CornerRadius { get; init; } = 14;
+    public float GlyphSize { get; init; } = 18;
+    public SKColor Background { get; init; } = new(22, 33, 52, 229);
+    public SKColor Border { get; init; } = new(163, 188, 223, 130);
+    public SKColor Foreground { get; init; } = new(246, 249, 255);
+    public SKColor Disabled { get; init; } = new(165, 177, 196);
+    public SKColor Highlight { get; init; } = new(63, 107, 155, 225);
+    public SKColor Shortcut { get; init; } = new(147, 197, 253);
+}
+
 
 /// <summary>A keyboard- and pointer-operated command list for a Crystal popup.</summary>
-public sealed class CrystalCommandMenu : ICrystalSkia
+public sealed class CrystalCommandMenu : ICrystalSkia, ICrystalInteractionTarget
 {
-    private const float Width = 340;
-    private const float HeaderHeight = 42;
-    private const float RowHeight = 31;
-    private const float Padding = 10;
+    private readonly CrystalCommandMenuStyle style;
+    private float Width => style.Width;
+    private float HeaderHeight => style.HeaderHeight;
+    private float RowHeight => style.RowHeight;
+    private float Padding => style.Padding;
     private readonly CrystalMenuEntry[] entries;
     private readonly string title;
     private readonly SKFont font;
@@ -21,7 +44,17 @@ public sealed class CrystalCommandMenu : ICrystalSkia
     private float Height => HeaderHeight + RowHeight * entries.Length + Padding;
 
     public CrystalCommandMenu(string title, IEnumerable<CrystalMenuEntry> entries, SKFont font)
+        : this(title, entries, font, null) { }
+
+    public CrystalCommandMenu(string title, IEnumerable<CrystalMenuEntry> entries, SKFont font, CrystalCommandMenuStyle? style)
     {
+        this.style = style ?? new();
+        if (!float.IsFinite(Width) || Width <= 0 || !float.IsFinite(RowHeight) || RowHeight <= 0 ||
+            !float.IsFinite(HeaderHeight) || HeaderHeight <= 0 || !float.IsFinite(Padding) ||
+            Padding < 0 || Padding >= Width / 2 || !float.IsFinite(this.style.CornerRadius) ||
+            this.style.CornerRadius < 0 || !float.IsFinite(this.style.GlyphSize) || this.style.GlyphSize < 0)
+            throw new ArgumentException("Invalid menu dimensions.", nameof(style));
+        ShortcutColor = this.style.Shortcut;
         this.title = title;
         this.entries = entries.ToArray();
         this.font = font;
@@ -54,6 +87,8 @@ public sealed class CrystalCommandMenu : ICrystalSkia
         pressed = -1;
         SetSelected(focused ? Array.FindIndex(entries, entry => entry.Enabled) : -1);
     }
+
+    public void CancelPointerCapture() => pressed = -1;
 
     public void OnIdle(double timeSeconds)
     {
@@ -128,41 +163,55 @@ public sealed class CrystalCommandMenu : ICrystalSkia
 
     public void OnDraw(SKCanvas canvas)
     {
+        if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
         canvas.Save();
+        canvas.ClipRect(SKRect.Create(Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height));
         canvas.Translate(Bounds.X, Bounds.Y);
         canvas.Scale(Bounds.Width / Width, Bounds.Height / Height);
         using var paint = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 70) };
         canvas.DrawRoundRect(new SKRect(2, 4, Width + 2, Height + 4), 15, 15, paint);
-        paint.Color = new SKColor(22, 33, 52, 229);
-        canvas.DrawRoundRect(new SKRect(0, 0, Width, Height), 14, 14, paint);
-        paint.Color = new SKColor(163, 188, 223, 130);
+        paint.Color = style.Background;
+        canvas.DrawRoundRect(new SKRect(0, 0, Width, Height), style.CornerRadius, style.CornerRadius, paint);
+        paint.Color = style.Border;
         paint.Style = SKPaintStyle.Stroke;
-        canvas.DrawRoundRect(new SKRect(0.5f, 0.5f, Width - 0.5f, Height - 0.5f), 14, 14, paint);
+        canvas.DrawRoundRect(new SKRect(0.5f, 0.5f, Width - 0.5f, Height - 0.5f), style.CornerRadius, style.CornerRadius, paint);
         paint.Style = SKPaintStyle.Fill;
-        paint.Color = new SKColor(246, 249, 255);
-        canvas.DrawText(title, 20, 27, font, paint);
+        paint.Color = style.Foreground;
+        canvas.DrawText(title, Padding * 2, HeaderHeight / 2 - (font.Metrics.Ascent + font.Metrics.Descent) / 2, font, paint);
 
         for (int i = 0; i < entries.Length; i++)
         {
             var entry = entries[i];
             float top = HeaderHeight + RowHeight * i;
+            if (entry.SeparatorBefore)
+            {
+                paint.Color = style.Border;
+                canvas.DrawLine(Padding, top, Width - Padding, top, paint);
+            }
             if (i == selected)
             {
-                paint.Color = new SKColor(63, 107, 155, 225);
+                paint.Color = style.Highlight;
                 canvas.DrawRoundRect(new SKRect(Padding, top, Width - Padding, top + RowHeight - 2), 7, 7, paint);
             }
 
-            paint.Color = entry.Enabled ? new SKColor(246, 249, 255) : new SKColor(165, 177, 196);
-            float baseline = top + 20;
+            paint.Color = entry.Enabled ? style.Foreground : style.Disabled;
+            float baseline = top + RowHeight / 2 - (font.Metrics.Ascent + font.Metrics.Descent) / 2;
+            float textX = Padding * 2;
+            if (entry.Glyph is { } glyph)
+            {
+                float size = Math.Min(style.GlyphSize, RowHeight);
+                canvas.DrawImage(glyph, SKRect.Create(textX, top + (RowHeight - size) / 2, size, size));
+                textX += size + Padding;
+            }
             float shortcutWidth = entry.Shortcut == null ? 0 : font.MeasureText(entry.Shortcut);
             canvas.Save();
-            canvas.ClipRect(new SKRect(20, top, Math.Max(20, Width - 30 - shortcutWidth), top + RowHeight));
-            canvas.DrawText(entry.Label, 20, baseline, font, paint);
+            canvas.ClipRect(new SKRect(textX, top, Math.Max(textX, Width - 3 * Padding - shortcutWidth), top + RowHeight));
+            canvas.DrawText(entry.Label, textX, baseline, font, paint);
             canvas.Restore();
             if (entry.Shortcut != null)
             {
-                paint.Color = ShortcutColor;
-                canvas.DrawText(entry.Shortcut, Width - 20 - shortcutWidth, baseline, font, paint);
+                paint.Color = entry.Enabled ? ShortcutColor : style.Disabled;
+                canvas.DrawText(entry.Shortcut, Width - 2 * Padding - shortcutWidth, baseline, font, paint);
             }
         }
 

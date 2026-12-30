@@ -9,7 +9,7 @@ namespace CrystalCatalystLibrary.net;
 
 /// <summary>A text editor whose caret and selection use UTF-16 offsets.</summary>
 public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget, ICrystalShortcutTarget, IDisposable, ICrystalCursor,
-    ICrystalStatePersist, ICrystalInvalidation
+    ICrystalStatePersist, ICrystalInvalidation, ICrystalContextTarget
 {
     private readonly CrystalCursorSlot cursor = new();
     private Action? cursorChanged;
@@ -349,6 +349,49 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
 
     /// <summary>The host requests clipboard text and delivers it through Paste.</summary>
     public Action? RequestClipboardText { get; set; }
+
+    /// <summary>Composer-owned local contextual fulfillment. Null delegates to the
+    /// containing composition, if it supplies a fallback.</summary>
+    public Func<CrystalTextEditor, PointF?, CrystalContextRequest?>? ContextMenuProvider { get; set; }
+
+    /// <summary>Allow inherited contextual fulfillment when the local provider does not
+    /// produce a request. False explicitly declines the gesture in that case.</summary>
+    public bool AllowContextFallback { get; set; } = true;
+
+    public CrystalContextRequest? GetContextRequest(PointF? position) => ResolveContext(position, null).Request;
+
+    public CrystalContextResolution ResolveContext(PointF? position, CrystalContextFallback? fallback)
+    {
+        if (disposed || (position is { } point && !new RectangleF(PointF.Empty, Bounds.Size).Contains(point))) return default;
+        var provider = ContextMenuProvider;
+        var request = provider?.Invoke(this, position);
+        bool delegated = request is null;
+        if (delegated)
+        {
+            if (!AllowContextFallback) return CrystalContextResolution.Decline;
+            request = fallback?.Invoke(this, position);
+        }
+        if (request is null) return default;
+        // Right-click does not move the caret or change selection, even outside the selection.
+        return new(request with { IsCurrent = () => !disposed && ReferenceEquals(ContextMenuProvider, provider) &&
+            (!delegated || AllowContextFallback) && request.Current });
+    }
+
+    public bool CanCopy => !disposed && SelectionLength > 0 && WriteClipboardText is not null;
+    public bool CanCut => !IsReadOnly && CanCopy;
+    public bool CanDeleteSelection => !disposed && !IsReadOnly && SelectionLength > 0;
+    public bool CanSelectAll => !disposed && text.Length > 0 && SelectionLength != text.Length;
+    /// <summary>Optional inexpensive content discovery; absent means availability is unknown.</summary>
+    public Func<bool>? ClipboardTextAvailable { get; set; }
+    public bool CanPaste => !disposed && !IsReadOnly && RequestClipboardText is not null &&
+        ClipboardTextAvailable?.Invoke() != false;
+
+    public void SelectAll() { if (disposed) return; anchor = 0; Move(text.Length, true); }
+    public void CopySelection() { if (CanCopy) WriteClipboardText?.Invoke(SelectedText); }
+    public void CutSelection() { if (CanCut) { CopySelection(); DeleteSelection(); } }
+    public void DeleteSelection() { if (CanDeleteSelection) ReplaceSelection(""); }
+    // The actual request still validates clipboard data and uses the established paste policy.
+    public void PasteFromClipboard() { if (!disposed && !IsReadOnly) RequestClipboardText?.Invoke(); }
 
     public CrystalTextEditorOptions Options
     {
@@ -918,7 +961,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
                 break;
             case KeyCode.Delete when !IsReadOnly:
                 if (SelectionLength == 0) anchor = Next(lineIndex);
-                ReplaceSelection("");
+                DeleteSelection();
                 break;
             case KeyCode.Enter or KeyCode.KP_Enter when MultiLine:
                 ReplaceSelection("\n");
@@ -943,19 +986,17 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
                 Move(text.Length, shift);
                 break;
             case KeyCode.A:
-                anchor = 0;
-                Move(text.Length, true);
+                SelectAll();
                 break;
             case KeyCode.C or KeyCode.Insert or KeyCode.KP_Insert when control && SelectionLength > 0:
-                WriteClipboardText?.Invoke(SelectedText);
+                CopySelection();
                 break;
-            case KeyCode.X when !IsReadOnly && SelectionLength > 0 && WriteClipboardText is { } write:
-                write(SelectedText);
-                ReplaceSelection("");
+            case KeyCode.X:
+                CutSelection();
                 break;
             case KeyCode.V:
             case KeyCode.Insert or KeyCode.KP_Insert when shift && !control:
-                if (!IsReadOnly) RequestClipboardText?.Invoke();
+                PasteFromClipboard();
                 break;
             case KeyCode.Enter or KeyCode.KP_Enter when MultiLine:
                 CommitRequested?.Invoke();
