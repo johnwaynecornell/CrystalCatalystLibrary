@@ -4,11 +4,13 @@
 
 [CrystalTree](Project/CrystalCatalystLibrary.net/docs/CrystalTree.md) — hierarchical navigation over logical collection realization, with independent expansion and customizable connectors.
 
+[CrystalFilePicker](docs/CrystalFilePicker.md) — constructive filesystem navigation, with a hideable directory tree, independent contents selection and Open / Save policies.
+
 [Contextual actions](Project/CrystalCatalystLibrary.net/docs/CrystalContextualActions.md) — optional on-demand construction and delegated interaction.
 
 [Upgrade notice · Infrastructure promotion](NOTICE.20261221.InfrastructurePromotion.md) — coordinated managed rebuild.
 
-[Crystal UI Showcase](Project/CrystalCatalystLibrary.net/CrystalUIShowcase/README.md) — live lock glyph, slider, tabs, contextual actions, hierarchical navigation and [composable parameter editor](Project/CrystalCatalystLibrary.net/docs/CrystalParameterEditors.md) examples.
+[Crystal UI Showcase](Project/CrystalCatalystLibrary.net/CrystalUIShowcase/README.md) — live lock glyph, slider, tabs, contextual actions, hierarchical and filesystem navigation, current-entry observation and [composable parameter editor](Project/CrystalCatalystLibrary.net/docs/CrystalParameterEditors.md) examples.
 
 [Upgrade notice · Native requirements](NOTICE.20261215.NativeRequirements.md) — Rebuild the managed tools before querying updated manifests.
 
@@ -396,4 +398,3 @@ Native builds require a C++17 compiler (such as MSVC from Visual Studio 2022) an
 ## License
 
 MIT License. See `LICENSE`.
-- [CrystalFilePicker: constructive filesystem navigation](docs/CrystalFilePicker.md)

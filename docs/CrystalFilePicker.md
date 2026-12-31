@@ -34,6 +34,11 @@ Contents rows show directories (including parent) independently of file filters.
 Select a file to populate the filename; Enter or a double click on a plain list row
 activates. Directory activation navigates; Open accepts eligible files, Save proposes
 a destination without creating it. Edit filename or a full path, then Open/Save.
+Save preserves the filename draft through directory selection, navigation (including
+history, parent, home and tree), refresh, and failed discovery; selecting a file can
+populate it. Open clears the draft when moving to a different accepted directory
+or selecting a directory, but not when refreshing the same accepted directory.
+The editable location text is not used as directory identity.
 Hide tree withdraws tree realization, retaining expansion, scroll and split ratio.
 The contents list expands to the available width. Show hidden applies to contents.
 Tree discovery includes hidden directory ancestors so explicitly entered hidden paths
@@ -44,11 +49,52 @@ Splitter (ratio and drawing), Options (mode, extension policy), ShowHidden and
 ShowTree. Provide CreateEntryPresentation before initial discovery to replace content
 rows with your own acquisition/release contracts. The navigation object is exposed for
 observation; issue requests through picker.Navigate rather than calling its navigation
-object directly. EntryContextProvider can replace, delegate to StandardEntryContext,
+object directly. Its worker may accept a snapshot before the picker publishes it;
+the picker uses the last published snapshot when filtering or accepting.
+EntryContextProvider can replace, delegate to StandardEntryContext,
 or explicitly decline the contextual offering. Default actions are Open/Select,
 Copy path, Copy name, Refresh. No destructive actions are supplied.
 The underlying CrystalList gained opt-in plain-row activation and a logical row
 context provider; embedded interactive content retains its authority.
+
+## Observe semantic selection and compose a preview
+
+`CurrentEntry` is the current logical contents entry, or null. It is independent
+of graphical row realization, the tree's current node, the filename draft,
+and `SelectionAccepted`. The synthetic parent row ("..") is a directory entry.
+`CurrentEntryChanged` fires once when the semantic value changes (record equality),
+after contents and selection publication on the owning UI thread. Mouse, keyboard
+and programmatic `Contents.CurrentItem` changes share this route. Selection survives
+same-directory refresh and filtering when the entry remains unchanged and eligible;
+a different directory or removal of the entry withdraws it. Hiding the tree does
+not withdraw contents selection. Read the property initially as well as subscribing;
+unsubscribe when withdrawing your observer and cancel any preview work before disposal.
+
+The Showcase displays current-entry information without reading a file. An
+application can instead create its own preview beside the picker, using its own
+decoder, scheduling and resource ownership policies. For example, the notification
+can capture the entry and enqueue background work:
+
+```csharp
+picker.CurrentEntryChanged += OnEntryChanged;
+OnEntryChanged();
+
+void OnEntryChanged()
+{
+    // Composer-owned function: cancels/invalidates the previous request,
+    // withdraws its preview, and schedules a fresh request only for files.
+    RequestPreview(picker.CurrentEntry is { IsDirectory: false } file ? file.Path : null);
+}
+```
+
+`RequestPreview` is application code, not a picker method. Assign a fresh generation
+to every request, including null, and use cancellation where supported. Read and
+decode off the UI thread, capture failures, and publish on the UI thread only
+if the request still owns the latest generation and the observer has not been
+withdrawn. Dispose rejected results and replaced preview resources. A file can
+change while selected: request an explicit refresh if the preview needs to reflect
+file content changes without a semantic entry change. Never treat a preview as
+Open/Save acceptance.
 
 ## Smoke: Wayland and Windows
 

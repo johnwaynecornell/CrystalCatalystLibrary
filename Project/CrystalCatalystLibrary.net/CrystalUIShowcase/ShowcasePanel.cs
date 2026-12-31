@@ -34,7 +34,7 @@ public sealed class ShowcasePanel : ICrystalPanel
     private readonly CrystalButton pageButton;
     private readonly CrystalFilePicker picker;
     private readonly CrystalButton pickerMode;
-    private readonly CrystalText pickerNotes;
+    private readonly CrystalText pickerNotes, pickerEntryInfo;
     private static readonly SKColor Cyan = new(91, 210, 224);
     private static readonly SKColor Gold = new(240, 181, 93);
     private static readonly SKColor Background = new(21, 28, 38);
@@ -61,6 +61,15 @@ public sealed class ShowcasePanel : ICrystalPanel
             : null;
         pickerNotes = new("FileSystem → accepted navigation → CrystalTree / CrystalList. Selection never writes.", renderer);
         resources.Add(pickerNotes); Host.Bind(pickerNotes);
+        pickerEntryInfo = new("Current entry: none", renderer);
+        resources.Add(pickerEntryInfo); Host.Bind(pickerEntryInfo);
+        picker.CurrentEntryChanged += () =>
+        {
+            var entry = picker.CurrentEntry;
+            pickerEntryInfo.Text = entry is null ? "Current entry: none"
+                : $"Current {(entry.IsDirectory ? "directory" : "file")}: {entry.Name}" +
+                  (entry.IsLink ? " · link" : "") + (entry.IsHidden ? " · hidden" : "");
+        };
         picker.SelectionAccepted += path => pickerNotes.Text = "Selected: " + path;
         picker.Cancelled += () => pickerNotes.Text = "Cancelled (no filesystem operation).";
         pickerMode = Button("Open / Save", () =>
@@ -242,8 +251,9 @@ public sealed class ShowcasePanel : ICrystalPanel
         if (showPicker)
         {
             if (pickerMode.Layout.Suggest((Math.Min(150, w), top)).FirstOrDefault() is { } mode) slots.Add(new(mode, (0, 0)));
-            float note = Math.Min(30, avail / 5);
-            if (picker.Layout.Suggest((w, Math.Max(0, avail - note))).FirstOrDefault() is { } pick) slots.Add(new(pick, (0, top)));
+            float note = Math.Min(24, avail / 7);
+            if (picker.Layout.Suggest((w, Math.Max(0, avail - 2 * note))).FirstOrDefault() is { } pick) slots.Add(new(pick, (0, top)));
+            if (pickerEntryInfo.Layout.Suggest((w, note)).FirstOrDefault() is { } entryInfo) slots.Add(new(entryInfo, (0, h - 2 * note)));
             if (pickerNotes.Layout.Suggest((w, note)).FirstOrDefault() is { } info) slots.Add(new(info, (0, h - note)));
             yield return new(owner, size, "Filesystem navigation showcase", orientation, slots);
             yield break;

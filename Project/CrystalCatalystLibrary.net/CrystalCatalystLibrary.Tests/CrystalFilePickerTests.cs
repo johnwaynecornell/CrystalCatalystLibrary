@@ -99,6 +99,171 @@ public sealed class CrystalFilePickerTests
         session.Draw();
     }
 
+    [Fact]
+    public void SaveDraftSurvivesDirectorySelectionHistoryAndRefresh()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-save-").FullName;
+        try
+        {
+            string a = Directory.CreateDirectory(Path.Combine(root,"a")).FullName;
+            string b = Directory.CreateDirectory(Path.Combine(root,"b")).FullName;
+            File.WriteAllText(Path.Combine(root,"existing.json"),"{}");
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(),root,new(FilePickerMode.Save,[".json"],".json"),
+                fileSystem:new RootedFileSystem(root));
+            picker.Filename = "initial";
+            Wait(picker, () => !picker.IsBusy && picker.Tree.Source.Roots.Count == 1);
+            Assert.Equal("initial",picker.Filename);
+            Arrange();
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[^1];
+            Assert.Equal("existing.json",picker.Filename);
+            picker.Filename = "intended";
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[0];
+            Assert.Equal("a",picker.CurrentEntry?.Name);
+            Assert.Equal("intended",picker.Filename);
+            picker.Contents.KeyDown(KeyCode.Enter,false,false);
+            Check(a);
+            Click(0); Check(root); // Back
+            Click(1); Check(a);    // Forward
+            Click(2); Check(root); // Up
+            var treeRoot = picker.Tree.Source.Roots[0];
+            picker.Tree.SetExpanded(treeRoot,true);
+            picker.Tree.CurrentItem = picker.Tree.Source.GetChildren(treeRoot).Single(n=>n.Value.Path==b);
+            Check(b);
+            Click(3); Check(b);    // Refresh
+            Click(5); Check(root); // Home
+            picker.Navigate(Path.Combine(root,"missing"));
+            Check(root);
+            string? selected = null;
+            picker.SelectionAccepted += value => selected = value;
+            picker.Accept();
+            Wait(picker, () => selected is not null);
+            Assert.Equal(Path.Combine(root,"intended.json"),selected);
+            Assert.False(File.Exists(selected));
+
+            void Arrange() => picker.Bounds = new(0,0,800,400);
+            void Click(int column)
+            {
+                Arrange();
+                var point = new PointF(column*100+10,15);
+                picker.PointerDown(point,CrystalMouseButton.Left);
+                picker.PointerUp(point,CrystalMouseButton.Left);
+                Assert.True(picker.IsBusy);
+            }
+            void Check(string directory)
+            {
+                Wait(picker, () => !picker.IsBusy);
+                Assert.Equal(directory,picker.Navigation.Current!.Path);
+                Assert.Equal("intended",picker.Filename);
+            }
+        }
+        finally { Directory.Delete(root,true); }
+    }
+
+    [Fact]
+    public void OpenDraftUsesPublishedDirectoryNotLocationEditorText()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-open-").FullName;
+        try
+        {
+            string child = Directory.CreateDirectory(Path.Combine(root,"child")).FullName;
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(),root,new(FilePickerMode.Open),
+                fileSystem:new RootedFileSystem(root));
+            Wait(picker, () => !picker.IsBusy);
+            picker.Filename = "previous.txt";
+            EditLocation(child);
+            picker.KeyDown(KeyCode.Enter,false,false);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(child,picker.Navigation.Current!.Path);
+            Assert.Equal("",picker.Filename);
+            picker.Filename = "preserved.txt";
+            EditLocation(Path.Combine(root,"uncommitted"));
+            // Refresh must ignore that draft and leave the filename unchanged.
+            Click(new PointF(310,15));
+            Assert.True(picker.IsBusy);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(child,picker.Navigation.Current!.Path);
+            Assert.Equal("preserved.txt",picker.Filename);
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[0]; // parent
+            Assert.Equal("",picker.Filename);
+
+            void EditLocation(string text)
+            {
+                picker.Bounds = new(0,0,800,400);
+                picker.SetFocus(true);
+                Click(new PointF(200,45));
+                Assert.IsType<CrystalTextEditor>(picker.FocusedLeaf).Text = text;
+            }
+            void Click(PointF point)
+            {
+                picker.PointerDown(point,CrystalMouseButton.Left);
+                picker.PointerUp(point,CrystalMouseButton.Left);
+            }
+        }
+        finally { Directory.Delete(root,true); }
+    }
+
+    [Fact]
+    public void CurrentEntryObservesLogicalSelectionAndCoherentPublication()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-entry-").FullName;
+        try
+        {
+            string child = Directory.CreateDirectory(Path.Combine(root,"child")).FullName;
+            string json = Path.Combine(root,"chosen.json"), text = Path.Combine(root,"other.txt");
+            File.WriteAllText(json,"{}"); File.WriteAllText(text,"");
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(),root,new(FilePickerMode.Open),
+                fileSystem:new RootedFileSystem(root));
+            Wait(picker, () => !picker.IsBusy);
+            var seen = new List<FileSystemEntry?>();
+            picker.CurrentEntryChanged += () =>
+            {
+                var entry = picker.CurrentEntry;
+                if (entry is not null) Assert.Contains(picker.Contents.CurrentItem!,picker.Contents.Source.Items);
+                seen.Add(entry);
+            };
+            Assert.Equal(0,picker.Contents.RealizedCount);
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[1];
+            Assert.Equal(json,picker.CurrentEntry?.Path);
+            Assert.Single(seen);
+            Assert.Equal(0,picker.Contents.RealizedCount);
+            picker.Bounds = new(0,0,800,400);
+            picker.ShowTree = false;
+            picker.Bounds = new(0,0,800,400);
+            Assert.Equal(json,picker.CurrentEntry?.Path);
+            Assert.Single(seen);
+            picker.Contents.KeyDown(KeyCode.Down,false,false);
+            Assert.Equal(text,picker.CurrentEntry?.Path);
+            Assert.Equal(2,seen.Count);
+            var row = picker.Contents.ItemBounds(picker.Contents.Source.Items[1]);
+            var point = new PointF(row.Left+10,row.Top+10);
+            picker.Contents.PointerDown(point,CrystalMouseButton.Left);
+            picker.Contents.PointerUp(point,CrystalMouseButton.Left);
+            Assert.Equal(json,picker.CurrentEntry?.Path);
+            Assert.Equal(3,seen.Count);
+            picker.Options = picker.Options with { Extensions = [".txt"] };
+            Assert.Null(picker.CurrentEntry);
+            Assert.Null(picker.Contents.CurrentItem);
+            Assert.Equal(4,seen.Count);
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[^1];
+            Assert.Equal(text,picker.CurrentEntry?.Path);
+            picker.Navigate(root);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(text,picker.CurrentEntry?.Path);
+            Assert.Equal(5,seen.Count); // unchanged entry survived refresh
+            // A worker can accept the target while the old contents are still published.
+            picker.Navigate(child);
+            Assert.True(SpinWait.SpinUntil(() => picker.Navigation.Current?.Path == child,TimeSpan.FromSeconds(10)));
+            picker.ShowHidden = true;
+            Assert.Equal(text,picker.CurrentEntry?.Path);
+            Assert.Equal(5,seen.Count);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Null(picker.CurrentEntry);
+            Assert.Null(picker.Contents.CurrentItem);
+            Assert.Equal(6,seen.Count);
+        }
+        finally { Directory.Delete(root,true); }
+    }
+
     private sealed class RootedFileSystem(string root) : IFileSystem
     {
         private readonly FileSystem actual = new();

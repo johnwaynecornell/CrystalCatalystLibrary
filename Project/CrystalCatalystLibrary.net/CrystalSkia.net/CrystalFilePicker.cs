@@ -15,7 +15,10 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     private readonly FileSystemNavigation navigation;
     private readonly CrystalTreeSource<FileSystemEntry> forest = new();
     private readonly CrystalListSource contentsSource = new();
-    private readonly Dictionary<ICrystalListItem, FileSystemEntry> entries = new();
+    private Dictionary<ICrystalListItem, FileSystemEntry> entries = new();
+    private DirectorySnapshot? publishedDirectory;
+    private FileSystemEntry? notifiedEntry;
+    private bool publishingContents;
     private sealed record Discovery(IReadOnlyList<FileSystemEntry>? Entries, string? Error = null);
     private readonly Dictionary<CrystalTreeNode<FileSystemEntry>, Task<Discovery>> discoveries = new();
     private readonly HashSet<CrystalTreeNode<FileSystemEntry>> discovered = new();
@@ -34,7 +37,6 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     private bool rootPublished, synchronizing, disposed, showTree = true, showHidden, syncPath;
     private FileSelectionOptions options;
     private long selectionGeneration, pendingSelectionGeneration;
-    private bool firstLocation = true;
 
     public CrystalFilePicker(AnsiSkiaRenderer renderer, string initialDirectory, FileSelectionOptions options,
         IFileSystem? fileSystem = null, Action<string>? copyText = null, Func<string?>? readText = null)
@@ -64,8 +66,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         filename = Editor("");
         Contents.CurrentItemChanged += () =>
         {
-            if (!synchronizing && Contents.CurrentItem is { } item && entries.TryGetValue(item, out var entry))
-                filename.Text = entry.IsDirectory ? "" : entry.Name;
+            if (!publishingContents) NotifyCurrentEntry(populateFilename: true);
         };
         locationLayout = BindEditor(location);
         nameLayout = BindEditor(filename);
@@ -82,7 +83,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         toolbar = [
             Button(Label("Back"), () => Begin(navigation.BackAsync())),
             Button(Label("Forward"), () => Begin(navigation.ForwardAsync())),
-            Button(Label("Up"), () => { if (navigation.Current is { } c && fs.GetParent(c.Path) is { } p) Navigate(p); }),
+            Button(Label("Up"), () => { if (publishedDirectory is { } c && fs.GetParent(c.Path) is { } p) Navigate(p); }),
             Button(Label("Refresh"), () => Begin(navigation.RefreshAsync())),
             Button(Label("Go"), () => Navigate(location.Text)),
             Button(Label("Home"), () => { if (!string.IsNullOrEmpty(fs.HomeDirectory)) Navigate(fs.HomeDirectory); }),
@@ -122,6 +123,11 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     /// <summary>Override or decline contextual fulfillment on logical entries.</summary>
     public Func<FileSystemEntry, PointF, CrystalContextResolution>? EntryContextProvider { get; set; }
     public Func<FileSystemEntry, ICrystalListItem>? CreateEntryPresentation { get; set; }
+    /// <summary>The current logical contents occurrence (including the parent row), independent of realization.
+    /// This is not the filename draft, tree selection, or an accepted file operation.</summary>
+    public FileSystemEntry? CurrentEntry => !disposed && Contents.CurrentItem is { } item && entries.TryGetValue(item, out var entry) ? entry : null;
+    /// <summary>Raised on the owning UI thread after semantic selection and contents publication are coherent.</summary>
+    public event Action? CurrentEntryChanged;
     public event Action<string>? SelectionAccepted;
     public event Action? Cancelled;
     public string Filename { get => filename.Text; set => filename.Text = value; }
@@ -135,7 +141,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     public FileSelectionOptions Options
     {
         get => options;
-        set { options = value; ++selectionGeneration; acceptLabel.Text = value.Mode.ToString(); PublishContents(); if (navigation.Current is { } c) status.Text = $"{c.Entries.Count} entries · {FilterDescription()}"; }
+        set { options = value; ++selectionGeneration; acceptLabel.Text = value.Mode.ToString(); PublishContents(); if (publishedDirectory is { } c) status.Text = $"{c.Entries.Count} entries · {FilterDescription()}"; }
     }
     public bool ShowTree
     {
@@ -163,9 +169,9 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     }
     public void Accept()
     {
-        if (disposed || pending is not null || navigation.Current is not { } current) return;
+        if (disposed || pending is not null || publishedDirectory is not { } current) return;
         string input = filename.Text;
-        if (input.Length == 0 && Contents.CurrentItem is { } item && entries.TryGetValue(item, out var e)) input = e.Path;
+        if (input.Length == 0 && CurrentEntry is { } entry) input = entry.Path;
         var policy = options;
         pendingSelectionGeneration = ++selectionGeneration;
         selection = Task.Run(() => FileSelection.Validate(fs, current.Path, input, policy));
@@ -218,7 +224,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     }
     private void SynchronizeTree(bool reveal)
     {
-        if (!syncPath || navigation.Current is not { } current || !rootPublished) return;
+        if (!syncPath || publishedDirectory is not { } current || !rootPublished) return;
         var path = new Stack<string>();
         for (string? p = current.Path; p is not null; p = fs.GetParent(p))
         {
@@ -251,30 +257,49 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
             ReplaceDirectories(node, current.Entries);
         }
     }
-    private void PublishContents()
+    private void NotifyCurrentEntry(bool populateFilename)
     {
-        if (navigation.Current is not { } current) return;
-        bool old = synchronizing; synchronizing = true;
+        var entry = CurrentEntry;
+        if (entry == notifiedEntry) return;
+        notifiedEntry = entry;
+        ++selectionGeneration;
+        if (populateFilename && entry is not null)
+        {
+            if (!entry.IsDirectory) filename.Text = entry.Name;
+            else if (options.Mode == FilePickerMode.Open) filename.Text = "";
+        }
+        CurrentEntryChanged?.Invoke();
+    }
+
+    private void PublishContents(bool changedDirectory = false)
+    {
+        if (publishedDirectory is not { } current) return;
+        var rows = new List<ICrystalListItem>();
+        var previous = changedDirectory
+            ? new Dictionary<string, ICrystalListItem>(fs.PathComparer)
+            : entries.ToDictionary(p => p.Value.Path, p => p.Key, fs.PathComparer);
+        var next = new Dictionary<ICrystalListItem, FileSystemEntry>();
+        if (fs.GetParent(current.Path) is { } parent) Add(new(parent, "..", true, false, false));
+        foreach (var entry in current.Entries.Where(e => (showHidden || !e.IsHidden) && (e.IsDirectory || options.Matches(e.Path)))
+                     .OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, fs.PathComparer)) Add(entry);
+
+        // Replace the entire mapping before CrystalList publishes its new logical current item.
+        // Coalesce the semantic notification until both source and selection have settled.
+        publishingContents = true;
         try
         {
-            var rows = new List<ICrystalListItem>();
-            var previous = entries.ToDictionary(p => p.Value.Path, p => p.Key, fs.PathComparer);
-            var selected = Contents.CurrentItem;
-            entries.Clear();
-            if (fs.GetParent(current.Path) is { } parent) Add(new(parent, "..", true, false, false));
-            foreach (var entry in current.Entries.Where(e => (showHidden || !e.IsHidden) && (e.IsDirectory || options.Matches(e.Path)))
-                         .OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, fs.PathComparer)) Add(entry);
+            entries = next;
             contentsSource.ReplaceAll(rows);
-            if (selected is not null && entries.ContainsKey(selected)) Contents.CurrentItem = selected;
-            void Add(FileSystemEntry entry)
-            {
-                var row = previous.TryGetValue(entry.Path, out var existing) ? existing : MakeRow(entry);
-                // Parent entry and real directory can have different presentation at the same lexical path.
-                if (existing is not null && row is FileRow oldRow && oldRow.Entry != entry) row = MakeRow(entry);
-                entries.Add(row, entry); rows.Add(row);
-            }
         }
-        finally { synchronizing = old; }
+        finally { publishingContents = false; }
+        NotifyCurrentEntry(populateFilename: false);
+
+        void Add(FileSystemEntry entry)
+        {
+            var row = previous.TryGetValue(entry.Path, out var existing) && entries[existing] == entry
+                ? existing : MakeRow(entry);
+            next.Add(row, entry); rows.Add(row);
+        }
     }
     private sealed class FileRow(FileSystemEntry entry, SKFont font) : CrystalListItem(LayoutFulfillment.FixedHeight(26),
         () =>
@@ -292,7 +317,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
                 canvas.DrawText(entry.Name, bounds.Left + 21, bounds.Top + 18, font, paint);
             });
         }, _ => { })
-    { public FileSystemEntry Entry { get; } = entry; }
+    { }
     private ICrystalListItem MakeRow(FileSystemEntry entry) => CreateEntryPresentation?.Invoke(entry) ?? new FileRow(entry, font);
 
     /// <summary>Publish completed requests on the owning UI thread. OnIdle calls this automatically.</summary>
@@ -318,12 +343,12 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
                 if (result.Status == NavigationStatus.Accepted && result.Snapshot is { } current)
                 {
                     syncPath = true;
-                    bool changedLocation = !fs.PathComparer.Equals(location.Text, current.Path);
+                    bool changedDirectory = publishedDirectory is { } previous && !fs.PathComparer.Equals(previous.Path, current.Path);
+                    publishedDirectory = current;
                     location.Text = current.Path;
-                    if (!firstLocation && changedLocation) filename.Text = "";
-                    firstLocation = false;
-                    PublishContents();
+                    if (changedDirectory && options.Mode == FilePickerMode.Open) filename.Text = "";
                     status.Text = $"{current.Entries.Count} entries · {FilterDescription()}";
+                    PublishContents(changedDirectory);
                     sync = true;
                 }
                 else if (result.Status == NavigationStatus.Failed) status.Text = result.Error ?? "Navigation failed.";
