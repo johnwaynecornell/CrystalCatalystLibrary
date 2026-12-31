@@ -132,7 +132,8 @@ public sealed partial class CrystalList
 
         if (entry.Presentation.Target is { } target)
         {
-            bool active = entry.Clip.Width > 0 && entry.Clip.Height > 0;
+            bool active = entry.Clip.Width > 0 && entry.Clip.Height > 0 &&
+                target.Bounds.Width > 0 && target.Bounds.Height > 0 && entry.Clip.IntersectsWith(target.Bounds);
             if (active && !entry.Registered)
             {
                 input.Add(target, point => entry.Clip.Contains(point));

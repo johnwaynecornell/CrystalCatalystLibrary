@@ -224,13 +224,22 @@ public sealed partial class CrystalList
         input.CancelCapture();
     }
 
-    private ICrystalListItem? ItemAt(PointF position)
+    internal ICrystalListItem? ItemAt(PointF position)
     {
         if (arrangement is null || !viewport.Contains(position)) return null;
         var slot = arrangement.FindItem((position.X - viewport.X + (Horizontal ? offset : 0),
             position.Y - viewport.Y + (Horizontal ? 0 : offset)));
         return slot is null ? null : items[slot.Index];
     }
+
+    internal RectangleF ItemBounds(ICrystalListItem item) =>
+        arrangement is not null && indices.TryGetValue(item, out int index)
+            ? SlotBounds(arrangement[index].Bounds) : RectangleF.Empty;
+
+    internal void ClearChildFocus() => Run(() => { input.CancelCapture(); input.SetFocus(null); RequestRedraw(); });
+
+    bool ICrystalCollectionFocusScope.MoveFocus(bool backwards) => MoveFocus(backwards);
+    void ICrystalCollectionFocusScope.FocusEdge(bool backwards) => FocusEdge(backwards);
 
     public bool HandleTab(bool shift)
     {
