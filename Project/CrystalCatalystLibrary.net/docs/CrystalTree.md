@@ -103,7 +103,11 @@ SetExpanded, ToggleExpanded, Reveal, NavigateTo, NavigateParent and NavigateChil
 are programmatic operations. CurrentItem accepts null or a projected occurrence.
 RevealPath follows the source's known ancestor links rather than searching
 arbitrary children. It opens the known ancestors coherently and offers discovery
-for newly expanded branches. Reveal reports whether the row can be revealed in
+for newly expanded branches. If rebuilding throws, SetExpanded and RevealPath
+restore the expansion preferences changed by the operation; existing expansion
+preferences are not discarded. Malformed visible hierarchies are rejected before
+publication. This is not a transaction over external callbacks or source mutations.
+Reveal reports whether the row can be revealed in
 the current arrangement; a known projection can be navigated before layout.
 Collapse moves a hidden current to a surviving visible ancestor, retaining
 chosen descendants and their expansion preferences. Permanent removal forgets
@@ -188,7 +192,10 @@ content remain caller-owned.
 To hide a tree (for example in a future splitter-hosted file picker), exclude
 its layout from the host and call WithdrawPresentation. This releases all
 viewport leases without forgetting expansion, current, choice or scroll
-preference. Arrange again to resume. The composer owns splitter proportion.
+preference. Hierarchy changes continue to update the logical projection while
+hidden. On resumption, the saved numerical scroll offset is clamped to the new
+content extent; it is not an occurrence-based scroll anchor. Repeated withdrawal
+does not overwrite that preference. The composer owns splitter proportion.
 A host merely omitting a borrowed control does not dispose that control.
 
 ## Connector geometry and decoration

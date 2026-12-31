@@ -161,7 +161,14 @@ public sealed partial class CrystalTree<T> : ICrystalSkia, ICrystalInteractionTa
         opened.RemoveAll(parent => !expanded.Add(parent));
         if (opened.Count > 0)
         {
-            Rebuild();
+            try { Rebuild(); }
+            catch
+            {
+                // Match SetExpanded: restore the expansion preferences introduced
+                // by this operation, leaving previously expanded ancestors alone.
+                expanded.ExceptWith(opened);
+                throw;
+            }
             foreach (var parent in opened)
             {
                 if (!source.Contains(parent) || !expanded.Contains(parent)) continue;

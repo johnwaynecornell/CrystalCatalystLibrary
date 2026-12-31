@@ -166,6 +166,56 @@ public sealed class CrystalTreeTests
     }
 
     [Fact]
+    public void WithdrawalRestoresDeepScrollPreferenceThroughHiddenSourceChanges()
+    {
+        var source = new CrystalTreeSource<int>();
+        var root = source.AddRoot(-1);
+        source.Batch(() => { for (int i = 0; i < 200; i++) source.AddChild(root, i); });
+        var original = source.GetChildren(root).ToArray();
+        int acquires = 0, releases = 0;
+        using var tree = Tree(source, _ => new CrystalListItem(LayoutFulfillment.FixedHeight(20),
+            () => { acquires++; return new(LayoutFulfillment.FixedHeight(20)); }, _ => releases++));
+        Arrange(tree);
+        tree.SetExpanded(root, true);
+        tree.ScrollTo(3007);
+        var firstVisible = tree.NodeAt(new(70, 1));
+        Assert.Same(original[149], firstVisible);
+        tree.CurrentItem = original[5];
+        tree.ToggleChoose(original[5]);
+
+        tree.WithdrawPresentation();
+        Assert.Equal(0, tree.RealizedCount);
+        Assert.Equal(acquires, releases);
+        int before = acquires;
+        // Shrinking the hidden arrangement can clamp its internal offset.
+        // Growing it again must not erase the saved scroll preference.
+        source.ReplaceChildren(root, original.Take(10));
+        tree.WithdrawPresentation(); // Repeated withdrawal is idempotent.
+        source.ReplaceChildren(root, original.Take(10)
+            .Concat(Enumerable.Range(10, 190).Select(i => new CrystalTreeNode<int>(i))));
+        Assert.Equal(0, tree.RealizedCount);
+        Assert.Equal(before, acquires);
+        Assert.True(tree.IsExpanded(root));
+        Assert.Same(original[5], tree.CurrentItem);
+        Assert.Same(original[5], Assert.Single(tree.ChosenNodes));
+
+        Arrange(tree);
+        Assert.Equal(3007f, tree.ScrollOffset);
+        Assert.Equal(firstVisible!.Value, tree.NodeAt(new(70, 1))!.Value);
+        Assert.InRange(tree.RealizedCount, 5, 6);
+
+        tree.WithdrawPresentation();
+        source.ReplaceChildren(root, original.Take(10));
+        Assert.Equal(0, tree.RealizedCount);
+        Arrange(tree);
+        Assert.Equal(120f, tree.ScrollOffset); // 11 rows * 20 - 100 viewport.
+        Assert.Same(original[5], tree.CurrentItem);
+        Assert.Same(original[5], Assert.Single(tree.ChosenNodes));
+        tree.Dispose();
+        Assert.Equal(acquires, releases);
+    }
+
+    [Fact]
     public void PointerAndKeyboardNavigateWithoutActivatingOnDisclosure()
     {
         var source = new CrystalTreeSource<int>();
@@ -306,6 +356,44 @@ public sealed class CrystalTreeTests
         Assert.Same(source.Root, Assert.Single(tree.ProjectedOccurrences).Node);
     }
 
+    [Fact]
+    public void RevealPathRestoresOnlyNewExpansionPreferencesWhenProjectionFails()
+    {
+        var source = new TrackingSource();
+        var root = source.Mutable.AddRoot("root");
+        var branch = source.Mutable.AddChild(root, "branch");
+        var nested = source.Mutable.AddChild(branch, "nested");
+        var leaf = source.Mutable.AddChild(nested, "leaf");
+        using var tree = Tree(source);
+        Arrange(tree);
+        tree.SetExpanded(root, true);
+        tree.CurrentItem = branch;
+        tree.ToggleChoose(branch);
+        var before = tree.ProjectedOccurrences.ToArray();
+        var changes = new List<CrystalTreeNode<string>>();
+        var requests = new List<CrystalTreeNode<string>>();
+        tree.ExpansionChanged += (node, _) => changes.Add(node);
+        tree.ExpansionRequested += requests.Add;
+
+        source.InvalidChildrenFor = nested;
+        Assert.Throws<InvalidOperationException>(() => tree.RevealPath(leaf));
+        Assert.True(tree.IsExpanded(root));
+        Assert.False(tree.IsExpanded(branch));
+        Assert.False(tree.IsExpanded(nested));
+        Assert.Equal(before, tree.ProjectedOccurrences.ToArray());
+        Assert.Same(branch, tree.CurrentItem);
+        Assert.Same(branch, Assert.Single(tree.ChosenNodes));
+        Assert.Empty(changes);
+        Assert.Empty(requests);
+
+        source.InvalidChildrenFor = null;
+        Assert.True(tree.RevealPath(leaf));
+        Assert.Equal(new[] { branch, nested }, changes);
+        Assert.Equal(changes, requests);
+        Assert.True(tree.IsExpanded(root));
+        Assert.Contains(tree.ProjectedOccurrences, row => row.Node == leaf);
+    }
+
     private sealed class CyclicSource : ICrystalTreeSource<int>
     {
         public CrystalTreeNode<int> Root { get; } = new(0);
@@ -390,9 +478,13 @@ public sealed class CrystalTreeTests
     {
         public CrystalTreeSource<string> Mutable { get; } = new();
         public int ChildQueries;
+        public CrystalTreeNode<string>? InvalidChildrenFor;
         public IReadOnlyList<CrystalTreeNode<string>> Roots => Mutable.Roots;
         public IReadOnlyList<CrystalTreeNode<string>> GetChildren(CrystalTreeNode<string> node)
-        { ChildQueries++; return Mutable.GetChildren(node); }
+        {
+            ChildQueries++;
+            return ReferenceEquals(node, InvalidChildrenFor) ? [node] : Mutable.GetChildren(node);
+        }
         public bool CanExpand(CrystalTreeNode<string> node) => Mutable.CanExpand(node);
         public bool Contains(CrystalTreeNode<string> node) => Mutable.Contains(node);
         public CrystalTreeNode<string>? GetParent(CrystalTreeNode<string> node) => Mutable.GetParent(node);
