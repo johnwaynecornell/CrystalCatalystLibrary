@@ -396,3 +396,4 @@ Native builds require a C++17 compiler (such as MSVC from Visual Studio 2022) an
 ## License
 
 MIT License. See `LICENSE`.
+- [CrystalFilePicker: constructive filesystem navigation](docs/CrystalFilePicker.md)

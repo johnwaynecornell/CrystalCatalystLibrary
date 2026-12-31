@@ -5,6 +5,7 @@ using CrystalCatalystLibrary.net;
 using CrystalLayout;
 using CrystalSkia.net;
 using SkiaSharp;
+using JWCEssentials.net.FileSystems;
 
 namespace CrystalUIShowcase;
 
@@ -26,11 +27,14 @@ public sealed class ShowcasePanel : ICrystalPanel
     private bool locked = true, alternate, syncing, invalid;
     private float value = 1.5f;
     private int nextTab, headerAcquires, headerReleases, contentAcquires, contentReleases;
-    private bool disposed, showParameters, showContext, showTree;
+    private bool disposed, showParameters, showContext, showTree, showPicker;
     private readonly ParameterShowcase parameterShowcase;
     private readonly ContextShowcase contextShowcase;
     private readonly TreeShowcase treeShowcase;
     private readonly CrystalButton pageButton;
+    private readonly CrystalFilePicker picker;
+    private readonly CrystalButton pickerMode;
+    private readonly CrystalText pickerNotes;
     private static readonly SKColor Cyan = new(91, 210, 224);
     private static readonly SKColor Gold = new(240, 181, 93);
     private static readonly SKColor Background = new(21, 28, 38);
@@ -49,11 +53,26 @@ public sealed class ShowcasePanel : ICrystalPanel
         treeShowcase = new(renderer);
         resources.Add(treeShowcase);
         Host.Bind(treeShowcase.Host);
+        picker = new(renderer, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            new(FilePickerMode.Open, [".json", ".png", ".svg"]), copyText: services.WriteClipboard, readText: services.ReadClipboard);
+        resources.Add(picker); Host.Bind(picker.Layout, picker);
+        picker.ContextFallbackProvider = (target, pos) => target is CrystalTextEditor editor
+            ? CrystalContextMenu.Text(editor, pos, renderer.GetFont(renderer.GetTypeface(renderer.FontFamily), 14, false, false))
+            : null;
+        pickerNotes = new("FileSystem → accepted navigation → CrystalTree / CrystalList. Selection never writes.", renderer);
+        resources.Add(pickerNotes); Host.Bind(pickerNotes);
+        picker.SelectionAccepted += path => pickerNotes.Text = "Selected: " + path;
+        picker.Cancelled += () => pickerNotes.Text = "Cancelled (no filesystem operation).";
+        pickerMode = Button("Open / Save", () =>
+        {
+            picker.Options = picker.Options with { Mode = picker.Options.Mode == FilePickerMode.Open ? FilePickerMode.Save : FilePickerMode.Open, DefaultExtension = ".json" };
+        });
         pageButton = Button("Switch showcase page", () =>
         {
             if (showParameters) { showParameters = false; showContext = true; }
             else if (showContext) { showContext = false; showTree = true; }
-            else if (showTree) { showTree = false; treeShowcase.Withdraw(); }
+            else if (showTree) { showTree = false; treeShowcase.Withdraw(); showPicker = true; }
+            else if (showPicker) { showPicker = false; picker.Bounds = RectangleF.Empty; }
             else showParameters = true;
             Host.InvalidateLayout();
             RedrawRequested?.Invoke();
@@ -220,6 +239,15 @@ public sealed class ShowcasePanel : ICrystalPanel
         float top = Math.Min(44, h), avail = h - top;
         if (pageButton.Layout.Suggest((Math.Min(200, w), top)).FirstOrDefault() is { } page)
             slots.Add(new(page, (Math.Max(0, w - 205), 0)));
+        if (showPicker)
+        {
+            if (pickerMode.Layout.Suggest((Math.Min(150, w), top)).FirstOrDefault() is { } mode) slots.Add(new(mode, (0, 0)));
+            float note = Math.Min(30, avail / 5);
+            if (picker.Layout.Suggest((w, Math.Max(0, avail - note))).FirstOrDefault() is { } pick) slots.Add(new(pick, (0, top)));
+            if (pickerNotes.Layout.Suggest((w, note)).FirstOrDefault() is { } info) slots.Add(new(info, (0, h - note)));
+            yield return new(owner, size, "Filesystem navigation showcase", orientation, slots);
+            yield break;
+        }
         if (showTree)
         {
             if (treeShowcase.Host.Layout.Suggest((w, avail)).FirstOrDefault() is { } treePage)
