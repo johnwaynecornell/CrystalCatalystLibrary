@@ -49,6 +49,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		docs\CrystalCustomization.md = docs\CrystalCustomization.md
 		docs\CrystalCollectionLayout.md = docs\CrystalCollectionLayout.md
 		docs\CrystalList.md = docs\CrystalList.md
+		docs\CrystalTree.md = docs\CrystalTree.md
 		CrystalTestExplorer\README.md = CrystalTestExplorer\README.md
 		docs\CrystalTestExplorer.md = docs\CrystalTestExplorer.md
 	EndProjectSection

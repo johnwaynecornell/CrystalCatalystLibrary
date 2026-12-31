@@ -7,7 +7,7 @@ public sealed partial class CrystalList
 {
     private CrystalListStyle style = CrystalListStyle.Default;
     private Action<SKCanvas, SKRect>? drawFrame;
-    private Action<SKCanvas, CrystalListItemVisual>? drawItemBackground, drawItemOverlay, drawUnfulfilled;
+    private Action<SKCanvas, CrystalListItemVisual>? drawItemBackground, drawItemOverlay, drawUnfulfilled, drawItemDecoration;
 
     public CrystalListStyle Style
     {
@@ -27,6 +27,8 @@ public sealed partial class CrystalList
 
     public Action<SKCanvas, SKRect>? DrawFrame { get => drawFrame; set => SetPaint(ref drawFrame, value); }
     public Action<SKCanvas, CrystalListItemVisual>? DrawItemBackground { get => drawItemBackground; set => SetPaint(ref drawItemBackground, value); }
+    /// <summary>Supplemental row drawing, clipped to the logical allocation and viewport, before content.</summary>
+    public Action<SKCanvas, CrystalListItemVisual>? DrawItemDecoration { get => drawItemDecoration; set => SetPaint(ref drawItemDecoration, value); }
     public Action<SKCanvas, CrystalListItemVisual>? DrawItemOverlay { get => drawItemOverlay; set => SetPaint(ref drawItemOverlay, value); }
     public Action<SKCanvas, CrystalListItemVisual>? DrawUnfulfilled { get => drawUnfulfilled; set => SetPaint(ref drawUnfulfilled, value); }
 
@@ -86,6 +88,7 @@ public sealed partial class CrystalList
                         canvas.ClipRect(allocation);
                         if (drawItemBackground is { } background) PaintIsolated(canvas, () => background(canvas, visual));
                         else if (visual.IsHovered) Fill(allocation, style.Hover);
+                        if (drawItemDecoration is { } decoration) PaintIsolated(canvas, () => decoration(canvas, visual));
                         if (visual.LogicalFulfillment != CrystalLayout.CollectionFulfillment.Fulfilled ||
                             visual.PresentationUnfulfilled)
                         {

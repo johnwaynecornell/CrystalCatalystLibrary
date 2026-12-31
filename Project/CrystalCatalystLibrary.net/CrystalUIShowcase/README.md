@@ -46,3 +46,26 @@ Shift+F10 opens the focused offering. Resize, dismiss with Escape or the
 outside pointer, and switch pages. The invocation counter changes only when a
 provider is requested. See [contextual actions](../docs/CrystalContextualActions.md)
 and [Crystal Object Experience](../../../docs/CrystalObjectExperience.md).
+
+## Hierarchical navigation page
+
+Select **Switch showcase page** three times from the initial page. Both trees
+navigate the same artistic composition; A uses standard solid connectors,
+B uses a composer-drawn dashed treatment. Expand *Radial ornaments* and
+*Crystal crown* independently. Use the archive disclosure to discover 300
+studies and scroll: the acquired/released/live counts track viewport leases,
+not the logical hierarchy.
+
+Use Add variation, Remove last, Reorder and Reveal crown. Confirm the other
+tree reflects source mutation without copying navigation state. Right-click
+an unselected row; the menu title and actions must name that row. Reveal in
+the other tree, then use arrows, Space, Enter, Menu key or Shift+F10, Escape
+and outside dismissal. Open a menu and collapse/removal via another source
+mutation in a custom consumer; ensure the stale context is withdrawn. Switch
+pages and return: viewport leases are released while hidden and expansion
+and scroll preferences survive. Check narrow layouts, variable-height inner
+prism row, offscreen connector continuation, rapid expansion/scroll, and
+closing the window. Repeat on Wayland and Windows. No native rebuild is
+needed beyond the matching existing clipboard/window binaries.
+
+[CrystalTree developer guide](../docs/CrystalTree.md).

@@ -212,6 +212,7 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     public void Bind(ILayoutParticipant item, ICrystalSkia control) => Bind(item, control.OnDraw, control);
     public void Bind(CrystalLayoutHost host) => Bind(host.Layout, host.OnDraw, host, host);
     public void Bind(CrystalList list) => Bind(list.Layout, list);
+    public void Bind<T>(CrystalTree<T> tree) => Bind(tree.Layout, tree);
     public void Bind(CrystalSplitter splitter) => Bind(splitter.Layout, splitter);
     public void Bind(CrystalButton button) => Bind(button.Layout, button.OnDraw, button, button);
     public void Bind(CrystalText text) => Bind(text.Layout, text.Draw, null, text);
@@ -414,15 +415,15 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
     private static CrystalLayoutHost? InputScope(ICrystal? target) =>
         (target as ICrystalLayoutScope)?.InteractionScope;
 
-    internal static ICrystal? LeafOf(ICrystal? target) => target is CrystalList list
-        ? list.FocusedLeaf ?? list : InputScope(target) is { } scope ? scope.FocusedLeaf : target;
+    internal static ICrystal? LeafOf(ICrystal? target) => target is ICrystalCollectionFocusScope list
+        ? list.FocusedLeaf ?? target : InputScope(target) is { } scope ? scope.FocusedLeaf : target;
 
-    internal static bool MoveWithin(ICrystal? target, bool backwards) => target is CrystalList list
+    internal static bool MoveWithin(ICrystal? target, bool backwards) => target is ICrystalCollectionFocusScope list
         ? list.MoveFocus(backwards) : InputScope(target)?.MoveFocus(backwards) == true;
 
     internal static void EnterScope(ICrystal target, bool backwards)
     {
-        if (target is CrystalList list) list.FocusEdge(backwards);
+        if (target is ICrystalCollectionFocusScope list) list.FocusEdge(backwards);
         else InputScope(target)?.FocusEdge(backwards);
     }
 
