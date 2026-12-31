@@ -111,3 +111,6 @@ Use `CrystalListStyle` for a transparent or opaque background, padding, border a
 Linear layout builds the logical arrangement in source order, once per cross-axis offer. In the initial linear strategy, visible-region lookup starts with a binary search, with work then proportional to the intersecting slots. Scrolling and drawing visit visible allocations and active leases and do not scan all item revisions. Structural and item-layout notifications can trigger a full logical reflow. Application code should use bulk source replacement for a large change. Realization is synchronous and visibility-based. Applications define acquisition cost, state retention and any reuse policy.
 
 The [Crystal List Lab](../CrystalListDemo/README.md) exercises borrowed elements, a 5,000-item lazy collection, stateful editors, a simulated test inventory and customization. See the [customization guide](CrystalCustomization.md) for more cursor and rendering examples.
+
+
+For hierarchical sources, see [CrystalTree](CrystalTree.md), which composes the list without replacing its viewport realization.

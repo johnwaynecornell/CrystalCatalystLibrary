@@ -26,9 +26,10 @@ public sealed class ShowcasePanel : ICrystalPanel
     private bool locked = true, alternate, syncing, invalid;
     private float value = 1.5f;
     private int nextTab, headerAcquires, headerReleases, contentAcquires, contentReleases;
-    private bool disposed, showParameters, showContext;
+    private bool disposed, showParameters, showContext, showTree;
     private readonly ParameterShowcase parameterShowcase;
     private readonly ContextShowcase contextShowcase;
+    private readonly TreeShowcase treeShowcase;
     private readonly CrystalButton pageButton;
     private static readonly SKColor Cyan = new(91, 210, 224);
     private static readonly SKColor Gold = new(240, 181, 93);
@@ -45,10 +46,14 @@ public sealed class ShowcasePanel : ICrystalPanel
         contextShowcase = new(renderer, services);
         resources.Add(contextShowcase);
         Host.Bind(contextShowcase.Host);
+        treeShowcase = new(renderer);
+        resources.Add(treeShowcase);
+        Host.Bind(treeShowcase.Host);
         pageButton = Button("Switch showcase page", () =>
         {
             if (showParameters) { showParameters = false; showContext = true; }
-            else if (showContext) showContext = false;
+            else if (showContext) { showContext = false; showTree = true; }
+            else if (showTree) { showTree = false; treeShowcase.Withdraw(); }
             else showParameters = true;
             Host.InvalidateLayout();
             RedrawRequested?.Invoke();
@@ -215,6 +220,13 @@ public sealed class ShowcasePanel : ICrystalPanel
         float top = Math.Min(44, h), avail = h - top;
         if (pageButton.Layout.Suggest((Math.Min(200, w), top)).FirstOrDefault() is { } page)
             slots.Add(new(page, (Math.Max(0, w - 205), 0)));
+        if (showTree)
+        {
+            if (treeShowcase.Host.Layout.Suggest((w, avail)).FirstOrDefault() is { } treePage)
+                slots.Add(new(treePage, (0, top)));
+            yield return new(owner, size, "Hierarchy showcase", orientation, slots);
+            yield break;
+        }
         if (showContext)
         {
             if (contextShowcase.Host.Layout.Suggest((w, avail)).FirstOrDefault() is { } contextPage)
