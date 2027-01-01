@@ -22,6 +22,13 @@ public sealed partial class CrystalList
     }
 
     public event Action? CurrentItemChanged;
+    /// <summary>Optional activation of plain logical rows by Enter or a double click.</summary>
+    public event Action<ICrystalListItem>? Activated;
+    public bool ActivateOnDoubleClick { get; set; }
+    public Func<ICrystalListItem, PointF?, CrystalContextResolution>? ContextProvider { get; set; }
+    private ICrystalListItem? lastClick;
+    private long lastClickTime;
+    private PointF lastClickPosition;
 
     private void SetCurrent(ICrystalListItem? value)
     {
@@ -66,6 +73,7 @@ public sealed partial class CrystalList
             focused = value;
             if (!value)
             {
+                lastClick = null;
                 CancelLocalCapture();
                 input.SetFocus(null);
             }
@@ -123,7 +131,21 @@ public sealed partial class CrystalList
     {
         if (!AcceptsInput || (position is { } point && !viewport.Contains(point))) return default;
         var child = position is { } p ? input.TargetAt(p) : FocusedChild;
-        if (child is null || ReferenceEquals(child, bar)) return default;
+        if (ReferenceEquals(child, bar)) return default;
+        if (child is null)
+        {
+            var item = position is { } at ? ItemAt(at) : CurrentItem;
+            if (item is null || ContextProvider is not { } provider) return default;
+            if (position is null) Reveal(item);
+            if (!realized.TryGetValue(item, out var lease)) return default;
+            var original = ItemBounds(item);
+            var offered = provider(item, position);
+            if (!offered.Declined && offered.Request is null) offered = new(fallback?.Invoke(this, position));
+            if (offered.Declined || offered.Request is not { } request) return offered;
+            return new(request with { IsCurrent = () => AcceptsInput && ReferenceEquals(provider, ContextProvider)
+                && realized.TryGetValue(item, out var now) && ReferenceEquals(now, lease)
+                && ItemBounds(item) == original && original.IntersectsWith(viewport) && request.Current });
+        }
         CrystalContextResolution result = default;
         Run(() =>
         {
@@ -156,6 +178,7 @@ public sealed partial class CrystalList
             };
             if (wheel != 0)
             {
+                lastClick = null;
                 if (target is not null && item is not null && realized.TryGetValue(item, out var entry) &&
                     ReferenceEquals(entry.Presentation.Target, target) && entry.Presentation.ScrollWheel is { } scroll &&
                     scroll(new PointF(position.X - target.Bounds.X, position.Y - target.Bounds.Y), button))
@@ -167,11 +190,26 @@ public sealed partial class CrystalList
                 return;
             }
 
+            if (button == CrystalMouseButton.Left && (item is null || target is not null)) lastClick = null;
             if (button == CrystalMouseButton.Left && bar.IsDragging) CancelLocalCapture();
             if (button == CrystalMouseButton.Left && item is not null)
             {
                 SetCurrent(item);
-                if (target is null) ToggleChoose(item);
+                if (target is null)
+                {
+                    ToggleChoose(item);
+                    if (ActivateOnDoubleClick && Activated is not null)
+                    {
+                        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                        bool twice = ReferenceEquals(lastClick, item) &&
+                            System.Diagnostics.Stopwatch.GetElapsedTime(lastClickTime, now).TotalMilliseconds <= 500 &&
+                            Math.Abs(position.X - lastClickPosition.X) <= 5 && Math.Abs(position.Y - lastClickPosition.Y) <= 5;
+                        lastClick = twice ? null : item;
+                        lastClickTime = now;
+                        lastClickPosition = position;
+                        if (twice) Activated?.Invoke(item);
+                    }
+                }
             }
             input.PointerDown(position.X, position.Y, button);
             if (button == CrystalMouseButton.Left && bar.IsDragging) DiscardInteractiveScroll();
@@ -272,6 +310,7 @@ public sealed partial class CrystalList
                 SetCurrent(items[next]);
                 Reveal(items[next]);
             }
+            else if ((key is KeyCode.Enter or KeyCode.KP_Enter) && current is not null) Activated?.Invoke(current);
             else if (key == KeyCode.Space && current is not null) ToggleChoose(current);
             else if (key == KeyCode.PageDown) ScrollBy(ViewportExtent);
             else if (key == KeyCode.PageUp) ScrollBy(-ViewportExtent);

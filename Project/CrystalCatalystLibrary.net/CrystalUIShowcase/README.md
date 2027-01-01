@@ -69,3 +69,13 @@ closing the window. Repeat on Wayland and Windows. No native rebuild is
 needed beyond the matching existing clipboard/window binaries.
 
 [CrystalTree developer guide](../docs/CrystalTree.md).
+
+The filesystem page follows the hierarchy page. Use **Open / Save** to switch
+selection policy, exercise the tree, browse history, filter and hidden entries,
+and observe the current logical entry (name, directory/file, link/hidden flags)
+independently of the accepted path reported below it. In Save mode type a filename,
+select a directory, navigate through history, and refresh: the draft stays intact.
+Selecting a file populates the filename. Switch to Open to exercise its existing
+directory selection and acceptance behavior. The demonstration observes semantic
+selection without realizing another row or opening the selected file. It does not
+execute any file writes. See [CrystalFilePicker](../../../docs/CrystalFilePicker.md).

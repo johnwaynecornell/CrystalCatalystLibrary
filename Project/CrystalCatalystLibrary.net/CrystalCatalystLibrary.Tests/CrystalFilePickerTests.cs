@@ -1,0 +1,338 @@
+using System.Drawing;
+using CrystalSkia.net;
+using CrystalCatalystLibrary.net;
+using CrystalUIShowcase;
+using SkiaSharp;
+using JWCEssentials.net.FileSystems;
+using Xunit;
+
+namespace CrystalCatalystLibrary.Tests;
+
+public sealed class CrystalFilePickerTests
+{
+    [Fact]
+    public void EmbeddedSelectionAndTreeWithdrawal()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root,"folder"));
+            File.WriteAllText(Path.Combine(root,"visible.json"),"{}");
+            File.WriteAllText(Path.Combine(root,"filtered.txt"),"");
+            var renderer = new AnsiSkiaRenderer();
+            using var picker = new CrystalFilePicker(renderer,root,new(FilePickerMode.Open,[".json"]));
+            picker.Bounds = new RectangleF(0,0,780,500);
+            Wait(picker, () => picker.Navigation.Current is not null);
+            picker.Bounds = new RectangleF(0,0,780,500);
+            Assert.Equal(root,picker.Navigation.Current!.Path);
+            Assert.Equal(3,picker.Contents.Source.Items.Count);
+            picker.Splitter.Ratio = .41f;
+            picker.ShowTree = false;
+            picker.Bounds = new RectangleF(0,0,780,500);
+            Assert.Equal(0,picker.Tree.RealizedCount);
+            Assert.True(picker.Contents.Bounds.Width > 700);
+            picker.ShowTree = true;
+            picker.Bounds = new RectangleF(0,0,780,500);
+            Assert.Equal(.41f,picker.Splitter.Ratio);
+            string? path = null;
+            picker.SelectionAccepted += value => path = value;
+            picker.Filename = "visible.json"; picker.Accept();
+            Wait(picker, () => path is not null);
+            Assert.Equal(Path.Combine(root,"visible.json"),path);
+            picker.Options = new(FilePickerMode.Save,[".json"],".json");
+            picker.Filename = "new"; picker.Accept();
+            Wait(picker, () => path == Path.Combine(root,"new.json"));
+            Assert.False(File.Exists(path));
+        }
+        finally { Directory.Delete(root,true); }
+    }
+    [Fact]
+    public void HiddenTreeKeepsDeepOffsetThroughRefreshAndLinkIsNotExpandable()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-tree-").FullName;
+        try
+        {
+            for (int i = 0; i < 140; ++i) Directory.CreateDirectory(Path.Combine(root,$"dir-{i:D3}"));
+            if (!OperatingSystem.IsWindows()) Directory.CreateSymbolicLink(Path.Combine(root,"cycle"),root);
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(),root,new(FilePickerMode.Open),
+                fileSystem:new RootedFileSystem(root));
+            picker.Bounds = new(0,0,800,340);
+            Wait(picker, () => picker.Tree.Source.Roots.Count == 1 && picker.Navigation.Current is not null);
+            var node = picker.Tree.Source.Roots[0];
+            picker.Tree.SetExpanded(node,true);
+            picker.Bounds = new(0,0,800,340);
+            if (!OperatingSystem.IsWindows())
+                Assert.False(picker.Tree.Source.CanExpand(picker.Tree.Source.GetChildren(node).Single(n => n.Value.Name == "cycle")));
+            picker.Tree.ScrollTo(1600);
+            float offset = picker.Tree.ScrollOffset;
+            Assert.True(offset > 0);
+            picker.ShowTree = false; picker.Bounds = new(0,0,800,340);
+            Assert.Equal(0,picker.Tree.RealizedCount);
+            Directory.CreateDirectory(Path.Combine(root,"new-directory"));
+            picker.Navigate(root);
+            Wait(picker, () => !picker.IsBusy);
+            picker.ShowTree = true; picker.Bounds = new(0,0,800,340);
+            Assert.Equal(offset,picker.Tree.ScrollOffset,1);
+            Assert.Contains(picker.Tree.Source.GetChildren(node),n=>n.Value.Name=="new-directory");
+            Assert.True(picker.Tree.RealizedCount < 140);
+        }
+        finally { Directory.Delete(root,true); }
+    }
+
+    [Fact]
+    public void HiddenToggleFiltersBothViewsAndKeepsAcceptedHiddenPath()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-hidden-").FullName;
+        try
+        {
+            string hidden = Directory.CreateDirectory(Path.Combine(root, ".settings")).FullName;
+            string nested = Directory.CreateDirectory(Path.Combine(hidden, "nested")).FullName;
+            Directory.CreateDirectory(Path.Combine(root, ".unrelated"));
+            Directory.CreateDirectory(Path.Combine(root, "visible"));
+            File.WriteAllText(Path.Combine(root, ".config"), "");
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(), root, new(FilePickerMode.Save),
+                fileSystem: new RootedFileSystem(root));
+            picker.Filename = "draft";
+            Wait(picker, () => !picker.IsBusy && picker.Tree.Source.Roots.Count == 1);
+            var treeRoot = picker.Tree.Source.Roots[0];
+            picker.Tree.SetExpanded(treeRoot, true);
+            var visible = Assert.Single(picker.Tree.Source.GetChildren(treeRoot));
+            Assert.Equal("visible", visible.Value.Name);
+            Assert.Single(picker.Contents.Source.Items);
+            picker.ShowHidden = true;
+            Assert.Equal(3, picker.Tree.Source.GetChildren(treeRoot).Count);
+            Assert.Equal(4, picker.Contents.Source.Items.Count);
+            Assert.Contains(visible, picker.Tree.Source.GetChildren(treeRoot));
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[^1];
+            Assert.Equal(".config", picker.CurrentEntry?.Name);
+            picker.Filename = "draft";
+            picker.ShowHidden = false;
+            Assert.Null(picker.CurrentEntry);
+            Assert.Same(visible, Assert.Single(picker.Tree.Source.GetChildren(treeRoot)));
+            Assert.Single(picker.Contents.Source.Items);
+            Assert.Equal(root, picker.Navigation.Current!.Path);
+            Assert.Equal("draft", picker.Filename);
+
+            // Direct navigation is still valid when the hidden path is not listed.
+            picker.Navigate(nested);
+            Wait(picker, () => !picker.IsBusy && picker.Tree.CurrentItem?.Value.Path == nested);
+            Assert.Contains(picker.Tree.Source.GetChildren(treeRoot), n => n.Value.Path == hidden);
+            Assert.DoesNotContain(picker.Tree.Source.GetChildren(treeRoot), n => n.Value.Name == ".unrelated");
+            var accepted = picker.Tree.CurrentItem;
+            picker.ShowHidden = true;
+            Assert.Contains(picker.Tree.Source.GetChildren(treeRoot), n => n.Value.Name == ".unrelated");
+            picker.ShowHidden = false;
+            Assert.Same(accepted, picker.Tree.CurrentItem);
+            Assert.Equal(nested, picker.Navigation.Current!.Path);
+            Assert.Equal("draft", picker.Filename);
+            picker.Navigate(root);
+            Wait(picker, () => !picker.IsBusy && picker.Tree.CurrentItem == treeRoot);
+            Assert.Same(visible, Assert.Single(picker.Tree.Source.GetChildren(treeRoot)));
+            Assert.Single(picker.Contents.Source.Items);
+            Assert.Equal("draft", picker.Filename);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void ShowcaseFileSystemPageRendersAtBothSizes()
+    {
+        using var panel = new ShowcasePanel(new CrystalPanelServices());
+        using var session = new CrystalPanelSession(panel,false,new(){HandleCommand=panel.Handle},()=>{},_=>{});
+        session.Resize(1120,760);
+        for (int i=0;i<4;i++)
+        {
+            session.PointerDown(1000,20,CrystalMouseButton.Left);
+            session.PointerUp(1000,20,CrystalMouseButton.Left);
+            session.Draw();
+        }
+        session.Idle(1);
+        session.Draw();
+        session.Resize(440,320);
+        session.Draw();
+        session.Resize(1120,760);
+        session.Draw();
+    }
+
+    [Fact]
+    public void SaveDraftSurvivesDirectorySelectionHistoryAndRefresh()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-save-").FullName;
+        try
+        {
+            string a = Directory.CreateDirectory(Path.Combine(root,"a")).FullName;
+            string b = Directory.CreateDirectory(Path.Combine(root,"b")).FullName;
+            File.WriteAllText(Path.Combine(root,"existing.json"),"{}");
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(),root,new(FilePickerMode.Save,[".json"],".json"),
+                fileSystem:new RootedFileSystem(root));
+            picker.Filename = "initial";
+            Wait(picker, () => !picker.IsBusy && picker.Tree.Source.Roots.Count == 1);
+            Assert.Equal("initial",picker.Filename);
+            Arrange();
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[^1];
+            Assert.Equal("existing.json",picker.Filename);
+            picker.Filename = "intended";
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[0];
+            Assert.Equal("a",picker.CurrentEntry?.Name);
+            Assert.Equal("intended",picker.Filename);
+            picker.Contents.KeyDown(KeyCode.Enter,false,false);
+            Check(a);
+            Click(0); Check(root); // Back
+            Click(1); Check(a);    // Forward
+            Click(2); Check(root); // Up
+            var treeRoot = picker.Tree.Source.Roots[0];
+            picker.Tree.SetExpanded(treeRoot,true);
+            picker.Tree.CurrentItem = picker.Tree.Source.GetChildren(treeRoot).Single(n=>n.Value.Path==b);
+            Check(b);
+            Click(3); Check(b);    // Refresh
+            Click(5); Check(root); // Home
+            picker.Navigate(Path.Combine(root,"missing"));
+            Check(root);
+            string? selected = null;
+            picker.SelectionAccepted += value => selected = value;
+            picker.Accept();
+            Wait(picker, () => selected is not null);
+            Assert.Equal(Path.Combine(root,"intended.json"),selected);
+            Assert.False(File.Exists(selected));
+
+            void Arrange() => picker.Bounds = new(0,0,800,400);
+            void Click(int column)
+            {
+                Arrange();
+                var point = new PointF(column*100+10,15);
+                picker.PointerDown(point,CrystalMouseButton.Left);
+                picker.PointerUp(point,CrystalMouseButton.Left);
+                Assert.True(picker.IsBusy);
+            }
+            void Check(string directory)
+            {
+                Wait(picker, () => !picker.IsBusy);
+                Assert.Equal(directory,picker.Navigation.Current!.Path);
+                Assert.Equal("intended",picker.Filename);
+            }
+        }
+        finally { Directory.Delete(root,true); }
+    }
+
+    [Fact]
+    public void OpenDraftUsesPublishedDirectoryNotLocationEditorText()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-open-").FullName;
+        try
+        {
+            string child = Directory.CreateDirectory(Path.Combine(root,"child")).FullName;
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(),root,new(FilePickerMode.Open),
+                fileSystem:new RootedFileSystem(root));
+            Wait(picker, () => !picker.IsBusy);
+            picker.Filename = "previous.txt";
+            EditLocation(child);
+            picker.KeyDown(KeyCode.Enter,false,false);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(child,picker.Navigation.Current!.Path);
+            Assert.Equal("",picker.Filename);
+            picker.Filename = "preserved.txt";
+            EditLocation(Path.Combine(root,"uncommitted"));
+            // Refresh must ignore that draft and leave the filename unchanged.
+            Click(new PointF(310,15));
+            Assert.True(picker.IsBusy);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(child,picker.Navigation.Current!.Path);
+            Assert.Equal("preserved.txt",picker.Filename);
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[0]; // parent
+            Assert.Equal("",picker.Filename);
+
+            void EditLocation(string text)
+            {
+                picker.Bounds = new(0,0,800,400);
+                picker.SetFocus(true);
+                Click(new PointF(200,45));
+                Assert.IsType<CrystalTextEditor>(picker.FocusedLeaf).Text = text;
+            }
+            void Click(PointF point)
+            {
+                picker.PointerDown(point,CrystalMouseButton.Left);
+                picker.PointerUp(point,CrystalMouseButton.Left);
+            }
+        }
+        finally { Directory.Delete(root,true); }
+    }
+
+    [Fact]
+    public void CurrentEntryObservesLogicalSelectionAndCoherentPublication()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-entry-").FullName;
+        try
+        {
+            string child = Directory.CreateDirectory(Path.Combine(root,"child")).FullName;
+            string json = Path.Combine(root,"chosen.json"), text = Path.Combine(root,"other.txt");
+            File.WriteAllText(json,"{}"); File.WriteAllText(text,"");
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(),root,new(FilePickerMode.Open),
+                fileSystem:new RootedFileSystem(root));
+            Wait(picker, () => !picker.IsBusy);
+            var seen = new List<FileSystemEntry?>();
+            picker.CurrentEntryChanged += () =>
+            {
+                var entry = picker.CurrentEntry;
+                if (entry is not null) Assert.Contains(picker.Contents.CurrentItem!,picker.Contents.Source.Items);
+                seen.Add(entry);
+            };
+            Assert.Equal(0,picker.Contents.RealizedCount);
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[1];
+            Assert.Equal(json,picker.CurrentEntry?.Path);
+            Assert.Single(seen);
+            Assert.Equal(0,picker.Contents.RealizedCount);
+            picker.Bounds = new(0,0,800,400);
+            picker.ShowTree = false;
+            picker.Bounds = new(0,0,800,400);
+            Assert.Equal(json,picker.CurrentEntry?.Path);
+            Assert.Single(seen);
+            picker.Contents.KeyDown(KeyCode.Down,false,false);
+            Assert.Equal(text,picker.CurrentEntry?.Path);
+            Assert.Equal(2,seen.Count);
+            var row = picker.Contents.ItemBounds(picker.Contents.Source.Items[1]);
+            var point = new PointF(row.Left+10,row.Top+10);
+            picker.Contents.PointerDown(point,CrystalMouseButton.Left);
+            picker.Contents.PointerUp(point,CrystalMouseButton.Left);
+            Assert.Equal(json,picker.CurrentEntry?.Path);
+            Assert.Equal(3,seen.Count);
+            picker.Options = picker.Options with { Extensions = [".txt"] };
+            Assert.Null(picker.CurrentEntry);
+            Assert.Null(picker.Contents.CurrentItem);
+            Assert.Equal(4,seen.Count);
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[^1];
+            Assert.Equal(text,picker.CurrentEntry?.Path);
+            picker.Navigate(root);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(text,picker.CurrentEntry?.Path);
+            Assert.Equal(5,seen.Count); // unchanged entry survived refresh
+            // A worker can accept the target while the old contents are still published.
+            picker.Navigate(child);
+            Assert.True(SpinWait.SpinUntil(() => picker.Navigation.Current?.Path == child,TimeSpan.FromSeconds(10)));
+            picker.ShowHidden = true;
+            Assert.Equal(text,picker.CurrentEntry?.Path);
+            Assert.Equal(5,seen.Count);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Null(picker.CurrentEntry);
+            Assert.Null(picker.Contents.CurrentItem);
+            Assert.Equal(6,seen.Count);
+        }
+        finally { Directory.Delete(root,true); }
+    }
+
+    private sealed class RootedFileSystem(string root) : IFileSystem
+    {
+        private readonly FileSystem actual = new();
+        public StringComparer PathComparer => actual.PathComparer;
+        public string HomeDirectory => root;
+        public string ResolvePath(string path,string basis) => actual.ResolvePath(path,basis);
+        public string? GetParent(string path) => PathComparer.Equals(path,root) ? null : actual.GetParent(path);
+        public IReadOnlyList<string> GetRoots() => [root];
+        public FileSystemEntry? GetEntry(string path) => actual.GetEntry(path);
+        public IReadOnlyList<FileSystemEntry> ReadDirectory(string path,CancellationToken token=default) => actual.ReadDirectory(path,token);
+    }
+
+    private static void Wait(CrystalFilePicker picker, Func<bool> done)
+    {
+        Assert.True(SpinWait.SpinUntil(() => { picker.Poll(); return done(); },TimeSpan.FromSeconds(10)));
+    }
+}
