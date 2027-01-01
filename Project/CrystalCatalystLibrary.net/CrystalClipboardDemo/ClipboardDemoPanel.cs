@@ -54,6 +54,8 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         imageBinding = services.GetImageClipboard?.Invoke();
         Host = new CrystalLayoutHost(new LayoutParticipant(Suggest, Arrange));
         var renderer = new AnsiSkiaRenderer { FontSize = 16 };
+        Host.ContextFallbackProvider = (target, position) => target is CrystalTextEditor editor
+            ? CrystalContextMenu.Text(editor, position, editor.Font) : null;
 
         source = MakeEditor();
         result = MakeEditor();
@@ -116,13 +118,18 @@ public sealed class ClipboardDemoPanel : ICrystalPanel
         void ConfigureTextClipboard(CrystalTextEditor editor)
         {
             editor.WriteClipboardText = services.WriteClipboard;
-            editor.RequestClipboardText = () =>
+            editor.ClipboardTextAvailable = () => CrystalContextMenu.HasPlainText(services.DiscoverClipboardFormats());
+            if (services.ReadClipboard is not { } read) return;
+            editor.RequestClipboardText = () => RunClipboard(() =>
             {
                 int version = selectionVersion;
-                var text = services.ReadClipboard?.Invoke();
-                if (!disposed && version == selectionVersion && editor.IsFocused && text is not null)
+                var before = Snapshot();
+                var text = read();
+                if (!disposed && version == selectionVersion && editor.IsFocused && before == Snapshot() && text is not null)
                     editor.Paste(text);
-            };
+                (long, string, int, int, int) Snapshot() =>
+                    (editor.FocusVersion, editor.Text, editor.Caret, editor.SelectionStart, editor.SelectionLength);
+            });
         }
     }
 

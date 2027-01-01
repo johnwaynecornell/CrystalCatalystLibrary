@@ -12,8 +12,9 @@ Click to focus the editor, drag to select, and use Ctrl+C, Ctrl+X, and Ctrl+V wi
 system clipboard. Enter adds a line, Ctrl+Enter commits an in-memory snapshot, and
 Escape restores that snapshot. Use the arrow keys, mouse wheel, or visible scroll bars to scroll. F2 toggles word wrap.
 Ctrl+Insert copies and Shift+Insert pastes.
-Typed input follows the window binding's printable ASCII key events. Paste can deliver
-Unicode text.
+Text input uses the panel window’s text-input route. Clipboard exchange supports Unicode.
+Right-click or press Menu / Shift+F10 for Cut, Copy, Paste, Delete selection and Select all.
+Read-only mode keeps Copy and Select all available.
 
 | Key | Action |
 | --- | --- |
@@ -21,7 +22,7 @@ Unicode text.
 | F4 | Cycle default, thick-line, block, and underline carets. |
 | F5 | Capture caret, selection and scroll offsets. |
 | F6 | Restore the saved state in the current editor. |
-| F7 | Replace the editor, dispose the old one, and restore the saved state before assigning the replacement's viewport. |
+| F7 | Withdraw the old editor, replace it in the same viewport, and restore the saved state. |
 | F8 | Copy the captured JSON to the system clipboard. |
 | F9 | Toggle between five logical pixels of padding and zero. |
 | F10 | Toggle regional cursors. Hover the text, bottom scrollbar and right scrollbar to compare. |
@@ -32,6 +33,10 @@ pressing F6 or F7. The saved state applies to the current text and viewport.
 If the restored selection is offscreen, scroll back to inspect it.
 
 `CrystalPanelWindow` supplies clipboard services and routes input through
-`CrystalLayoutHost`. The panel binds a replacement editor at the same layout
-slot and restores it before giving it the viewport. The panel separately keeps
-the application text used by Ctrl+Enter and Escape.
+`CrystalLayoutHost`. The editor itself is the direct interaction target, with no key/wheel adapter.
+The composer delegates contextual construction through the host’s
+`ContextFallbackProvider` (see [contextual actions](../docs/CrystalContextualActions.md)).
+Replacement unbinds the old target before disposal, binds and focuses the new
+editor, and restores state in the existing viewport. Clipboard callbacks reject
+stale results after focus changes, selection changes, or replacement. The panel
+separately keeps the application text used by Ctrl+Enter and Escape.

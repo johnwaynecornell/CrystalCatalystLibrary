@@ -17,7 +17,7 @@ internal sealed class EditorPanel : ICrystalPanel
     private RectangleF statusBounds;
     private string status = "Select text and scroll, then capture its state.";
     private readonly LayoutParticipant viewport;
-    private EditorTarget target;
+    private CrystalTextEditor target;
     private JsonObject? savedState;
     private string committedText;
     private bool pasting;
@@ -55,6 +55,8 @@ internal sealed class EditorPanel : ICrystalPanel
             (plan, at) => target.Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
         Host = new CrystalLayoutHost(new LayoutGroup(new EditorLayout(),
             [new(toolbar.Layout), new(viewport), new(footer)]));
+        Host.ContextFallbackProvider = (target, position) => target is CrystalTextEditor editor
+            ? CrystalContextMenu.Text(editor, position, editor.Font) : null;
         Host.Bind(toolbar.Host);
         BindEditor();
         Host.Bind(footer, DrawStatus);
@@ -82,7 +84,7 @@ internal sealed class EditorPanel : ICrystalPanel
         try
         {
             canvas.ClipRect(new SKRect(statusBounds.Left, statusBounds.Top, statusBounds.Right, statusBounds.Bottom));
-            canvas.DrawText(status, statusBounds.Left, statusBounds.Bottom - 5, target.Editor.Font, statusPaint);
+            canvas.DrawText(status, statusBounds.Left, statusBounds.Bottom - 5, target.Font, statusPaint);
         }
         finally { canvas.RestoreToCount(save); }
     }
@@ -96,7 +98,7 @@ internal sealed class EditorPanel : ICrystalPanel
         toolbar.Add(button, useSharedStyle: true);
     }
 
-    private EditorTarget CreateEditor(string text, CrystalTextEditorOptions options)
+    private CrystalTextEditor CreateEditor(string text, CrystalTextEditorOptions options)
     {
         // Each editor owns its renderer and glyph cache.
         var editor = new CrystalTextEditor(RectangleF.Empty)
@@ -109,21 +111,21 @@ internal sealed class EditorPanel : ICrystalPanel
             WriteClipboardText = services.WriteClipboard
         };
         ApplyAppearance(editor);
-        var next = new EditorTarget(editor);
-        editor.RequestClipboardText = () => Paste(next);
+        if (services.ReadClipboard is not null) editor.RequestClipboardText = () => Paste(editor);
+        editor.ClipboardTextAvailable = () => CrystalContextMenu.HasPlainText(services.DiscoverClipboardFormats());
         editor.CommitRequested += () =>
         {
             committedText = editor.Text;
             ShowStatus("Text committed. Esc restores this version.");
         };
-        return next;
+        return editor;
     }
 
-    private void BindEditor() => Host.Bind(viewport, target.Editor.OnDraw, target, target.Editor);
+    private void BindEditor() => Host.Bind(viewport, target);
 
     private void ToggleWrap()
     {
-        var editor = target.Editor;
+        var editor = target;
         editor.WordWrap = !editor.WordWrap;
         ShowStatus(editor.WordWrap ? "Word wrap on" : "Word wrap off");
         Host.FocusChild(target);
@@ -131,7 +133,7 @@ internal sealed class EditorPanel : ICrystalPanel
 
     private void ToggleReadOnly()
     {
-        var editor = target.Editor;
+        var editor = target;
         editor.IsReadOnly = !editor.IsReadOnly;
         ShowStatus(editor.IsReadOnly ? "Read-only mode" : "Editing enabled");
         Host.FocusChild(target);
@@ -140,7 +142,7 @@ internal sealed class EditorPanel : ICrystalPanel
     private void CycleCaret()
     {
         caretMode = (caretMode + 1) % 4;
-        ApplyAppearance(target.Editor);
+        ApplyAppearance(target);
         string[] names = ["Default line", "Thick line", "Block", "Underline"];
         ShowStatus($"{names[caretMode]} caret");
         Host.FocusChild(target);
@@ -149,7 +151,7 @@ internal sealed class EditorPanel : ICrystalPanel
     private void TogglePadding()
     {
         padded = !padded;
-        ApplyAppearance(target.Editor);
+        ApplyAppearance(target);
         ShowStatus(padded ? "Five pixels of viewport padding." : "Zero viewport padding.");
         Host.FocusChild(target);
     }
@@ -157,7 +159,7 @@ internal sealed class EditorPanel : ICrystalPanel
     private void ToggleCursors()
     {
         regionalCursors = !regionalCursors;
-        ApplyAppearance(target.Editor);
+        ApplyAppearance(target);
         ShowStatus(regionalCursors ? "I-beam for text. Directional cursors on the scrollbars." :
             "Text and scrollbars inherit the window cursor.");
         Host.FocusChild(target);
@@ -200,7 +202,7 @@ internal sealed class EditorPanel : ICrystalPanel
 
     private void Capture()
     {
-        savedState = target.Editor.CaptureState();
+        savedState = target.CaptureState();
         ShowStatus("Captured editor state. Copy JSON to inspect it.");
     }
 
@@ -216,18 +218,19 @@ internal sealed class EditorPanel : ICrystalPanel
         {
             var old = target;
             RectangleF bounds = old.Bounds;
-            target = CreateEditor(old.Editor.Text, old.Editor.Options);
+            var replacement = CreateEditor(old.Text, old.Options);
             Host.Unbind(viewport);
-            old.Editor.Dispose();
+            target = replacement;
+            target.Bounds = bounds;
+            old.Dispose();
             BindEditor();
             Host.FocusChild(target);
-            target.Editor.RestoreState(savedState);
-            target.Bounds = bounds;
+            target.RestoreState(savedState);
         }
         else
         {
             Host.FocusChild(target);
-            target.Editor.RestoreState(savedState);
+            target.RestoreState(savedState);
         }
         ShowStatus(replace ? "Replaced the editor and restored saved state." : "Restored saved state.");
     }
@@ -257,7 +260,7 @@ internal sealed class EditorPanel : ICrystalPanel
             case KeyCode.F9: TogglePadding(); break;
             case KeyCode.F10: ToggleCursors(); break;
             case KeyCode.Escape:
-                target.Editor.Text = committedText;
+                target.Text = committedText;
                 ShowStatus("Restored the last commit.");
                 break;
             default: return false;
@@ -265,11 +268,11 @@ internal sealed class EditorPanel : ICrystalPanel
         return true;
     }
 
-    private void Paste(EditorTarget destination)
+    private void Paste(CrystalTextEditor destination)
     {
         if (pasting || services.ReadClipboard is not { } read) return;
         pasting = true;
-        var editor = destination.Editor;
+        var editor = destination;
         var before = Snapshot();
         try
         {
@@ -282,7 +285,7 @@ internal sealed class EditorPanel : ICrystalPanel
         catch (ArgumentException error) { ShowStatus(error.Message); }
         finally { pasting = false; }
 
-        (int, string, int, int, int) Snapshot() =>
+        (long, string, int, int, int) Snapshot() =>
             (destination.FocusVersion, editor.Text, editor.Caret, editor.SelectionStart, editor.SelectionLength);
     }
 
@@ -298,7 +301,7 @@ internal sealed class EditorPanel : ICrystalPanel
             label.Dispose();
         }
         statusPaint.Dispose();
-        target.Editor.Dispose();
+        target.Dispose();
     }
 
     private sealed class EditorLayout : ILayoutStrategy
@@ -327,46 +330,4 @@ internal sealed class EditorPanel : ICrystalPanel
         }
     }
 
-    private sealed class EditorTarget(CrystalTextEditor editor) : ICrystalInteractionTarget, ICrystalCursor
-    {
-        public CrystalTextEditor Editor { get; } = editor;
-        public RectangleF Bounds { get => Editor.Bounds; set => Editor.Bounds = value; }
-        public int FocusVersion { get; private set; }
-        public CrystalCursorKind CursorKind => Editor.CursorKind;
-        public ICrystalCursor? ResolveCursor() => Editor.ResolveCursor();
-        public event Action? CursorChanged { add => Editor.CursorChanged += value; remove => Editor.CursorChanged -= value; }
-
-        public void SetFocus(bool focused)
-        {
-            if (Editor.IsFocused != focused) FocusVersion++;
-            Editor.SetFocus(focused);
-        }
-
-        public void PointerDown(PointF position, CrystalMouseButton button)
-        {
-            const int scroll = 54;
-            switch (button)
-            {
-                case CrystalMouseButton.WheelUp: Editor.ScrollBy(0, -scroll); break;
-                case CrystalMouseButton.WheelDown: Editor.ScrollBy(0, scroll); break;
-                case CrystalMouseButton.WheelLeft: Editor.ScrollBy(-scroll, 0); break;
-                case CrystalMouseButton.WheelRight: Editor.ScrollBy(scroll, 0); break;
-                default: Editor.PointerDown(position, button); break;
-            }
-        }
-
-        public void KeyDown(KeyCode key, bool shift, bool control)
-        {
-            if (!control && (int)key is >= 32 and <= 126) Editor.TextInput(((char)key).ToString());
-            else Editor.KeyDown(key, shift, control);
-        }
-
-        public bool HandleTab(bool shift) => Editor.HandleTab(shift);
-        public void UpdatePointerOver(PointF? position) => Editor.UpdatePointerOver(position);
-        public void PointerMove(PointF position) => Editor.PointerMove(position);
-        public void PointerUp(PointF position, CrystalMouseButton button) => Editor.PointerUp(position, button);
-        public void CancelPointerCapture() => ((ICrystalInteractionTarget)Editor).CancelPointerCapture();
-        public void TextInput(string text) => Editor.TextInput(text);
-        public void OnIdle(double timeSeconds) => Editor.OnIdle(timeSeconds);
-    }
 }
