@@ -112,6 +112,7 @@ public sealed partial class CrystalList
             finally { canvas.RestoreToCount(content); }
 
             bar.OnDraw(canvas);
+            crossBar.OnDraw(canvas);
 
             void Fill(SKRect rect, SKColor color)
             {

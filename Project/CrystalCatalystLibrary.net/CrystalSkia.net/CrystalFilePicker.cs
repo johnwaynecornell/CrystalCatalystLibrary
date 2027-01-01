@@ -38,6 +38,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     private bool rootPublished, synchronizing, disposed, showTree = true, showHidden, syncPath;
     private FileSelectionOptions options;
     private long selectionGeneration, pendingSelectionGeneration;
+    private float measuredIndent;
 
     public CrystalFilePicker(AnsiSkiaRenderer renderer, string initialDirectory, FileSelectionOptions options,
         IFileSystem? fileSystem = null, Action<string>? copyText = null, Func<string?>? readText = null)
@@ -51,16 +52,17 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         Tree = new(forest, node => MakeRow(node.Value));
         Contents = new(contentsSource) { ActivateOnDoubleClick = true };
         Splitter = new(new CrystalSplitter.Pane(Tree.Layout, Tree), new CrystalSplitter.Pane(Contents.Layout, Contents), ratio: .32f);
+        Tree.ProjectionChanged += UpdateTreeWidth;
         Tree.ExpansionRequested += Discover;
         Tree.ExpansionChanged += (_, expanded) => { if (!synchronizing && !expanded) syncPath = false; };
         Tree.CurrentItemChanged += () =>
         {
             if (!synchronizing && Tree.CurrentItem is { } node) Navigate(node.Value.Path);
         };
-        Tree.ContextProvider = (node, at) => EntryContext(node.Value, at ?? new PointF(Tree.RowBounds(node).Left, Tree.RowBounds(node).Bottom));
+        Tree.ContextProvider = (node, at) => EntryContext(node.Value, at ?? VisibleAnchor(Tree.RowBounds(node), Tree.Viewport));
         Contents.Activated += Activate;
         Contents.ContextProvider = (item, at) => entries.TryGetValue(item, out var entry)
-            ? EntryContext(entry, at ?? new PointF(Contents.ItemBounds(item).Left, Contents.ItemBounds(item).Bottom)) : default;
+            ? EntryContext(entry, at ?? VisibleAnchor(Contents.ItemBounds(item), Contents.Viewport)) : default;
         host = new(new LayoutParticipant(Suggest, Arrange)) { Background = new(21, 28, 38) };
         host.Bind(Splitter);
         host.Bind(Contents);
@@ -194,6 +196,10 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         if (entry.IsDirectory) Navigate(entry.Path);
         else { filename.Text = entry.Name; if (options.Mode == FilePickerMode.Open) Accept(); }
     }
+    private static PointF VisibleAnchor(RectangleF row, RectangleF viewport) =>
+        new(Math.Clamp(row.Left, viewport.Left, viewport.Right),
+            Math.Clamp(row.Bottom, viewport.Top, viewport.Bottom));
+
     private CrystalContextResolution EntryContext(FileSystemEntry entry, PointF at)
     {
         if (EntryContextProvider is { } provider) return provider(entry, at);
@@ -328,6 +334,9 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         {
             entries = next;
             contentsSource.ReplaceAll(rows);
+            if (CreateEntryPresentation is null)
+                Contents.MinimumCrossExtent = next.Values.Select(RowWidth).DefaultIfEmpty(0).Max();
+            if (changedDirectory) Contents.ScrollCrossTo(0);
         }
         finally { publishingContents = false; }
         NotifyCurrentEntry(populateFilename: false);
@@ -339,6 +348,23 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
             next.Add(row, entry); rows.Add(row);
         }
     }
+    // Measure logical names, not acquired presentations. Account for the
+    // icon/text gutter and the right-side glyph overhang.
+    private float RowWidth(FileSystemEntry entry)
+    {
+        float advance = font.MeasureText(entry.Name, out var ink);
+        return 25 + Math.Max(advance, ink.Right);
+    }
+
+    private void UpdateTreeWidth()
+    {
+        measuredIndent = Tree.Indent;
+        if (CreateEntryPresentation is not null) return;
+        Tree.MinimumCrossExtent = Tree.ProjectedOccurrences
+            .Select(row => RowWidth(row.Node.Value) + (row.Depth + 1) * Tree.Indent)
+            .DefaultIfEmpty(0).Max();
+    }
+
     private sealed class FileRow(FileSystemEntry entry, SKFont font) : CrystalListItem(LayoutFulfillment.FixedHeight(26),
         () =>
         {
@@ -362,6 +388,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     public void Poll()
     {
         if (disposed) return;
+        if (measuredIndent != Tree.Indent) UpdateTreeWidth();
         synchronizing = true;
         try
         {

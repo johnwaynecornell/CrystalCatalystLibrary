@@ -74,6 +74,63 @@ public sealed class CrystalListTests
     }
 
     [Fact]
+    public void CrossOverflowScrollsAndHitTestsWithoutReacquiringVisibleRows()
+    {
+        int acquired = 0, released = 0;
+        var rows = Enumerable.Range(0, 30).Select(_ => new CrystalListItem(
+            LayoutFulfillment.FixedHeight(20),
+            () => { acquired++; return new CrystalPresentation(LayoutFulfillment.FixedHeight(20)); },
+            _ => released++)).ToArray();
+        using var list = new CrystalList(new CrystalListSource(rows)) { Style = Bare, MinimumCrossExtent = 400 };
+        list.Bounds = new(0, 0, 120, 100);
+        Assert.Equal(108, list.Viewport.Width);
+        Assert.Equal(88, list.Viewport.Height);
+        Assert.Equal(400, list.CrossContentExtent);
+        int before = acquired;
+        var arrangement = list.Arrangement;
+        // Click the horizontal track beyond its thumb; it must not scroll vertically.
+        list.PointerDown(new(100, 94), CrystalMouseButton.Left);
+        list.PointerUp(new(100, 94), CrystalMouseButton.Left);
+        Assert.True(list.CrossScrollOffset > 0);
+        Assert.Equal(0, list.ScrollOffset);
+        list.ScrollCrossTo(float.MaxValue);
+        Assert.Equal(292, list.CrossScrollOffset);
+        Assert.Equal(-292, list.ItemBounds(rows[0]).Left);
+        Assert.Same(rows[0], list.ItemAt(new(100, 10)));
+        Assert.Equal(before, acquired);
+        Assert.Equal(0, released);
+        Assert.Same(arrangement, list.Arrangement);
+        list.PointerDown(new(100, 10), CrystalMouseButton.Left);
+        list.PointerUp(new(100, 10), CrystalMouseButton.Left);
+        Assert.Same(rows[0], list.CurrentItem);
+        list.PointerDown(new(100, 10), CrystalMouseButton.WheelLeft);
+        Assert.Equal(244, list.CrossScrollOffset);
+        Assert.Equal(0, list.ScrollOffset);
+        list.ScrollCrossTo(0);
+        list.PointerDown(new(10, 94), CrystalMouseButton.Left);
+        list.PointerUp(new(65, 94), CrystalMouseButton.Left);
+        Assert.True(list.CrossScrollOffset > 0);
+        Assert.Equal(0, list.ScrollOffset);
+        Assert.Equal(before, acquired);
+        list.Bounds = new(0, 0, 500, 100);
+        Assert.Equal(0, list.CrossScrollOffset);
+        Assert.Equal(100, list.Viewport.Height);
+        Assert.Same(rows[0], list.CurrentItem);
+    }
+
+    [Fact]
+    public void CrossTrackCanCauseMainTrackAndShrinkingExtentRemovesBoth()
+    {
+        var rows = Enumerable.Range(0, 4).Select(_ => new CrystalListItem(
+            LayoutFulfillment.FixedHeight(24), () => new CrystalPresentation(LayoutFulfillment.FixedHeight(24)), _ => { })).ToArray();
+        using var list = new CrystalList(new CrystalListSource(rows)) { Style = Bare, MinimumCrossExtent = 150 };
+        list.Bounds = new(0, 0, 100, 100);
+        Assert.Equal(new SizeF(88, 88), list.Viewport.Size);
+        list.MinimumCrossExtent = 0;
+        Assert.Equal(new SizeF(100, 100), list.Viewport.Size);
+    }
+
+    [Fact]
     public void HorizontalReflowReservesBarAndRevealsByIdentity()
     {
         var rows = new[] { 30, 60, 90 }.Select(width => CrystalListItem.Borrow(LayoutFulfillment.FixedWidth(width),

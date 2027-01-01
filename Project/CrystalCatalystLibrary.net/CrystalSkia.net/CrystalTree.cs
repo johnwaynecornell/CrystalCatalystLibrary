@@ -17,7 +17,7 @@ public sealed partial class CrystalTree<T> : ICrystalSkia, ICrystalInteractionTa
     private readonly CrystalListSource projection = new();
     private readonly CrystalList list;
     private readonly LayoutParticipant layout;
-    private float? withdrawnOffset;
+    private float? withdrawnOffset, withdrawnCrossOffset;
     private readonly Dictionary<CrystalTreeNode<T>, Row> rows = [];
     private readonly HashSet<CrystalTreeNode<T>> expanded = [];
     private Row[] visible = [];
@@ -51,6 +51,8 @@ public sealed partial class CrystalTree<T> : ICrystalSkia, ICrystalInteractionTa
             {
                 withdrawnOffset = null;
                 list.ScrollTo(offset);
+                if (withdrawnCrossOffset is float across) list.ScrollCrossTo(across);
+                withdrawnCrossOffset = null;
             }
         }
     }
@@ -62,11 +64,16 @@ public sealed partial class CrystalTree<T> : ICrystalSkia, ICrystalInteractionTa
     {
         Check();
         withdrawnOffset ??= list.ScrollOffset;
+        withdrawnCrossOffset ??= list.CrossScrollOffset;
         SetFocus(false);
         Bounds = RectangleF.Empty;
     }
     public RectangleF Viewport => list.Viewport;
     public float ScrollOffset => list.ScrollOffset;
+    public float MinimumCrossExtent { get => list.MinimumCrossExtent; set => list.MinimumCrossExtent = value; }
+    public float CrossScrollOffset => list.CrossScrollOffset;
+    public float CrossContentExtent => list.CrossContentExtent;
+    public void ScrollCrossTo(float offset) => list.ScrollCrossTo(offset);
     public int RealizedCount => list.RealizedCount;
     public int ProjectedCount => visible.Length;
     public bool AcceptsInput => list.AcceptsInput;

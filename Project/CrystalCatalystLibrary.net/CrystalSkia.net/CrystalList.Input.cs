@@ -62,7 +62,7 @@ public sealed partial class CrystalList
             policy.ToggleChoose(selectable);
     }
 
-    public ICrystal? FocusedChild => input.Focused is { } target && !ReferenceEquals(target, bar) ? target : null;
+    public ICrystal? FocusedChild => input.Focused is { } target && !ReferenceEquals(target, bar) && !ReferenceEquals(target, crossBar) ? target : null;
     public ICrystal? FocusedLeaf => CrystalLayoutHost.LeafOf(FocusedChild);
 
     public void SetFocus(bool value)
@@ -131,7 +131,7 @@ public sealed partial class CrystalList
     {
         if (!AcceptsInput || (position is { } point && !viewport.Contains(point))) return default;
         var child = position is { } p ? input.TargetAt(p) : FocusedChild;
-        if (ReferenceEquals(child, bar)) return default;
+        if (ReferenceEquals(child, bar) || ReferenceEquals(child, crossBar)) return default;
         if (child is null)
         {
             var item = position is { } at ? ItemAt(at) : CurrentItem;
@@ -186,12 +186,17 @@ public sealed partial class CrystalList
                     RequestRedraw();
                     return;
                 }
-                RequestInteractiveScroll((requestedOffset ?? offset) + wheel, fromBar: bar.IsDragging);
+                bool crossWheel = Horizontal
+                    ? button is CrystalMouseButton.WheelUp or CrystalMouseButton.WheelDown
+                    : button is CrystalMouseButton.WheelLeft or CrystalMouseButton.WheelRight;
+                if (crossWheel && minimumCrossExtent > 0)
+                    CommitCrossScroll((float)Math.Clamp((double)crossOffset + wheel, 0, float.MaxValue));
+                else RequestInteractiveScroll((requestedOffset ?? offset) + wheel, fromBar: bar.IsDragging);
                 return;
             }
 
             if (button == CrystalMouseButton.Left && (item is null || target is not null)) lastClick = null;
-            if (button == CrystalMouseButton.Left && bar.IsDragging) CancelLocalCapture();
+            if (button == CrystalMouseButton.Left && (bar.IsDragging || crossBar.IsDragging)) CancelLocalCapture();
             if (button == CrystalMouseButton.Left && item is not null)
             {
                 SetCurrent(item);
@@ -245,8 +250,10 @@ public sealed partial class CrystalList
                 if (bar.IsDragging) CommitInteractiveScroll();
                 else if (requestFromBar) DiscardInteractiveScroll();
             }
+            if (button == CrystalMouseButton.Left && crossBar.IsDragging)
+                input.PointerMove(position.X, position.Y, inside);
             input.PointerUp(position.X, position.Y, button, inside);
-            if (ReferenceEquals(input.Focused, bar)) input.SetFocus(null);
+            if (ReferenceEquals(input.Focused, bar) || ReferenceEquals(input.Focused, crossBar)) input.SetFocus(null);
             RequestRedraw();
         });
     }
@@ -265,8 +272,8 @@ public sealed partial class CrystalList
     internal ICrystalListItem? ItemAt(PointF position)
     {
         if (arrangement is null || !viewport.Contains(position)) return null;
-        var slot = arrangement.FindItem((position.X - viewport.X + (Horizontal ? offset : 0),
-            position.Y - viewport.Y + (Horizontal ? 0 : offset)));
+        var slot = arrangement.FindItem((position.X - viewport.X + (Horizontal ? offset : crossOffset),
+            position.Y - viewport.Y + (Horizontal ? crossOffset : offset)));
         return slot is null ? null : items[slot.Index];
     }
 
@@ -314,6 +321,8 @@ public sealed partial class CrystalList
             }
             else if ((key is KeyCode.Enter or KeyCode.KP_Enter) && current is not null) Activated?.Invoke(current);
             else if (key == KeyCode.Space && current is not null) ToggleChoose(current);
+            else if (minimumCrossExtent > 0 && key == (Horizontal ? KeyCode.Down : KeyCode.Right)) ScrollCrossTo(crossOffset + 48);
+            else if (minimumCrossExtent > 0 && key == (Horizontal ? KeyCode.Up : KeyCode.Left)) ScrollCrossTo(crossOffset - 48);
             else if (key == KeyCode.PageDown) ScrollBy(ViewportExtent);
             else if (key == KeyCode.PageUp) ScrollBy(-ViewportExtent);
         });

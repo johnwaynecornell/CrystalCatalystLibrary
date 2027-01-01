@@ -39,7 +39,13 @@ history, parent, home and tree), refresh, and failed discovery; selecting a file
 populate it. Open clears the draft when moving to a different accepted directory
 or selecting a directory, but not when refreshing the same accepted directory.
 The editable location text is not used as directory identity.
-Hide tree withdraws tree realization, retaining expansion, scroll and split ratio.
+Hide tree withdraws tree realization, retaining expansion, vertical and horizontal
+scroll preferences and split ratio. Each pane independently reserves a horizontal
+scrollbar when its logical labels (including the tree indentation) exceed the viewport.
+Drag the thumb or use horizontal wheel input; in the focused tree Shift+Left/Right
+scrolls horizontally without changing navigation, and in the contents list Left/Right
+scrolls horizontally. Widening the pane clamps the scroll offset and removes an
+unneeded track. Measurement does not acquire offscreen row presentations.
 The contents list expands to the available width. Show hidden applies to both
 contents and the directory tree (native hidden attributes and dot-prefixed names).
 Explicitly navigated hidden directories and their ancestors remain visible in the tree
@@ -49,7 +55,9 @@ on expansion when shown again; unaffected occurrences retain their identities. E
 The composer can configure Tree (connectors, disclosure, styles), Contents (styles),
 Splitter (ratio and drawing), Options (mode, extension policy), ShowHidden and
 ShowTree. Provide CreateEntryPresentation before initial discovery to replace content
-rows with your own acquisition/release contracts. The navigation object is exposed for
+rows with your own acquisition/release contracts. Default width measurement applies
+to the built-in rows; a custom presentation composer may set the respective
+`Tree.MinimumCrossExtent` and `Contents.MinimumCrossExtent` instead. The navigation object is exposed for
 observation; issue requests through picker.Navigate rather than calling its navigation
 object directly. Its worker may accept a snapshot before the picker publishes it;
 the picker uses the last published snapshot when filtering or accepting.

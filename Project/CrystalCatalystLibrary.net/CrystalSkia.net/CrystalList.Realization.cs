@@ -31,8 +31,8 @@ public sealed partial class CrystalList
         UpdateBar();
         if (arrangement is null) return;
         var region = Horizontal
-            ? new CollectionBounds(offset, 0, Limit((double)offset + viewport.Width, arrangement.ContentSize.Width), viewport.Height)
-            : new CollectionBounds(0, offset, viewport.Width, Limit((double)offset + viewport.Height, arrangement.ContentSize.Height));
+            ? new CollectionBounds(offset, crossOffset, Limit((double)offset + viewport.Width, arrangement.ContentSize.Width), Limit((double)crossOffset + viewport.Height, arrangement.ContentSize.Height))
+            : new CollectionBounds(crossOffset, offset, Limit((double)crossOffset + viewport.Width, arrangement.ContentSize.Width), Limit((double)offset + viewport.Height, arrangement.ContentSize.Height));
         var slots = arrangement.Intersecting(region).ToArray();
         var wanted = new HashSet<ICrystalListItem>(ReferenceEqualityComparer.Instance);
         foreach (var slot in slots)
@@ -160,7 +160,7 @@ public sealed partial class CrystalList
     }
 
     private PointF Local(float x, float y) =>
-        new(viewport.X + (x - (Horizontal ? offset : 0)), viewport.Y + (y - (Horizontal ? 0 : offset)));
+        new(viewport.X + (x - (Horizontal ? offset : crossOffset)), viewport.Y + (y - (Horizontal ? crossOffset : offset)));
 
     private RectangleF SlotBounds(CollectionBounds slot) =>
         new(Local(slot.Left, slot.Top), new SizeF(slot.Width, slot.Height));
@@ -222,6 +222,10 @@ public sealed partial class CrystalList
             bar.ScrollRequested = null;
             bar.RedrawRequested -= RequestRedraw;
             bar.Dispose();
+            input.Remove(crossBar);
+            crossBar.ScrollRequested = null;
+            crossBar.RedrawRequested -= RequestRedraw;
+            crossBar.Dispose();
             cursor.Changed -= RequestCursor;
             cursor.Dispose();
             CursorChanged?.Invoke();
