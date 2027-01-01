@@ -21,7 +21,8 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     private bool publishingContents;
     private sealed record Discovery(IReadOnlyList<FileSystemEntry>? Entries, string? Error = null);
     private readonly Dictionary<CrystalTreeNode<FileSystemEntry>, Task<Discovery>> discoveries = new();
-    private readonly HashSet<CrystalTreeNode<FileSystemEntry>> discovered = new();
+    private readonly Dictionary<CrystalTreeNode<FileSystemEntry>, IReadOnlyList<FileSystemEntry>> discovered = new();
+    private readonly HashSet<string> acceptedAncestors;
     private readonly CancellationTokenSource lifetime = new();
     private readonly Task<IReadOnlyList<string>> roots;
     private readonly List<IDisposable> owned = [];
@@ -42,6 +43,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         IFileSystem? fileSystem = null, Action<string>? copyText = null, Func<string?>? readText = null)
     {
         fs = fileSystem ?? new FileSystem();
+        acceptedAncestors = new(fs.PathComparer);
         this.options = options;
         navigation = new(fs, initialDirectory);
         CopyText = copyText;
@@ -158,7 +160,16 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     public bool ShowHidden
     {
         get => showHidden;
-        set { if (showHidden == value) return; showHidden = value; hiddenLabel.Text = value ? "Hidden: on" : "Hidden: off"; PublishContents(); }
+        set
+        {
+            if (showHidden == value) return;
+            showHidden = value;
+            hiddenLabel.Text = value ? "Hidden: on" : "Hidden: off";
+            bool old = synchronizing; synchronizing = true;
+            try { RefilterTree(); }
+            finally { synchronizing = old; }
+            PublishContents();
+        }
     }
     public void Navigate(string path) => Begin(navigation.NavigateAsync(path));
     private void Begin(Task<NavigationResult> request)
@@ -199,7 +210,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
 
     private void Discover(CrystalTreeNode<FileSystemEntry> node)
     {
-        if (node.Value.IsLink || discovered.Contains(node) || discoveries.ContainsKey(node)) return;
+        if (node.Value.IsLink || discovered.ContainsKey(node) || discoveries.ContainsKey(node)) return;
         var token = lifetime.Token;
         discoveries[node] = Task.Run(() =>
         {
@@ -210,17 +221,44 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     private void ReplaceDirectories(CrystalTreeNode<FileSystemEntry> node, IReadOnlyList<FileSystemEntry> values)
     {
         if (node.Value.IsLink) return;
+        var directories = values.Where(e => e.IsDirectory).ToArray();
+        discovered[node] = directories;
+        PublishDirectories(node, directories);
+    }
+    private void PublishDirectories(CrystalTreeNode<FileSystemEntry> node, IReadOnlyList<FileSystemEntry> values)
+    {
         var previous = forest.GetChildren(node).ToDictionary(n => n.Value.Path, fs.PathComparer);
-        var children = values.Where(e => e.IsDirectory).OrderBy(e => e.Name, fs.PathComparer)
+        var children = values.Where(e => showHidden || !e.IsHidden || acceptedAncestors.Contains(e.Path))
+            .OrderBy(e => e.Name, fs.PathComparer)
             .Select(e => previous.TryGetValue(e.Path, out var existing) && existing.Value == e ? existing : new CrystalTreeNode<FileSystemEntry>(e)).ToArray();
         forest.Batch(() =>
         {
             forest.ReplaceChildren(node, children);
             foreach (var child in children)
-                if (!discovered.Contains(child)) forest.SetPotential(child, !child.Value.IsLink);
+                if (!discovered.ContainsKey(child)) forest.SetPotential(child, !child.Value.IsLink);
             forest.SetPotential(node, false);
         });
-        discovered.Add(node);
+    }
+    private void PruneDiscoveryCache()
+    {
+        foreach (var node in discovered.Keys.Where(n => !forest.Contains(n)).ToArray()) discovered.Remove(node);
+        foreach (var node in discoveries.Keys.Where(n => !forest.Contains(n)).ToArray()) discoveries.Remove(node);
+    }
+    private void RefilterTree()
+    {
+        // Filter cached immediate discoveries without re-enumerating the filesystem.
+        // Removed branches withdraw their presentations and can be rediscovered later.
+        forest.Batch(() =>
+        {
+            foreach (var pair in discovered.ToArray())
+                if (forest.Contains(pair.Key)) PublishDirectories(pair.Key, pair.Value);
+        });
+        PruneDiscoveryCache();
+    }
+    private void SetAcceptedAncestors(string path)
+    {
+        acceptedAncestors.Clear();
+        for (string? p = path; p is not null && acceptedAncestors.Count < 1024 && acceptedAncestors.Add(p); p = fs.GetParent(p)) { }
     }
     private void SynchronizeTree(bool reveal)
     {
@@ -237,7 +275,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         if (node is null) node = forest.AddRoot(new(root, root, true, false, false), true);
         while (path.Count != 0 && !node.Value.IsLink)
         {
-            if (!discovered.Contains(node)) { Tree.SetExpanded(node, true); Discover(node); return; }
+            if (!discovered.ContainsKey(node)) { Tree.SetExpanded(node, true); Discover(node); return; }
             string next = path.Pop();
             var child = forest.GetChildren(node).FirstOrDefault(n => fs.PathComparer.Equals(n.Value.Path, next));
             if (child is null) { syncPath = false; return; }
@@ -345,6 +383,11 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
                     syncPath = true;
                     bool changedDirectory = publishedDirectory is { } previous && !fs.PathComparer.Equals(previous.Path, current.Path);
                     publishedDirectory = current;
+                    if (changedDirectory || acceptedAncestors.Count == 0)
+                    {
+                        SetAcceptedAncestors(current.Path);
+                        if (!showHidden) RefilterTree();
+                    }
                     location.Text = current.Path;
                     if (changedDirectory && options.Mode == FilePickerMode.Open) filename.Text = "";
                     status.Text = $"{current.Entries.Count} entries · {FilterDescription()}";
@@ -362,7 +405,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
                 if (result.Entries is { } children) { ReplaceDirectories(pair.Key, children); sync = true; }
                 else { status.Text = result.Error ?? "Directory discovery cancelled."; syncPath = false; }
             }
-            discovered.RemoveWhere(n => !forest.Contains(n));
+            PruneDiscoveryCache();
             if (sync) SynchronizeTree(true);
             if (selection is { IsCompleted: true } checkedSelection)
             {

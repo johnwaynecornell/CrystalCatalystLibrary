@@ -40,9 +40,11 @@ populate it. Open clears the draft when moving to a different accepted directory
 or selecting a directory, but not when refreshing the same accepted directory.
 The editable location text is not used as directory identity.
 Hide tree withdraws tree realization, retaining expansion, scroll and split ratio.
-The contents list expands to the available width. Show hidden applies to contents.
-Tree discovery includes hidden directory ancestors so explicitly entered hidden paths
-remain navigable. Escape cancels the picker when it receives navigation input.
+The contents list expands to the available width. Show hidden applies to both
+contents and the directory tree (native hidden attributes and dot-prefixed names).
+Explicitly navigated hidden directories and their ancestors remain visible in the tree
+while they form the accepted path. Other hidden branches are withdrawn and rediscovered
+on expansion when shown again; unaffected occurrences retain their identities. Escape cancels the picker when it receives navigation input.
 
 The composer can configure Tree (connectors, disclosure, styles), Contents (styles),
 Splitter (ratio and drawing), Options (mode, extension policy), ShowHidden and
