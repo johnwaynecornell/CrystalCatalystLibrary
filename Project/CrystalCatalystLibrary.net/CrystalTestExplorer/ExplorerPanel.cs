@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using CrystalCatalystLibrary.net;
 using CrystalLayout;
 using CrystalSkia.net;
+using JWCEssentials.net.FileSystems;
 using SkiaSharp;
 
 namespace CrystalTestExplorer;
@@ -20,7 +21,7 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
     private readonly AnsiSkiaRenderer renderer = new() { FontSize = 15 };
     private readonly CrystalTextEditor workspaceField, search, details, output;
     private readonly CrystalSplitter main, inspector;
-    private readonly CrystalButton open, refresh, configurationButton, runnerButton, interactiveButton;
+    private readonly CrystalButton browseWorkspace, open, refresh, configurationButton, runnerButton, interactiveButton;
     private readonly CrystalButton runCurrent, runChosen, runVisible, cancel, followButton;
     private readonly CrystalButton chooseVisible, clearChoices, clearResults;
     private readonly LayoutParticipant header, footer, workspaceLayout, searchLayout;
@@ -30,6 +31,9 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
     private bool pasting;
     private readonly Selection selection;
     private Workspace? workspace;
+    private CrystalFilePicker? workspacePicker;
+    private bool dismissWorkspacePicker;
+    private string? chosenWorkspace;
     private string configuration, query, status = "Choose a NewAge workspace to begin.";
     private string? runner;
     private bool interactive, follow, updatingInventory, filterDirty, disposed, initialRefresh;
@@ -77,6 +81,7 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
         RestoreSplit(inspector, settings.OutputSplit);
 
         open = Command("Open workspace", OpenWorkspace);
+        browseWorkspace = Command("Browse workspace", BrowseWorkspace);
         refresh = Command("Refresh", Refresh);
         configurationButton = Command(configuration, ChangeConfiguration);
         runnerButton = Command("Both runners", CycleRunner);
@@ -121,6 +126,36 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
     event Action? ICrystalInvalidation.LayoutChanged { add { } remove { } }
     public event Action? RedrawRequested;
     public void ShowStatus(string message) { status = message; RedrawRequested?.Invoke(); }
+
+    private void BrowseWorkspace()
+    {
+        if (disposed || operation is not null || workspacePicker is not null) return;
+        // Interpret the draft lexically; the picker discovers it on a worker.
+        string initial = workspace?.Root ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(workspaceField.Text))
+                initial = Path.GetFullPath(workspaceField.Text, initial);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { }
+        var picker = new CrystalFilePicker(renderer, initial,
+            new(FilePickerMode.Open) { EligibleEntries = FileEntryKind.Directory },
+            copyText: services.WriteClipboard, readText: services.ReadClipboard);
+        workspacePicker = picker;
+        picker.SelectionAccepted += path => { chosenWorkspace = path; dismissWorkspacePicker = true; };
+        picker.Cancelled += () => dismissWorkspacePicker = true;
+        Host.Bind(picker.Layout, picker);
+        Host.InvalidateLayout();
+    }
+
+    private void CloseWorkspacePicker()
+    {
+        if (workspacePicker is not { } picker) return;
+        workspacePicker = null;
+        Host.Unbind(picker.Layout);
+        picker.Dispose();
+        Host.InvalidateLayout();
+    }
 
     private CrystalTextEditor Editor(CrystalPanelServices services, bool multiline, bool readOnly)
     {
@@ -196,6 +231,11 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
     private IEnumerable<LayoutProposition> Suggest(LayoutParticipant owner, (float Width, float Height) size,
         LayoutOrientation orientation)
     {
+        if (workspacePicker is { } picker)
+        {
+            yield return new(owner, size, "Select workspace", orientation, [new(picker.Layout.Suggest(size).First(), (0, 0))]);
+            yield break;
+        }
         var slots = new List<LayoutSlot>();
         float top = 0;
         float footerHeight = Math.Min(54, size.Height / 5);
@@ -291,6 +331,7 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
 
     public bool Handle(CrystalPanelKey key)
     {
+        if (workspacePicker is not null) return false;
         if (!key.OtherModifiers && !key.Control && key.Key == KeyCode.F5) { Refresh(); return true; }
         if (!key.OtherModifiers && key.Control && (int)key.Key is 'f' or 'F' or 6) return Host.FocusChild(search);
         if (!key.OtherModifiers && key.Control && key.Key == KeyCode.Enter)
@@ -325,6 +366,18 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
     public void AfterIdle()
     {
         if (disposed) return;
+        if (dismissWorkspacePicker)
+        {
+            dismissWorkspacePicker = false;
+            CloseWorkspacePicker();
+            if (chosenWorkspace is { } path)
+            {
+                chosenWorkspace = null;
+                workspaceField.Text = path;
+                OpenWorkspace();
+            }
+        }
+        if (workspacePicker is not null) return;
         if (initialRefresh) { initialRefresh = false; Refresh(); }
         if (search.Text != query) { query = search.Text; filterDirty = true; }
         if (filterDirty) ApplyFilter();
@@ -347,6 +400,7 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
         { Console.Error.WriteLine($"Unable to save Test Explorer settings: {error.Message}"); }
         StopOperation();
         list.CurrentItemChanged -= CurrentChanged;
+        CloseWorkspacePicker();
         Host.Dispose();
         main.Dispose();
         inspector.Dispose();

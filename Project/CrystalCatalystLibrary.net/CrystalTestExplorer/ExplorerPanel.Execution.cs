@@ -252,7 +252,7 @@ internal sealed partial class ExplorerPanel
     private void UpdateCommands()
     {
         bool idle = operation is null;
-        open.Enabled = configurationButton.Enabled = idle;
+        open.Enabled = browseWorkspace.Enabled = configurationButton.Enabled = idle;
         refresh.Enabled = idle && workspace is not null;
         chooseVisible.Enabled = eligibleCount > 0;
         clearChoices.Enabled = model.ChosenCount > 0;

@@ -122,3 +122,68 @@ See [Crystal Object Experience](CrystalObjectExperience.md) and the CrystalTree
 and CrystalList guides. Future stylization can improve the entry glyphs, filename
 and type/filter labels, history button state and modal affordances. Directory
 creation, destructive commands and a full filesystem watcher are deliberately deferred.
+
+## Selection semantics and composer authority
+
+Navigation is the accepted directory snapshot; inspection is `CurrentEntry`;
+choice is `SelectedEntries`; acceptance is an independently validated path
+result. The picker owns its contents selection policy — compose with
+`Contents.CurrentItem`, `Contents.ToggleChoose`, `SelectAll()` and
+`ClearChoices()` rather than replacing `Contents.Selection`.
+
+```csharp
+var directoryPicker = new CrystalFilePicker(renderer, home,
+    new(FilePickerMode.Open) { EligibleEntries = FileEntryKind.Directory });
+directoryPicker.SelectionAccepted += path => OpenWorkspace(path);
+
+var images = new CrystalFilePicker(renderer, home,
+    new(FilePickerMode.Open, [".png", ".jpg"]) { AllowMultiple = true });
+images.SelectionsAccepted += paths => ImportImages(paths);
+```
+
+Single selection retains the legacy path event, filename entry and Save
+policy. Directory eligibility adds a synthetic `.` row (including at a
+root); it represents the accepted directory, not an ordinary enumeration
+entry. `..` is navigation-only. Double-click or Enter navigates child
+directories; choose them by single-click in single mode or by checking
+their choice indicator in multiple mode. A blank single-directory filename
+with no chosen candidate means the current directory. Mixed and multiple
+modes have no implicit current-directory acceptance.
+
+Multiple Open uses the list's logical selection policy. Inspect by clicking
+a row, or move with Up/Down; click the checkbox, press Space, use Select all
+or Clear choices, or use contextual Choose/Unchoose. A filename commit
+(Enter, or `CommitFilename()`) toggles an eligible *visible local row* and
+clears the editor; invalid/ineligible input remains available to correct.
+Other directories are not a selection basket. The main Open button accepts
+the checked collection in display order and fires only the plural event.
+It does not commit a pending filename draft. A custom contents presentation
+in multiple mode should leave the first 20 pixels for the choice indicator.
+
+Observe `SelectedEntriesChanged` independently of `CurrentEntryChanged`.
+Choice is logical, independent of acquisition, scrolling or tree visibility.
+Refresh retains surviving eligible paths; filtering/hidden changes withdraw
+ineligible or removed paths; successful directory changes clear choices,
+failed navigation retains them. Changing options rejects invalid combinations
+before updating state and reconciles existing choices; reduction to single
+choice prefers the current chosen item, then display order. Selection options
+are semantic values; supply a new options record rather than mutating the
+underlying extension collection. Use `WithdrawPresentation()` (also invoked
+by assigning empty Bounds) when retaining a picker offscreen. Withdrawal,
+cancellation, changed draft/choice/options/navigation, and disposal invalidate
+pending acceptance; no native OS I/O interruption is promised. The owner
+retains responsibility for actual I/O and format validation.
+
+### Smoke: Wayland and Windows
+
+Cycle the Showcase policies: Open file, Open files, Select directory, Select
+directories, Select objects, Save file. Verify dot/root and parent rows,
+checkbox and Space behavior, current entry separate from choice, Select all
+and Clear, repeated filename toggling, invalid draft retention, failed and
+successful navigation, refresh after removing a chosen entry, hidden toggle,
+tree hide/show and both horizontal scrollbars. Narrow a multiple policy to
+single and confirm the remaining choice. Accept and cancel; verify event
+cardinality and deterministic display order. Scroll away from chosen rows
+and return. Ctrl+A in either text editor remains a text shortcut; range
+selection by Shift-click and Ctrl-click variants are not supplied in this
+milestone.

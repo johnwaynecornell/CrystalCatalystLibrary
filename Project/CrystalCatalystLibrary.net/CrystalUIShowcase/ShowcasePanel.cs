@@ -71,10 +71,26 @@ public sealed class ShowcasePanel : ICrystalPanel
                   (entry.IsLink ? " · link" : "") + (entry.IsHidden ? " · hidden" : "");
         };
         picker.SelectionAccepted += path => pickerNotes.Text = "Selected: " + path;
+        picker.SelectionsAccepted += paths => pickerNotes.Text = $"Accepted {paths.Count}: " + string.Join(" · ", paths);
+        picker.SelectedEntriesChanged += () => pickerNotes.Text = $"{picker.SelectedEntries.Count} chosen. Enter filename to toggle choice.";
         picker.Cancelled += () => pickerNotes.Text = "Cancelled (no filesystem operation).";
-        pickerMode = Button("Open / Save", () =>
+        string[] modeNames = ["Open file", "Open files", "Select directory", "Select directories", "Select objects", "Save file"];
+        FileSelectionOptions[] modes =
+        [
+            new(FilePickerMode.Open, [".json", ".png", ".svg"]),
+            new(FilePickerMode.Open, [".json", ".png", ".svg"]) { AllowMultiple = true },
+            new(FilePickerMode.Open) { EligibleEntries = FileEntryKind.Directory },
+            new(FilePickerMode.Open) { EligibleEntries = FileEntryKind.Directory, AllowMultiple = true },
+            new(FilePickerMode.Open, [".json", ".png", ".svg"]) { EligibleEntries = FileEntryKind.File | FileEntryKind.Directory, AllowMultiple = true },
+            new(FilePickerMode.Save, [".json"], ".json")
+        ];
+        int modeIndex = 0;
+        pickerMode = Button(modeNames[0], () =>
         {
-            picker.Options = picker.Options with { Mode = picker.Options.Mode == FilePickerMode.Open ? FilePickerMode.Save : FilePickerMode.Open, DefaultExtension = ".json" };
+            modeIndex = (modeIndex + 1) % modes.Length;
+            picker.Options = modes[modeIndex];
+            pickerMode!.Text!.Text = modeNames[modeIndex];
+            pickerNotes.Text = $"Policy: {modeNames[modeIndex]}. Selection never writes.";
         });
         pageButton = Button("Switch showcase page", () =>
         {
@@ -250,7 +266,7 @@ public sealed class ShowcasePanel : ICrystalPanel
             slots.Add(new(page, (Math.Max(0, w - 205), 0)));
         if (showPicker)
         {
-            if (pickerMode.Layout.Suggest((Math.Min(150, w), top)).FirstOrDefault() is { } mode) slots.Add(new(mode, (0, 0)));
+            if (pickerMode.Layout.Suggest((Math.Min(200, w * .48f), top)).FirstOrDefault() is { } mode) slots.Add(new(mode, (0, 0)));
             float note = Math.Min(24, avail / 7);
             if (picker.Layout.Suggest((w, Math.Max(0, avail - 2 * note))).FirstOrDefault() is { } pick) slots.Add(new(pick, (0, top)));
             if (pickerEntryInfo.Layout.Suggest((w, note)).FirstOrDefault() is { } entryInfo) slots.Add(new(entryInfo, (0, h - 2 * note)));

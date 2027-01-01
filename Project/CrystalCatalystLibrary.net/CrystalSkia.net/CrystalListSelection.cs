@@ -44,6 +44,23 @@ public sealed class CrystalListSelection(bool multiple = false) : ICrystalListSe
         if (IsChosen(item)) UnChoose(item); else Choose(item);
     }
 
+    /// <summary>Replace the chosen identities in one notification. In single mode retain the first eligible item.</summary>
+    public void ReplaceSelection(IEnumerable<ICrystalListSelectable> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var next = new HashSet<ICrystalListSelectable>(ReferenceEqualityComparer.Instance);
+        foreach (var item in items)
+        {
+            if (!item.CanChoose) continue;
+            next.Add(item);
+            if (!Multiple) break;
+        }
+        if (chosen.SetEquals(next)) return;
+        chosen.Clear();
+        chosen.UnionWith(next);
+        SelectionChanged?.Invoke();
+    }
+
     public void ClearSelection()
     {
         if (chosen.Count == 0) return;

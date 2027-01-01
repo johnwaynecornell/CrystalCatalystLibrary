@@ -25,6 +25,9 @@ public sealed partial class CrystalList
     /// <summary>Optional activation of plain logical rows by Enter or a double click.</summary>
     public event Action<ICrystalListItem>? Activated;
     public bool ActivateOnDoubleClick { get; set; }
+    /// <summary>Optional choice hit test in list-local coordinates. When absent, plain row clicks toggle choice.
+    /// Embedded interactive targets retain their own input authority.</summary>
+    public Func<ICrystalListItem, PointF, bool>? ChoiceHitTest { get; set; }
     public Func<ICrystalListItem, PointF?, CrystalContextResolution>? ContextProvider { get; set; }
     private ICrystalListItem? lastClick;
     private long lastClickTime;
@@ -202,8 +205,11 @@ public sealed partial class CrystalList
                 SetCurrent(item);
                 if (target is null)
                 {
-                    ToggleChoose(item);
-                    if (ActivateOnDoubleClick && Activated is not null)
+                    bool choose = ChoiceHitTest?.Invoke(item, position) ?? true;
+                    if (choose) ToggleChoose(item);
+                    // A dedicated choice affordance is not a double-click activation.
+                    if (ChoiceHitTest is not null && choose) lastClick = null;
+                    else if (ActivateOnDoubleClick && Activated is not null)
                     {
                         long now = System.Diagnostics.Stopwatch.GetTimestamp();
                         bool twice = ReferenceEquals(lastClick, item) &&

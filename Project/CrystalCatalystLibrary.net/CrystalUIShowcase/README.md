@@ -79,3 +79,9 @@ Selecting a file populates the filename. Switch to Open to exercise its existing
 directory selection and acceptance behavior. The demonstration observes semantic
 selection without realizing another row or opening the selected file. It does not
 execute any file writes. See [CrystalFilePicker](../../../docs/CrystalFilePicker.md).
+
+The filesystem page cycles six composer policies (single/multiple files,
+single/multiple directories, mixed multiple, Save). Choose via checkboxes,
+Space, Select all or Clear; inspect independently and try entering a filename
+twice to toggle it on and off. Directory modes expose the synthetic current
+directory `.`, even at a root. Accepted paths are displayed, never written.

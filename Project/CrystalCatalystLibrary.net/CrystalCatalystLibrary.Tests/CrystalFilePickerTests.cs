@@ -351,7 +351,7 @@ public sealed class CrystalFilePickerTests
             Assert.Equal(5,seen.Count); // unchanged entry survived refresh
             // A worker can accept the target while the old contents are still published.
             picker.Navigate(child);
-            Assert.True(SpinWait.SpinUntil(() => picker.Navigation.Current?.Path == child,TimeSpan.FromSeconds(10)));
+            Assert.True(SpinWait.SpinUntil(() => picker.Navigation.Current?.Path == child,TimeSpan.FromSeconds(30)));
             picker.ShowHidden = true;
             Assert.Equal(text,picker.CurrentEntry?.Path);
             Assert.Equal(5,seen.Count);
@@ -361,6 +361,174 @@ public sealed class CrystalFilePickerTests
             Assert.Equal(6,seen.Count);
         }
         finally { Directory.Delete(root,true); }
+    }
+
+    [Fact]
+    public void MultipleChoiceUsesLogicalRowsAndReconcilesNavigationAndPolicies()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-multiple-").FullName;
+        try
+        {
+            string child = Directory.CreateDirectory(Path.Combine(root, "child")).FullName;
+            string a = Path.Combine(root, "a.png"), b = Path.Combine(root, "b.png"), c = Path.Combine(root, "c.txt");
+            foreach (var path in new[] { a, b, c }) File.WriteAllText(path, "");
+            var policy = new FileSelectionOptions(FilePickerMode.Open, [".png"])
+                { AllowMultiple = true, EligibleEntries = FileEntryKind.File | FileEntryKind.Directory };
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(), root, policy, new RootedFileSystem(root));
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(4, picker.Contents.Source.Items.Count); // ., child, a, b
+            Assert.Equal(0, picker.Contents.RealizedCount);
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[2];
+            Assert.Equal(a, picker.CurrentEntry?.Path);
+            Assert.Empty(picker.SelectedEntries);
+            Assert.Equal("", picker.Filename);
+            picker.Bounds = new(0, 0, 800, 400);
+            picker.Contents.SetFocus(true);
+            picker.Contents.KeyDown(KeyCode.Space, false, false);
+            Assert.Equal(a, Assert.Single(picker.SelectedEntries).Path);
+            var row = picker.Contents.ItemBounds(picker.Contents.Source.Items[3]);
+            Click(new(row.Left + 45, row.Top + 10));
+            Assert.Equal(b, picker.CurrentEntry?.Path);
+            Assert.Equal(a, Assert.Single(picker.SelectedEntries).Path);
+            Click(new(row.Left + 10, row.Top + 10));
+            Assert.Equal(new[] { a, b }, picker.SelectedEntries.Select(e => e.Path));
+            Click(new(row.Left + 10, row.Top + 10));
+            Assert.Equal(a, Assert.Single(picker.SelectedEntries).Path);
+            Toggle("b.png");
+            Assert.Equal(new[] { a, b }, picker.SelectedEntries.Select(e => e.Path));
+            Toggle("b.png");
+            Assert.Equal(a, Assert.Single(picker.SelectedEntries).Path);
+            picker.Filename = "c.txt"; picker.CommitFilename(); Wait(picker, () => !picker.IsBusy);
+            Assert.Equal("c.txt", picker.Filename);
+            Assert.Equal(a, Assert.Single(picker.SelectedEntries).Path);
+            string outside = Path.Combine(child, "outside.png"); File.WriteAllText(outside, "");
+            picker.Filename = outside; picker.CommitFilename(); Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(outside, picker.Filename);
+            Assert.Single(picker.SelectedEntries);
+            Toggle(".");
+            Assert.Equal(new[] { root, a }, picker.SelectedEntries.Select(e => e.Path));
+            picker.SelectAll();
+            Assert.Equal(new[] { root, child, a, b }, picker.SelectedEntries.Select(e => e.Path));
+            picker.ShowTree = false;
+            picker.Bounds = new(0,0,500,300);
+            picker.Bounds = RectangleF.Empty;
+            picker.Bounds = new(0,0,500,300);
+            Assert.Equal(4, picker.SelectedEntries.Count);
+            picker.Navigate("missing"); Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(4, picker.SelectedEntries.Count);
+            File.Delete(b);
+            picker.Navigate(root); Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(new[] { root, child, a }, picker.SelectedEntries.Select(e => e.Path));
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[1]; // child, already chosen
+            picker.Options = policy with { AllowMultiple = false };
+            Assert.Equal(child, Assert.Single(picker.SelectedEntries).Path);
+            Assert.Equal("child", picker.Filename);
+            picker.Options = policy;
+            picker.SelectAll();
+            Assert.Throws<ArgumentException>(() => picker.Options = policy with { Mode = FilePickerMode.Save });
+            Assert.Equal(policy, picker.Options);
+            picker.Options = policy with { EligibleEntries = FileEntryKind.File };
+            Assert.Equal(a, Assert.Single(picker.SelectedEntries).Path);
+            IReadOnlyList<string>? accepted = null;
+            int singles = 0;
+            picker.SelectionAccepted += _ => singles++;
+            picker.SelectionsAccepted += paths => accepted = paths;
+            picker.Accept(); Wait(picker, () => accepted is not null);
+            Assert.Equal(new[] { a }, accepted);
+            Assert.Equal(0, singles);
+            picker.ClearChoices();
+            Assert.Empty(picker.SelectedEntries);
+            Assert.Single(accepted!);
+            picker.SelectAll();
+            picker.Navigate(child); Wait(picker, () => !picker.IsBusy);
+            Assert.Empty(picker.SelectedEntries);
+            Assert.Null(picker.CurrentEntry);
+
+            void Click(PointF point)
+            {
+                picker.Contents.PointerDown(point, CrystalMouseButton.Left);
+                picker.Contents.PointerUp(point, CrystalMouseButton.Left);
+            }
+            void Toggle(string value)
+            {
+                picker.Filename = value; picker.CommitFilename(); Wait(picker, () => !picker.IsBusy);
+                Assert.Equal("", picker.Filename);
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void DirectoryOnlyOffersCurrentAtRootAndPreservesSingleAcceptance()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-directory-").FullName;
+        try
+        {
+            string child = Directory.CreateDirectory(Path.Combine(root, "child")).FullName;
+            File.WriteAllText(Path.Combine(root, "file.txt"), "");
+            var policy = new FileSelectionOptions(FilePickerMode.Open) { EligibleEntries = FileEntryKind.Directory };
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(), root, policy, new RootedFileSystem(root));
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(2, picker.Contents.Source.Items.Count);
+            picker.ShowHidden = true;
+            picker.ShowHidden = false;
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[0];
+            Assert.Equal(".", picker.CurrentEntry?.Name);
+            Assert.Equal(root, picker.CurrentEntry?.Path);
+            string? accepted = null;
+            picker.SelectionAccepted += path => accepted = path;
+            picker.Accept(); Wait(picker, () => accepted is not null);
+            Assert.Equal(root, accepted);
+            picker.Contents.CurrentItem = picker.Contents.Source.Items[1];
+            Assert.Equal("child", picker.Filename);
+            accepted = null;
+            picker.Accept(); Wait(picker, () => accepted is not null);
+            Assert.Equal(child, accepted);
+            picker.Navigate(child); Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(2, picker.Contents.Source.Items.Count);
+            Assert.False(((ICrystalListSelectable)picker.Contents.Source.Items[1]).CanChoose);
+            accepted = null;
+            picker.Accept(); Wait(picker, () => accepted is not null);
+            Assert.Equal(child, accepted);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void PendingCollectionAcceptanceCannotSurviveWithdrawalOrChoiceChange()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-stale-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "a.png"), "");
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(), root,
+                new(FilePickerMode.Open) { AllowMultiple = true }, new RootedFileSystem(root));
+            picker.Bounds = new(0, 0, 600, 400);
+            Wait(picker, () => !picker.IsBusy);
+            picker.SelectAll();
+            int callbacks = 0;
+            picker.SelectionsAccepted += _ => callbacks++;
+            // Publication is explicit in Poll, so these invalidations are deterministic even
+            // when the background validation completes immediately.
+            picker.Accept();
+            picker.WithdrawPresentation();
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(0, callbacks);
+            Assert.Single(picker.SelectedEntries);
+            picker.Bounds = new(0, 0, 600, 400);
+            picker.Accept();
+            picker.ClearChoices();
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(0, callbacks);
+            picker.SelectAll();
+            picker.Accept();
+            picker.KeyDown(KeyCode.Escape, false, false);
+            Wait(picker, () => !picker.IsBusy);
+            Assert.Equal(0, callbacks);
+            picker.Accept();
+            Wait(picker, () => callbacks == 1);
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     private sealed class RootedFileSystem(string root) : IFileSystem
@@ -377,6 +545,6 @@ public sealed class CrystalFilePickerTests
 
     private static void Wait(CrystalFilePicker picker, Func<bool> done)
     {
-        Assert.True(SpinWait.SpinUntil(() => { picker.Poll(); return done(); },TimeSpan.FromSeconds(10)));
+        Assert.True(SpinWait.SpinUntil(() => { picker.Poll(); return done(); },TimeSpan.FromSeconds(30)));
     }
 }

@@ -124,3 +124,19 @@ The [Crystal List Lab](../CrystalListDemo/README.md) exercises borrowed elements
 
 
 For hierarchical sources, see [CrystalTree](CrystalTree.md), which composes the list without replacing its viewport realization.
+
+### Independent pointer inspection and choice
+
+The optional `ChoiceHitTest(item, point)` callback decides whether a plain
+row's primary click toggles its choice; the point is list-local and
+`ItemBounds(item)` supplies the logical allocation. Without the callback,
+the historical background-click choice policy is unchanged. A click that
+hits a dedicated choice affordance is not double-click activation. Embedded
+interactive targets retain their own pointer authority. Space still toggles
+the current eligible item when the list owns keyboard input.
+
+The concrete `CrystalListSelection.ReplaceSelection(items)` replaces
+eligible choices with one change notification; single selection retains the
+first eligible supplied identity. CrystalFilePicker uses these offerings
+for independent inspection and multiple choice without a second authoritative
+selection collection.
