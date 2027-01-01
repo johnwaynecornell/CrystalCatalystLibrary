@@ -199,6 +199,70 @@ public sealed class CrystalFilePickerTests
     }
 
     [Fact]
+    public void ShowcaseModeChangesUseCurrentChoicePolicyForPointerToggling()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-showcase-choice-").FullName;
+        try
+        {
+            string child = Directory.CreateDirectory(Path.Combine(root, "child")).FullName;
+            string file = Path.Combine(root, "sample.png");
+            File.WriteAllText(file, "");
+            using var panel = new ShowcasePanel(new CrystalPanelServices(), root);
+            using var session = new CrystalPanelSession(panel, false, new() { HandleCommand = panel.Handle }, () => {}, _ => {});
+            var picker = panel.FilePicker;
+            session.Resize(1120, 760);
+            for (int i = 0; i < 4; i++) Click(1000, 20);
+            Wait(picker, () => !picker.IsBusy);
+            session.Draw();
+            Assert.False(picker.Options.AllowMultiple);
+
+            // Start as the actual Showcase does: single file, then cycle to multiple files.
+            Click(70, 20);
+            Assert.True(picker.Options.AllowMultiple);
+            ClickRow(picker.Contents.Source.Items[^1], 10);
+            Assert.Equal(file, Assert.Single(picker.SelectedEntries).Path);
+            ClickRow(picker.Contents.Source.Items[^1], 10);
+            Assert.Empty(picker.SelectedEntries);
+
+            // Cycle to single directory, then multiple directories. The child checkbox
+            // chooses without entering the directory, even for consecutive clicks.
+            Click(70, 20);
+            Assert.False(picker.Options.AllowMultiple);
+            Click(70, 20);
+            Assert.True(picker.Options.AllowMultiple);
+            var childRow = picker.Contents.Source.Items[^1];
+            ClickRow(childRow, 10);
+            Assert.Equal(child, Assert.Single(picker.SelectedEntries).Path);
+            Assert.Equal(root, picker.Navigation.Current!.Path);
+            ClickRow(childRow, 10);
+            Assert.Empty(picker.SelectedEntries);
+            Assert.Equal(root, picker.Navigation.Current!.Path);
+            Assert.False(picker.IsBusy);
+            ClickRow(picker.Contents.Source.Items[0], 10); // current directory "."
+            Assert.Equal(root, Assert.Single(picker.SelectedEntries).Path);
+
+            void Click(int x, int y)
+            {
+                session.Draw();
+                session.PointerDown(x, y, CrystalMouseButton.Left);
+                session.PointerUp(x, y, CrystalMouseButton.Left);
+                session.Draw();
+            }
+            void ClickRow(ICrystalListItem row, float offset)
+            {
+                session.Draw();
+                var allocation = picker.Contents.ItemBounds(row);
+                var p = picker.Bounds.Location;
+                var split = picker.Splitter.Bounds.Location;
+                var list = picker.Contents.Bounds.Location;
+                Click((int)(p.X + split.X + list.X + allocation.Left + offset),
+                    (int)(p.Y + split.Y + list.Y + allocation.Top + 10));
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void SaveDraftSurvivesDirectorySelectionHistoryAndRefresh()
     {
         string root = Directory.CreateTempSubdirectory("crystal-picker-save-").FullName;

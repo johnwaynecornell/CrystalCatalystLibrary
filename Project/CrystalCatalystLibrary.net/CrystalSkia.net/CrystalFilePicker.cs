@@ -57,7 +57,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         Tree = new(forest, node => MakeRow(node.Value));
         Contents = new(contentsSource) { ActivateOnDoubleClick = true, Selection = choices };
         choices.SelectionChanged += NotifySelectedEntries;
-        Contents.ChoiceHitTest = (item, point) => options.AllowMultiple &&
+        Contents.ChoiceHitTest = (item, point) => this.options.AllowMultiple &&
             item is ICrystalListSelectable { CanChoose: true } &&
             point.X >= Contents.ItemBounds(item).Left && point.X < Contents.ItemBounds(item).Left + 20;
         Contents.DrawItemDecoration = DrawChoiceIndicator;

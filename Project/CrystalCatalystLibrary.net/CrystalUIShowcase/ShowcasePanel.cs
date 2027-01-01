@@ -40,6 +40,12 @@ public sealed class ShowcasePanel : ICrystalPanel
     private static readonly SKColor Background = new(21, 28, 38);
 
     public ShowcasePanel(CrystalPanelServices services)
+        : this(services, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) { }
+
+    // The hosted example can be exercised against an isolated directory.
+    internal CrystalFilePicker FilePicker => picker;
+
+    internal ShowcasePanel(CrystalPanelServices services, string pickerDirectory)
     {
         Host = new(new LayoutParticipant(Suggest, Arrange)) { Background = Background };
         notes = Fill("Explanations", r => notesBounds = r);
@@ -53,7 +59,7 @@ public sealed class ShowcasePanel : ICrystalPanel
         treeShowcase = new(renderer);
         resources.Add(treeShowcase);
         Host.Bind(treeShowcase.Host);
-        picker = new(renderer, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        picker = new(renderer, pickerDirectory,
             new(FilePickerMode.Open, [".json", ".png", ".svg"]), copyText: services.WriteClipboard, readText: services.ReadClipboard);
         resources.Add(picker); Host.Bind(picker.Layout, picker);
         picker.ContextFallbackProvider = (target, pos) => target is CrystalTextEditor editor
