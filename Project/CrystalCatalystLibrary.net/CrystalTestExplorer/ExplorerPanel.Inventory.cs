@@ -157,6 +157,31 @@ internal sealed partial class ExplorerPanel
         UpdateCommands();
     }
 
+    private CrystalContextRequest RowContext(Row row, PointF anchor)
+    {
+        var key = row.Descriptor.Key;
+        var owner = workspace;
+        var lane = configuration;
+        bool Current() => !disposed && workspace == owner && configuration == lane &&
+            rows.TryGetValue(key, out var current) && ReferenceEquals(current, row) &&
+            source.Items.Contains(row.Item);
+        bool Runnable() => Current() && owner is not null && operation is null && inventoryKnown &&
+            row.Descriptor.Eligible(interactive);
+        bool wasChosen = model.IsChosen(key);
+        return CrystalContextMenu.Create(anchor, row.Descriptor.Name,
+        [
+            new("Run this test suite", () => RunScope("Context test", [row.Descriptor]), Runnable),
+            new(wasChosen ? "Remove from chosen" : "Add to chosen",
+                () => { if (wasChosen) selection.UnChoose(row.Item); else selection.Choose(row.Item); },
+                () => Current() && model.IsChosen(key) == wasChosen && (row.Item.CanChoose || wasChosen)),
+            new("Copy test identifier", () => services.WriteClipboard?.Invoke(key.Id),
+                () => Current() && services.WriteClipboard is not null) { SeparatorBefore = true },
+            new("Copy NewAge CLI invocation", () => services.WriteClipboard?.Invoke(
+                    owner!.CliInvocation(lane, new(key.Repository, key.Runner, [key]), interactive)),
+                () => Current() && owner is not null && services.WriteClipboard is not null)
+        ], details.Font) with { IsCurrent = Current };
+    }
+
     private void DrawItemOverlay(SKCanvas canvas, CrystalListItemVisual visual)
     {
         if (!visual.IsCurrent) return;
@@ -220,6 +245,7 @@ internal sealed partial class ExplorerPanel
             content = Fill("Row text", value => bounds = value);
             buttonLayout = Fill("Choice", value => choice.Bounds = value);
             Host = new(new LayoutParticipant(Suggest, Arrange));
+            Host.ContextMenuProvider = at => panel.RowContext(row, at ?? new PointF(0, bounds.Bottom));
             Host.Bind(content, DrawRow);
             Host.Bind(buttonLayout, choice.OnDraw, choice, choice);
         }

@@ -270,7 +270,9 @@ public sealed partial class CrystalList
         return slot is null ? null : items[slot.Index];
     }
 
-    internal RectangleF ItemBounds(ICrystalListItem item) =>
+    /// <summary>Arranged allocation in list-local viewport coordinates, without acquiring a
+    /// presentation. May extend outside the viewport. Empty if the item has no allocation.</summary>
+    public RectangleF ItemBounds(ICrystalListItem item) =>
         arrangement is not null && indices.TryGetValue(item, out int index)
             ? SlotBounds(arrangement[index].Bounds) : RectangleF.Empty;
 

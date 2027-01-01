@@ -30,6 +30,21 @@ Workspace discovery uses `--workspace`, the active `NewAge` environment or an en
 - **Interactive off** excludes registrations labeled interactive. Turn it on deliberately for a suitable desktop session. Tests that the backend reports unavailable stay excluded. NewAge/CTest can schedule dependencies and fixtures for selected native tests.
 - **Run current** uses the inspected identity, including when it remains selected for inspection through a filter change. Refresh preserves identities that are still registered and marks existing results as predating the refresh. Changing workspaces or build configuration starts a new inventory and clears choices and results.
 
+## Contextual actions
+
+Right-click the workspace or search field for ordinary editing; details and execution
+output offer read-only text actions. Menu / Shift+F10 invokes the focused context.
+Right-click a test row to run that suite, change its chosen state, or copy its
+registration identifier or exact dispatcher arguments as a shell command.
+Run the copied command in Bash (Git Bash on Windows) from the accepted workspace root.
+The row, not the previously inspected test, determines the request. Run is unavailable
+while another operation is active, or when the registration is ineligible. The normal
+scope, readiness and interactive checks still apply. Choosing remains a separate
+operation from running.
+
+Workspace selection remains direct path entry until CrystalFilePicker offers
+explicit directory acceptance.
+
 ## Progress and results
 
 The application reports dispatch progress as it arrives. Structured test results and shared batch output become available when the NewAge dispatch finishes. NewAge can combine child stdout and stderr in a batch; the app labels the report fields as supplied. A managed result describes the whole registered project. A runner-reported failure and an infrastructure error are summarized separately. The backend does not always distinguish build, test host and assertion failures in a managed result. Use the batch output to diagnose the phase.

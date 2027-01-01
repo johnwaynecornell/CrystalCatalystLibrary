@@ -30,6 +30,14 @@ internal sealed record Workspace(string Root, string Bash)
         throw new InvalidOperationException("Supply --bash with the path to Git Bash's bash.exe.");
     }
 
+    // Copy a shell command using the same dispatcher arguments as execution.
+    // Run from the accepted workspace root in Bash (Git Bash on Windows).
+    public string CliInvocation(string configuration, TestBatch batch, bool interactive) =>
+        "NewAge=\"$PWD\" bash bin/newage_test_invoke.sh " + string.Join(" ", Command(configuration, batch, interactive)
+            .ArgumentList.Skip(3).Select(Quote));
+
+    private static string Quote(string value) => "'" + value.Replace("'", "'\"'\"'") + "'";
+
     public ProcessStartInfo Command(string configuration, TestBatch? batch, bool interactive)
     {
         var start = new ProcessStartInfo(Bash)

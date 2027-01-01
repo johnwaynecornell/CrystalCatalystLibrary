@@ -112,6 +112,11 @@ public sealed class ExplorerTests
         Assert.True(info.RedirectStandardError);
         Assert.Equal(new[] { "native", "Repo B", "Release", "--json", "--select", key.Id }, info.ArgumentList.Skip(3));
         Assert.Contains("--list", workspace.Command("Debug", null, false).ArgumentList);
+        Assert.Equal("NewAge=\"$PWD\" bash bin/newage_test_invoke.sh 'native' 'Repo B' 'Release' '--json' '--select' 'native:.:test with spaces'",
+            workspace.CliInvocation("Release", new(key.Repository, key.Runner, [key]), false));
+        var quoted = key with { Id = "native:.:it's a test" };
+        Assert.EndsWith("""'native:.:it'"'"'s a test'""",
+            workspace.CliInvocation("Release", new(key.Repository, key.Runner, [quoted]), true));
     }
 
     [Fact]

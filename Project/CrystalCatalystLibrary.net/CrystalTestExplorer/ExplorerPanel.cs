@@ -26,6 +26,8 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
     private readonly LayoutParticipant header, footer, workspaceLayout, searchLayout;
     private readonly SKTypeface? interfaceTypeface = SKTypeface.FromFamilyName(Appearance.UiFamily);
     private readonly string? bash;
+    private readonly CrystalPanelServices services;
+    private bool pasting;
     private readonly Selection selection;
     private Workspace? workspace;
     private string configuration, query, status = "Choose a NewAge workspace to begin.";
@@ -38,6 +40,7 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
     public ExplorerPanel(CrystalPanelServices services, string? explicitWorkspace, string? bash)
     {
         this.bash = bash;
+        this.services = services;
         configuration = settings.Configuration;
         query = settings.Query;
         follow = settings.Follow;
@@ -61,6 +64,9 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
         };
         list.CurrentItemChanged += CurrentChanged;
         list.DrawItemOverlay = DrawItemOverlay;
+        list.ContextProvider = (item, at) => item is ICrystalListSelectable selectable &&
+            byItem.TryGetValue(selectable, out var row)
+            ? new(RowContext(row, at ?? new PointF(list.ItemBounds(item).Left, list.ItemBounds(item).Bottom))) : default;
 
         var detailPane = EditorPane("Test details", details);
         var outputPane = EditorPane("Execution output", output);
@@ -85,6 +91,8 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
         followButton = Command("Follow output", ToggleFollow);
 
         Host = new(new LayoutParticipant(Suggest, Arrange));
+        Host.ContextFallbackProvider = (target, position) => target is CrystalTextEditor editor
+            ? CrystalContextMenu.Text(editor, position, editor.Font) : null;
         Host.Bind(header, DrawHeader);
         Host.Bind(workspaceLayout, DrawWorkspace, workspaceField, workspaceField);
         Host.Bind(tools.Host);
@@ -125,10 +133,21 @@ internal sealed partial class ExplorerPanel : ICrystalPanel
             SelectionColor = Appearance.ToColor(Appearance.Raised),
             WriteClipboardText = services.WriteClipboard
         };
-        if (!readOnly)
+        editor.ClipboardTextAvailable = () => CrystalContextMenu.HasPlainText(services.DiscoverClipboardFormats());
+        if (!readOnly && services.ReadClipboard is { } read)
             editor.RequestClipboardText = () =>
             {
-                if (services.ReadClipboard?.Invoke() is { } text && editor.IsFocused) editor.Paste(EditorText.Clean(text, multiline: false));
+                if (pasting) return;
+                pasting = true;
+                var before = Snapshot();
+                try
+                {
+                    if (read() is { } text && !disposed && editor.IsFocused && before == Snapshot())
+                        editor.Paste(EditorText.Clean(text, multiline: false));
+                }
+                finally { pasting = false; }
+                (long, string, int, int, int) Snapshot() =>
+                    (editor.FocusVersion, editor.Text, editor.Caret, editor.SelectionStart, editor.SelectionLength);
             };
         return editor;
     }
