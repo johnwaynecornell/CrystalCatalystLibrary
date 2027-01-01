@@ -293,6 +293,47 @@ public sealed class CrystalContextualTests
     }
 
     [Fact]
+    public void ScrollingWithdrawsInheritedEditorContextAndBoundsDoNotAcquireRows()
+    {
+        using var font = new SKFont(SKTypeface.Default, 14);
+        int acquired = 0, released = 0, invoked = 0;
+        var items = Enumerable.Range(0, 32).Select(index =>
+            CrystalListItem.Create(LayoutFulfillment.FixedHeight(40),
+                () => { acquired++; return new CrystalTextEditor(RectangleF.Empty) { Text = $"Row {index}" }; },
+                CrystalPresentation.ForEditor, editor => { released++; editor.Dispose(); })).ToArray();
+        var source = new CrystalListSource();
+        source.ReplaceAll(items);
+        using var list = new CrystalList(source);
+        list.Bounds = new(0, 0, 350, 200);
+        int before = acquired;
+        Assert.True(list.ItemBounds(items[^1]).Top > 200);
+        Assert.Equal(before, acquired);
+        using var popup = new CrystalContextualPopup();
+        var request = Request();
+        Assert.True(popup.Show(request, new(0, 0, 350, 200)));
+        list.ScrollTo(float.MaxValue);
+        Assert.True(released > 0);
+        popup.KeyDown(KeyCode.Enter, false, false);
+        Assert.False(popup.IsVisible);
+        Assert.Equal(0, invoked);
+
+        list.ScrollTo(0);
+        Assert.True(popup.Show(Request(), new(0, 0, 350, 200)));
+        popup.KeyDown(KeyCode.Down, false, false);
+        popup.KeyDown(KeyCode.Enter, false, false);
+        Assert.Equal(1, invoked);
+        list.Dispose();
+        Assert.Equal(acquired, released);
+
+        CrystalContextRequest Request() => Assert.IsType<CrystalContextRequest>(
+            list.ResolveContext(new PointF(20, 20), (target, position) =>
+            {
+                Assert.Equal("Row 0", Assert.IsType<CrystalTextEditor>(target).Text);
+                return CrystalContextMenu.Create(position ?? PointF.Empty, "Row", [new("Inspect", () => invoked++)], font);
+            }).Request);
+    }
+
+    [Fact]
     public void ShowcaseContextPageDrawsAtWideAndConstrainedSizes()
     {
         using var panel = new ShowcasePanel(new CrystalPanelServices

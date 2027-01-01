@@ -80,6 +80,50 @@ public sealed class CrystalFilePickerTests
     }
 
     [Fact]
+    public void LongNamesScrollIndependentlyAndTreeRestoresCrossPreference()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-width-").FullName;
+        try
+        {
+            string directoryName = new('d', 65);
+            string fileName = new string('f', 80) + ".png";
+            Directory.CreateDirectory(Path.Combine(root, directoryName));
+            File.WriteAllText(Path.Combine(root, fileName), "");
+            using var picker = new CrystalFilePicker(new AnsiSkiaRenderer(), root, new(FilePickerMode.Open),
+                fileSystem: new RootedFileSystem(root));
+            picker.Bounds = new(0, 0, 460, 480);
+            Wait(picker, () => !picker.IsBusy && picker.Tree.Source.Roots.Count == 1);
+            var treeRoot = picker.Tree.Source.Roots[0];
+            picker.Tree.SetExpanded(treeRoot, true);
+            picker.Bounds = new(0, 0, 460, 480);
+            Assert.True(picker.Tree.CrossContentExtent > picker.Tree.Viewport.Width);
+            Assert.True(picker.Contents.CrossContentExtent > picker.Contents.Viewport.Width);
+            picker.Tree.ScrollCrossTo(100);
+            picker.Contents.ScrollCrossTo(150);
+            Assert.Equal(100, picker.Tree.CrossScrollOffset);
+            Assert.Equal(150, picker.Contents.CrossScrollOffset);
+            var fileRow = picker.Contents.Source.Items[^1];
+            var allocation = picker.Contents.ItemBounds(fileRow);
+            var point = new PointF(picker.Contents.Viewport.Right - 2, allocation.Top + 8);
+            picker.Contents.PointerDown(point, CrystalMouseButton.Left);
+            picker.Contents.PointerUp(point, CrystalMouseButton.Left);
+            Assert.Equal(fileName, picker.CurrentEntry?.Name);
+            Assert.Equal(fileName, picker.Filename);
+            picker.ShowTree = false;
+            picker.Bounds = new(0, 0, 460, 480);
+            Assert.Equal(0, picker.Tree.RealizedCount);
+            picker.ShowTree = true;
+            picker.Bounds = new(0, 0, 460, 480);
+            Assert.Equal(100, picker.Tree.CrossScrollOffset);
+            Assert.Equal(fileName, picker.CurrentEntry?.Name);
+            picker.Bounds = new(0, 0, 4000, 480);
+            Assert.Equal(0, picker.Contents.CrossScrollOffset);
+            Assert.Equal(0, picker.Tree.CrossScrollOffset);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void HiddenToggleFiltersBothViewsAndKeepsAcceptedHiddenPath()
     {
         string root = Directory.CreateTempSubdirectory("crystal-picker-hidden-").FullName;

@@ -72,6 +72,16 @@ The list first negotiates across the full interior. On overflow, if there is roo
 
 Pointer events outside the viewport cannot start a child gesture. While captured, a child can continue to receive captured motion, subject to normal Crystal geometry and eligibility checks. An entirely offscreen child always loses focus and capture before release. The list can retain keyboard focus. Tab traverses visible targets and their nested scopes. An active child's keyboard input stays with the child. With no child focused, arrows along the collection axis and Home/End move and reveal the current item, Page Up/Down scroll, and Space toggles choice. A presentation can supply `ScrollWheel` to consume wheel events in its local coordinates, returning false at its scroll limit to let the list scroll. Without a handler the list scrolls on its main axis.
 
+For optional cross-axis overflow, set `MinimumCrossExtent` to a measured logical
+cross-axis size, without acquiring presentations. Zero (default) preserves the
+single-axis adaptive layout. Independently scroll with `ScrollCrossTo`,
+`CrossScrollOffset`, cross-axis wheel events, or the secondary scrollbar. Its
+track can reduce the available main extent and vice versa; neither overlaps the
+content viewport. `CrossContentExtent` and `CrossViewportExtent` expose the
+committed sizes. Main-axis Reveal does not reset cross-axis position.
+Both tracks share the scrollbar style, extent and cursor. For cross-scrollable
+lists without a focused child, arrows across the collection scroll the other axis.
+
 Child cursors and the scrollbar cursor resolve through the existing Crystal pointer router, including captured targets. The list's `Cursor` is the fallback. Assign `null` or an inherited provider to defer to a containing scope. These properties borrow providers and accept standard, custom and animated implementations.
 
 ## Current item and optional selection

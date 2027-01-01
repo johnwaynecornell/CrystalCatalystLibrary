@@ -12,6 +12,7 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     private readonly LayoutParticipant layout;
     private readonly CrystalInteraction input = new();
     private readonly CrystalScrollBar bar = new(RectangleF.Empty);
+    private readonly CrystalScrollBar crossBar = new(RectangleF.Empty);
     private readonly CrystalCursorSlot cursor = new();
     private readonly Dictionary<ICrystalListItem, int> indices = new(ReferenceEqualityComparer.Instance);
     private ICrystalListSource source;
@@ -22,7 +23,7 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     private RectangleF bounds, viewport;
     private PointF? pointer;
     private const double ScrollInterval = 1.0 / 60;
-    private float offset;
+    private float offset, crossOffset, minimumCrossExtent;
     private float? requestedOffset;
     private bool requestFromBar;
     private double? lastInteractiveCommit;
@@ -39,10 +40,13 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
             (plan, at) => Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
         source.CollectionChanged += InvalidateMembership;
         input.Add(bar);
+        input.Add(crossBar);
         input.CursorChanged += RequestCursor;
         cursor.Changed += RequestCursor;
         bar.ScrollRequested = OnBarScrollRequested;
         bar.RedrawRequested += RequestRedraw;
+        crossBar.ScrollRequested = normalized => CommitCrossScroll(normalized * MaxCrossOffset);
+        crossBar.RedrawRequested += RequestRedraw;
         Flush();
     }
 
@@ -104,6 +108,23 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     public float ScrollOffset => offset;
     public float ContentExtent => arrangement is null ? 0 : Main(arrangement.ContentSize);
     public float ViewportExtent => Main(viewport.Size);
+    /// <summary>Optional minimum logical cross-axis offer. Zero retains adaptive single-axis layout.
+    /// Overflow can be scrolled independently without changing the collection orientation.</summary>
+    public float MinimumCrossExtent
+    {
+        get => minimumCrossExtent;
+        set
+        {
+            ThrowIfDisposed();
+            Measure(value, nameof(value));
+            if (minimumCrossExtent == value) return;
+            minimumCrossExtent = value;
+            InvalidateArrangement();
+        }
+    }
+    public float CrossScrollOffset => crossOffset;
+    public float CrossContentExtent => arrangement is null ? 0 : Cross(arrangement.ContentSize);
+    public float CrossViewportExtent => Cross((viewport.Width, viewport.Height));
     public RectangleF Viewport => viewport;
     public ICollectionArrangement? Arrangement => arrangement;
     public int RealizedCount => realized.Count;
@@ -130,8 +151,8 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         return (double)itemCrossExtent + 2.0 * padding + barExtent;
     }
 
-    public CrystalScrollBarStyle ScrollBarStyle { get => bar.Style; set { ThrowIfDisposed(); bar.Style = value; } }
-    public ICrystalCursor? ScrollBarCursor { get => bar.Cursor; set { CheckCursor(value); bar.Cursor = value; } }
+    public CrystalScrollBarStyle ScrollBarStyle { get => bar.Style; set { ThrowIfDisposed(); bar.Style = crossBar.Style = value; } }
+    public ICrystalCursor? ScrollBarCursor { get => bar.Cursor; set { CheckCursor(value); bar.Cursor = crossBar.Cursor = value; } }
     public ICrystalCursor? Cursor { get => cursor.Provider; set { CheckCursor(value); cursor.Provider = value; } }
     public CrystalCursorKind CursorKind => ResolveCursor()?.CursorKind ?? CrystalCursorKind.None;
     public ICrystalCursor? ResolveCursor() => disposed ? null : input.ResolveCursor() ?? cursor.Resolve();
@@ -161,6 +182,26 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
             if (bar.IsDragging) input.CancelCapture();
             CommitScroll(logicalPixels);
         });
+    }
+
+    public void ScrollCrossTo(float logicalPixels)
+    {
+        ThrowIfDisposed();
+        if (!float.IsFinite(logicalPixels)) throw new ArgumentOutOfRangeException(nameof(logicalPixels));
+        Run(() =>
+        {
+            if (crossBar.IsDragging) input.CancelCapture();
+            CommitCrossScroll(logicalPixels);
+        });
+    }
+
+    private void CommitCrossScroll(float logicalPixels)
+    {
+        float next = Math.Clamp(logicalPixels, 0, MaxCrossOffset);
+        if (crossOffset == next) return;
+        crossOffset = next;
+        visibleDirty = true;
+        RequestRedraw();
     }
 
     private void CommitScroll(float logicalPixels)
@@ -297,7 +338,7 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         visibleDirty = true;
         DiscardInteractiveScroll();
         lastInteractiveCommit = null;
-        if (bar.IsDragging) input.CancelCapture();
+        if (bar.IsDragging || crossBar.IsDragging) input.CancelCapture();
         float px = Math.Min(bounds.Width / 2, style.Padding.Width);
         float py = Math.Min(bounds.Height / 2, style.Padding.Height);
         var interior = new RectangleF(px, py, bounds.Width - 2 * px, bounds.Height - 2 * py);
@@ -312,24 +353,44 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         bool horizontal = activeStrategy.Orientation == LayoutOrientation.Horizontal;
         float main = horizontal ? interior.Width : interior.Height;
         float cross = horizontal ? interior.Height : interior.Width;
-        var next = NegotiateCollection(activeStrategy, cross);
-        var nextViewport = interior;
-        bool reserve = (horizontal ? next.ContentSize.Width : next.ContentSize.Height) > main && main > 0 && barExtent > 0 && cross > barExtent;
+        // A cross track reduces the main viewport; the main track can in turn
+        // expose cross overflow. Reserve monotonically within one arrangement.
+        bool usable = main > 0 && cross > 0;
+        float minCross = usable ? minimumCrossExtent : 0;
+        var next = NegotiateCollection(activeStrategy, Math.Max(cross, minCross));
+        bool reserveCross = usable && minCross > cross && barExtent > 0 && main > barExtent;
+        bool reserve = usable && (horizontal ? next.ContentSize.Width : next.ContentSize.Height) >
+            main - (reserveCross ? barExtent : 0) && barExtent > 0 && cross > barExtent;
         if (reserve)
         {
-            // Reserve the track once for this arrangement, even if the second offer fits.
-            next = NegotiateCollection(activeStrategy, cross - barExtent);
+            float availableCross = cross - barExtent;
+            next = NegotiateCollection(activeStrategy, Math.Max(availableCross, minCross));
+            reserveCross |= minCross > availableCross && main > barExtent;
+        }
+        var nextViewport = interior;
+        if (reserve)
+        {
             if (horizontal) nextViewport.Height -= barExtent; else nextViewport.Width -= barExtent;
+        }
+        if (reserveCross)
+        {
+            if (horizontal) nextViewport.Width -= barExtent; else nextViewport.Height -= barExtent;
         }
 
         bool axisChanged = arrangement is { } previous && previous.Orientation != next.Orientation;
         viewport = nextViewport;
         arrangement = next;
         offset = axisChanged ? 0 : Math.Clamp(offset, 0, MaxOffset);
+        crossOffset = axisChanged || !usable ? 0 : Math.Clamp(crossOffset, 0, MaxCrossOffset);
         bar.Orientation = Horizontal ? ScrollBarOrientation.Horizontal : ScrollBarOrientation.Vertical;
+        crossBar.Orientation = Horizontal ? ScrollBarOrientation.Vertical : ScrollBarOrientation.Horizontal;
         bar.Bounds = reserve
             ? Horizontal ? new RectangleF(interior.Left, viewport.Bottom, viewport.Width, barExtent)
                 : new RectangleF(viewport.Right, interior.Top, barExtent, viewport.Height)
+            : RectangleF.Empty;
+        crossBar.Bounds = reserveCross
+            ? Horizontal ? new RectangleF(viewport.Right, interior.Top, barExtent, viewport.Height)
+                : new RectangleF(interior.Left, viewport.Bottom, viewport.Width, barExtent)
             : RectangleF.Empty;
         UpdateBar();
     }
@@ -348,6 +409,8 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     {
         bar.ViewportRatio = !bar.Bounds.IsEmpty && MaxOffset > 0 ? ViewportExtent / ContentExtent : 1;
         bar.Offset = MaxOffset > 0 ? offset / MaxOffset : 0;
+        crossBar.ViewportRatio = !crossBar.Bounds.IsEmpty && MaxCrossOffset > 0 ? CrossViewportExtent / CrossContentExtent : 1;
+        crossBar.Offset = MaxCrossOffset > 0 ? crossOffset / MaxCrossOffset : 0;
     }
 
     private void OnBarScrollRequested(float normalized)
@@ -361,6 +424,8 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
     }
 
     private bool Horizontal => (arrangement?.Orientation ?? strategy.Orientation) == LayoutOrientation.Horizontal;
+    private float MaxCrossOffset => minimumCrossExtent > 0 ? Math.Max(0, CrossContentExtent - CrossViewportExtent) : 0;
+    private float Cross((float Width, float Height) size) => Horizontal ? size.Height : size.Width;
     private float MaxOffset => Math.Max(0, ContentExtent - ViewportExtent);
     private float Main((float Width, float Height) size) => Horizontal ? size.Width : size.Height;
     private float Main(SizeF size) => Main((size.Width, size.Height));

@@ -193,8 +193,8 @@ To hide a tree (for example in a future splitter-hosted file picker), exclude
 its layout from the host and call WithdrawPresentation. This releases all
 viewport leases without forgetting expansion, current, choice or scroll
 preference. Hierarchy changes continue to update the logical projection while
-hidden. On resumption, the saved numerical scroll offset is clamped to the new
-content extent; it is not an occurrence-based scroll anchor. Repeated withdrawal
+hidden. On resumption, the saved numerical main and cross scroll offsets are clamped to the new
+content extents; they are not occurrence-based scroll anchors. An optional `MinimumCrossExtent` enables independent horizontal scrolling (Shift+Left/Right for tree navigation focus, horizontal wheel or scrollbar). The composer supplies the measured extent including the gutter. Repeated withdrawal
 does not overwrite that preference. The composer owns splitter proportion.
 A host merely omitting a borrowed control does not dispose that control.
 

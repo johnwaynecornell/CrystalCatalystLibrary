@@ -55,6 +55,12 @@ public sealed partial class CrystalTree<T>
     public void KeyDown(KeyCode key, bool shift, bool control)
     {
         if (!AcceptsInput) return;
+        if (list.FocusedChild is null && shift && !control && MinimumCrossExtent > 0 &&
+            key is KeyCode.Left or KeyCode.Right)
+        {
+            list.ScrollCrossTo(CrossScrollOffset + (key == KeyCode.Right ? 48 : -48));
+            return;
+        }
         if (list.FocusedChild is null && !shift && !control && CurrentItem is { } node)
         {
             switch (key)

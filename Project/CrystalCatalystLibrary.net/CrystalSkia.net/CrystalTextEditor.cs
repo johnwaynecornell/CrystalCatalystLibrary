@@ -330,6 +330,9 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
         RedrawRequested?.Invoke();
     }
     public bool IsFocused { get; private set; }
+    /// <summary>Changes on every focus transition, including loss followed by restoration.
+    /// Hosts can reject stale clipboard results even when the editor regained focus.</summary>
+    public long FocusVersion { get; private set; }
     public bool CaretVisible { get; private set; }
     public int Caret => caret;
     public int SelectionStart => Math.Min(anchor, caret);
@@ -535,6 +538,7 @@ public sealed class CrystalTextEditor : ICrystalSkia, ICrystalInteractionTarget,
     {
         if (IsFocused == focused) return;
         IsFocused = focused;
+        FocusVersion++;
         ResetInteraction();
         if (!focused) CancelPointerCapture();
     }

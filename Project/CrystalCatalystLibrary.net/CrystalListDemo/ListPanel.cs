@@ -14,6 +14,8 @@ internal sealed class ListPanel : ICrystalPanel
     private readonly CrystalList list;
     private readonly CrystalToolBar toolbar = new();
     private readonly AnsiSkiaRenderer renderer = new() { FontSize = 16 };
+    private readonly SKFont contextFont;
+    private bool pasting, disposed;
     private readonly List<IDisposable> shell = [], borrowed = [];
     private readonly List<CrystalTextEditor> activeEditors = [];
     private readonly List<TestItem> inventory = [];
@@ -33,6 +35,9 @@ internal sealed class ListPanel : ICrystalPanel
     {
         this.services = services;
         list = new(source);
+        contextFont = new SKFont(renderer.GetTypeface(renderer.FontFamily), 15);
+        list.ContextProvider = (item, at) => inventory.Find(test => ReferenceEquals(test.Item, item)) is { } test
+            ? new(TestContext(test, at ?? new PointF(list.ItemBounds(item).Left, list.ItemBounds(item).Bottom))) : default;
         foreach ((string title, int index) in new[] { ("Borrowed", 0), ("Lazy", 1), ("Editors", 2), ("Inventory", 3), ("Style", 4) })
             Button(toolbar, title, () => Switch(index), shell);
         Button(toolbar, "Rotate", () => { horizontal = !horizontal; Switch(scene); }, shell);
@@ -50,6 +55,8 @@ internal sealed class ListPanel : ICrystalPanel
         footer = new LayoutParticipant((owner, size, _) => [new(owner, size, "Diagnostics")],
             (plan, at) => footerBounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
         Host = new CrystalLayoutHost(new LayoutParticipant(Suggest, Arrange));
+        Host.ContextFallbackProvider = (target, position) => target is CrystalTextEditor editor
+            ? CrystalContextMenu.Text(editor, position, editor.Font) : null;
         Host.Bind(toolbar.Host);
         Host.Bind(list);
         Host.Bind(footer, DrawFooter);
@@ -203,10 +210,22 @@ internal sealed class ListPanel : ICrystalPanel
             Options = new() { MultiLine = true },
             WriteClipboardText = services.WriteClipboard
         };
-        editor.RequestClipboardText = () =>
-        {
-            if (services.ReadClipboard?.Invoke() is { } text && editor.IsFocused) editor.Paste(text);
-        };
+        editor.ClipboardTextAvailable = () => CrystalContextMenu.HasPlainText(services.DiscoverClipboardFormats());
+        if (services.ReadClipboard is { } read)
+            editor.RequestClipboardText = () =>
+            {
+                if (pasting) return;
+                pasting = true;
+                var before = Snapshot();
+                try
+                {
+                    if (read() is { } text && !disposed && activeEditors.Contains(editor) &&
+                        editor.IsFocused && before == Snapshot()) editor.Paste(text);
+                }
+                finally { pasting = false; }
+                (long, string, int, int, int) Snapshot() =>
+                    (editor.FocusVersion, editor.Text, editor.Caret, editor.SelectionStart, editor.SelectionLength);
+            };
         return editor;
     }
 
@@ -274,6 +293,20 @@ internal sealed class ListPanel : ICrystalPanel
             DrawText(canvas, $"Test {test.Id:D3}    {test.Result}" + (test.CanChoose ? "" : "    informational"),
                 bounds.X + 36, bounds.Y + 21);
         }, button, button);
+    }
+
+    private CrystalContextRequest TestContext(TestItem test, PointF anchor)
+    {
+        bool Current() => !disposed && scene == 3 && source.Items.Contains(test.Item);
+        bool wasChosen = chosen.IsChosen(test.Item);
+        return CrystalContextMenu.Create(anchor, $"Test {test.Id:D3}",
+        [
+            new(wasChosen ? "Unchoose test" : "Choose test",
+                () => { if (wasChosen) chosen.UnChoose(test.Item); else chosen.Choose(test.Item); },
+                () => Current() && test.CanChoose && chosen.IsChosen(test.Item) == wasChosen),
+            new("Copy test identifier", () => services.WriteClipboard?.Invoke($"Test {test.Id:D3}"),
+                () => Current() && services.WriteClipboard is not null)
+        ], contextFont) with { IsCurrent = Current };
     }
 
     private void AddTest()
@@ -373,11 +406,14 @@ internal sealed class ListPanel : ICrystalPanel
 
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
         Host.Dispose();
         list.Dispose();
         DisposeAll(borrowed);
         toolbar.Dispose();
         DisposeAll(shell);
+        contextFont.Dispose();
     }
 
     private sealed class CountingStrategy(LayoutOrientation orientation, Action count) : ICollectionLayoutStrategy

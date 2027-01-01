@@ -15,3 +15,14 @@ dotnet run --project Project/CrystalCatalystLibrary.net/CrystalListDemo
 | Style | Toggle Theme to compare default transparent presentation with a custom frame color, item overlays, scrollbar and cursors. |
 
 The list implementation and authoring examples are described in [CrystalList](../docs/CrystalList.md).
+
+## Contexts and realization
+
+Right-click the borrowed editor or an acquired editor, or focus it and press Menu / Shift+F10.
+The panel supplies inherited standard text actions for the actual editor, not the
+logical row. Scroll an acquired editor fully away while its context is open
+(or change the source); the outgoing request must not execute after withdrawal.
+Scroll back and verify that its text and state are retained and a fresh context is
+available. In Inventory, right-click the test label or invoke the context while
+the list itself owns keyboard navigation to choose/unchoose or copy that test’s
+identifier. The independent logical choice survives realization changes.

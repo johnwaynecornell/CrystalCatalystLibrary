@@ -120,7 +120,8 @@ internal static class ConstructorTransformWindow
         {
             font = new SKFont(face, 14);
             panel = new ConstructorTransformPanel(readClipboard: services.ReadClipboard,
-                writeClipboard: services.WriteClipboard);
+                writeClipboard: services.WriteClipboard,
+                clipboardTextAvailable: () => CrystalContextMenu.HasPlainText(services.DiscoverClipboardFormats()));
             moveLabel = new CrystalText("Relocate panel", buttonRenderer)
             {
                 SizeRange = new(new SizeF(30, 16), new SizeF(180, 25))

@@ -8,6 +8,8 @@
 
 [Contextual actions](Project/CrystalCatalystLibrary.net/docs/CrystalContextualActions.md) — optional on-demand construction and delegated interaction.
 
+[Application modernization audit](docs/CrystalApplicationModernization.md) — contemporary application examples, smoke procedures and findings for the next customization and file-picker milestones.
+
 [Upgrade notice · Infrastructure promotion](NOTICE.20261221.InfrastructurePromotion.md) — coordinated managed rebuild.
 
 [Crystal UI Showcase](Project/CrystalCatalystLibrary.net/CrystalUIShowcase/README.md) — live lock glyph, slider, tabs, contextual actions, hierarchical and filesystem navigation, current-entry observation and [composable parameter editor](Project/CrystalCatalystLibrary.net/docs/CrystalParameterEditors.md) examples.

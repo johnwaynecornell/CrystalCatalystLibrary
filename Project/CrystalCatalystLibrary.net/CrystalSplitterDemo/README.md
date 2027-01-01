@@ -35,3 +35,10 @@ inherited divider cursors. The graphical arrows change axis and color with
 orientation. Try the same modes on both dividers in Nested. **Fill** also
 switches Editors between the default scrollbar paint and a transparent-track,
 inset-thumb treatment matched to the filled splitter.
+
+## Text contextual actions
+
+Both the Editors and Nested scenarios bind the actual editors into the splitter panes.
+The root composer delegates standard text actions through the layout host. Right-click
+or press Menu / Shift+F10; the read-only Nested panes still permit copy and selection.
+Changing scenarios withdraws the old interaction before disposing its resources.

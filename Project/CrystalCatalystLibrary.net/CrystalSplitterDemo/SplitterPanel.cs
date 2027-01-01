@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Text;
 using System.Text.Json.Nodes;
 using CrystalCatalystLibrary.net;
 using CrystalLayout;
@@ -42,7 +41,7 @@ internal sealed class SplitterPanel : ICrystalPanel
     private RequirementPane? requirementA, requirementB;
     private JsonObject? snapshot;
     private int savedScenario, scenario, appearance;
-    private bool opaque, caretVisible, disposed;
+    private bool opaque, caretVisible, disposed, pasting;
     private string status = "Drag the divider or focus it and use the arrow keys. Shift takes a larger step.";
 
     public SplitterPanel(CrystalPanelServices services)
@@ -81,6 +80,8 @@ internal sealed class SplitterPanel : ICrystalPanel
             (owner, offer, _) => [new(owner, offer, "Diagnostics")],
             (plan, at) => diagnosticsBounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
         Host = new CrystalLayoutHost(new LayoutParticipant(Suggest, Arrange));
+        Host.ContextFallbackProvider = (target, position) => target is CrystalTextEditor editor
+            ? CrystalContextMenu.Text(editor, position, editor.Font) : null;
         Host.Bind(commands.Host);
         Host.Bind(diagnostics, DrawDiagnostics);
         SwitchScenario(0);
@@ -218,12 +219,28 @@ internal sealed class SplitterPanel : ICrystalPanel
             WriteClipboardText = services.WriteClipboard
         });
         editors.Add(editor);
-        var target = new EditorTarget(editor, services.ReadClipboard, ShowStatus);
-        editor.RequestClipboardText = target.Paste;
+        editor.ClipboardTextAvailable = () => CrystalContextMenu.HasPlainText(services.DiscoverClipboardFormats());
+        if (!readOnly && services.ReadClipboard is { } read)
+            editor.RequestClipboardText = () =>
+            {
+                if (pasting) return;
+                var before = Snapshot();
+                pasting = true;
+                try
+                {
+                    var value = read();
+                    if (value is not null && !disposed && editors.Contains(editor) &&
+                        editor.IsFocused && before == Snapshot()) editor.Paste(value);
+                }
+                catch (ArgumentException error) { ShowStatus(error.Message); }
+                finally { pasting = false; }
+                (long, string, int, int, int) Snapshot() =>
+                    (editor.FocusVersion, editor.Text, editor.Caret, editor.SelectionStart, editor.SelectionLength);
+            };
         var participant = new LayoutParticipant((owner, offer, _) =>
             offer.Width >= 18 && offer.Height >= 18 ? [new(owner, offer, "Text editor")] : [],
-            (plan, at) => target.Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
-        return new(new LayoutChild(participant), editor.OnDraw, target, editor);
+            (plan, at) => editor.Bounds = new RectangleF(at.X, at.Y, plan.Size.Width, plan.Size.Height));
+        return new(new LayoutChild(participant), editor.OnDraw, editor, editor);
     }
 
     private CrystalButton AddButton(CrystalToolBar toolbar, string title, Action onPress, List<IDisposable> resources,
@@ -601,66 +618,4 @@ internal sealed class SplitterPanel : ICrystalPanel
         }
     }
 
-    private sealed class EditorTarget(CrystalTextEditor editor, Func<string?>? read, Action<string> status)
-        : ICrystalInteractionTarget, ICrystalCursor
-    {
-        private int focusVersion;
-        private bool pasting;
-        public RectangleF Bounds { get => editor.Bounds; set => editor.Bounds = value; }
-        public CrystalCursorKind CursorKind => editor.CursorKind;
-        public ICrystalCursor? ResolveCursor() => editor.ResolveCursor();
-        public event Action? CursorChanged { add => editor.CursorChanged += value; remove => editor.CursorChanged -= value; }
-        public void SetFocus(bool focused)
-        {
-            if (focused != editor.IsFocused) focusVersion++;
-            editor.SetFocus(focused);
-        }
-
-        public void KeyDown(KeyCode key, bool shift, bool control)
-        {
-            int code = (int)key;
-            int scalar = (code & 0xff000000) == 0x01000000 ? code & 0xffffff :
-                code is >= 32 and <= 126 or >= 160 and <= 255 ? code : -1;
-            if (!control && Rune.TryCreate(scalar, out var rune) && !Rune.IsControl(rune))
-                editor.TextInput(rune.ToString());
-            else editor.KeyDown(key, shift, control);
-        }
-
-        public void Paste()
-        {
-            if (pasting || read is null) return;
-            var before = Snapshot();
-            pasting = true;
-            try
-            {
-                var value = read();
-                if (value is not null && editor.IsFocused && before == Snapshot()) editor.Paste(value);
-            }
-            catch (ArgumentException error) { status(error.Message); }
-            finally { pasting = false; }
-
-            (int, string, int, int, int) Snapshot() =>
-                (focusVersion, editor.Text, editor.Caret, editor.SelectionStart, editor.SelectionLength);
-        }
-
-        public void PointerDown(PointF position, CrystalMouseButton button)
-        {
-            switch (button)
-            {
-                case CrystalMouseButton.WheelUp: editor.ScrollBy(0, -54); break;
-                case CrystalMouseButton.WheelDown: editor.ScrollBy(0, 54); break;
-                case CrystalMouseButton.WheelLeft: editor.ScrollBy(-54, 0); break;
-                case CrystalMouseButton.WheelRight: editor.ScrollBy(54, 0); break;
-                default: editor.PointerDown(position, button); break;
-            }
-        }
-
-        public void UpdatePointerOver(PointF? position) => editor.UpdatePointerOver(position);
-        public void PointerMove(PointF position) => editor.PointerMove(position);
-        public void PointerUp(PointF position, CrystalMouseButton button) => editor.PointerUp(position, button);
-        public bool HandleTab(bool shift) => editor.HandleTab(shift);
-        public void TextInput(string text) => editor.TextInput(text);
-        public void OnIdle(double timeSeconds) => editor.OnIdle(timeSeconds);
-        public void CancelPointerCapture() => ((ICrystalInteractionTarget)editor).CancelPointerCapture();
-    }
 }
