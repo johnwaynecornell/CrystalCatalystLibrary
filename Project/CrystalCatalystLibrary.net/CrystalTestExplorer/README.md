@@ -42,8 +42,8 @@ while another operation is active, or when the registration is ineligible. The n
 scope, readiness and interactive checks still apply. Choosing remains a separate
 operation from running.
 
-Workspace selection remains direct path entry until CrystalFilePicker offers
-explicit directory acceptance.
+Workspace selection supports both direct path entry and **Browse workspace**.
+Both use the existing configured-workspace validation.
 
 ## Progress and results
 

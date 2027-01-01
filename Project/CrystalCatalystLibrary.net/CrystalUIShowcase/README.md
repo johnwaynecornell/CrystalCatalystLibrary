@@ -70,7 +70,7 @@ needed beyond the matching existing clipboard/window binaries.
 
 [CrystalTree developer guide](../docs/CrystalTree.md).
 
-The filesystem page follows the hierarchy page. Use **Open / Save** to switch
+The filesystem page follows the hierarchy page. Use the current policy button to cycle
 selection policy, exercise the tree, browse history, filter and hidden entries,
 and observe the current logical entry (name, directory/file, link/hidden flags)
 independently of the accepted path reported below it. In Save mode type a filename,
