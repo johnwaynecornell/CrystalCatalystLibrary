@@ -290,6 +290,51 @@ public sealed class CrystalListTests
     }
 
     [Fact]
+    public void ModifierRangeUsesLogicalOrderWithoutAcquiringIntermediateRows()
+    {
+        var acquired = new List<int>();
+        var rows = Enumerable.Range(0, 30).Select(i => new RangeRow(i != 10, () => acquired.Add(i))).ToArray();
+        var source = new CrystalListSource(rows);
+        using var list = Make(source, 100, 60);
+        var policy = new CrystalListSelection(multiple: true);
+        list.Selection = policy;
+        list.EnableModifierSelection = true;
+        list.ChoiceHitTest = (_, _) => false; // inspection and choice are independent
+        int notifications = 0;
+        policy.SelectionChanged += () => notifications++;
+        Click(rows[0]);
+        list.Reveal(rows[25]);
+        Click(rows[25], shift: true);
+        Assert.Equal(25, policy.Selections.Count());
+        Assert.False(policy.IsChosen(rows[10]));
+        Assert.All(rows.Take(26).Where(row => row.CanChoose), row => Assert.True(policy.IsChosen(row)));
+        Assert.DoesNotContain(12, acquired);
+        Assert.Equal(1, notifications);
+
+        // Remove the anchor. A subsequent range starts at the previous current
+        // occurrence, not a stale index or the removed row.
+        source.Remove(rows[0]);
+        list.Reveal(rows[27]);
+        Click(rows[27], shift: true);
+        Assert.Equal(4, policy.Selections.Count()); // three in range + removed, delegated choice
+        Assert.All(rows[25..28], row => Assert.True(policy.IsChosen(row)));
+        Assert.False(policy.IsChosen(rows[12]));
+
+        void Click(ICrystalListItem row, bool shift = false)
+        {
+            var point = list.ItemBounds(row);
+            list.PointerDown(new(point.Left + 5, point.Top + 5), CrystalMouseButton.Left, shift, false);
+            list.PointerUp(new(point.Left + 5, point.Top + 5), CrystalMouseButton.Left);
+        }
+    }
+
+    private sealed class RangeRow(bool eligible, Action acquire) : CrystalListItem(LayoutFulfillment.FixedHeight(20),
+        () => { acquire(); return new CrystalPresentation(LayoutFulfillment.FixedSize((10, 10))); }, _ => { }), ICrystalListSelectable
+    {
+        public bool CanChoose => eligible;
+    }
+
+    [Fact]
     public void SourceReplacementRetainsVisibleIdentityAndUnsubscribesFormerSource()
     {
         int gained = 0, lost = 0;

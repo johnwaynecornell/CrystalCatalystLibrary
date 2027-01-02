@@ -145,12 +145,14 @@ public sealed class CrystalContextualPopup : IDisposable
     }
 
     /// <summary>Returns true when the overlay owned the gesture, including outside dismissal.</summary>
-    public bool PointerDown(PointF point, CrystalMouseButton button)
+    public bool PointerDown(PointF point, CrystalMouseButton button) => PointerDown(point, button, false, false);
+
+    public bool PointerDown(PointF point, CrystalMouseButton button, bool shift, bool control)
     {
         if (!IsVisible) return false;
         if (!Refresh()) return true; // consume a gesture aimed at a just-withdrawn overlay
         if (!Bounds.Contains(point) || button == CrystalMouseButton.Right) Close();
-        else popup.PointerDown(point, button);
+        else popup.PointerDown(point, button, shift, control);
         return true;
     }
     public void PointerMove(PointF point) { if (Refresh()) popup.PointerMove(point); }

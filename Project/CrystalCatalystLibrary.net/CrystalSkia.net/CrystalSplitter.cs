@@ -227,6 +227,8 @@ public sealed partial class CrystalSplitter : ICrystalSkia, ICrystalInteractionT
     public void UpdatePointerOver(PointF? position) => host.UpdatePointerOver(position);
     public void CancelPointerCapture() => host.CancelPointerCapture();
     public void PointerDown(PointF position, CrystalMouseButton button) => host.PointerDown(position, button);
+    public void PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control) =>
+        host.PointerDown(position, button, shift, control);
     public void PointerMove(PointF position) => host.PointerMove(position);
     public void PointerUp(PointF position, CrystalMouseButton button) => host.PointerUp(position, button);
     public bool HandleTab(bool shift) => host.HandleTab(shift);

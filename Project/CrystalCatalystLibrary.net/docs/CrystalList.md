@@ -124,3 +124,40 @@ The [Crystal List Lab](../CrystalListDemo/README.md) exercises borrowed elements
 
 
 For hierarchical sources, see [CrystalTree](CrystalTree.md), which composes the list without replacing its viewport realization.
+
+### Independent pointer inspection and choice
+
+The optional `ChoiceHitTest(item, point)` callback decides whether a plain
+row's primary click toggles its choice; the point is list-local and
+`ItemBounds(item)` supplies the logical allocation. Without the callback,
+the historical background-click choice policy is unchanged. A click that
+hits a dedicated choice affordance is not double-click activation. Embedded
+interactive targets retain their own pointer authority. Space still toggles
+the current eligible item when the list owns keyboard input.
+
+The concrete `CrystalListSelection.ReplaceSelection(items)` replaces
+eligible choices with one change notification; single selection retains the
+first eligible supplied identity. CrystalFilePicker uses these offerings
+for independent inspection and multiple choice without a second authoritative
+selection collection.
+
+
+### Optional modifier choice gestures
+
+Set `EnableModifierSelection = true` when using a multiple
+`CrystalListSelection` to opt into Ctrl-click toggle, Shift-click inclusive
+range replacement within the current logical source, and Ctrl+Shift-click
+range addition. A plain click or Ctrl-click on an eligible row establishes
+the anchor; repeated Shift-clicks retain it while it remains in the source.
+If it is unavailable, the previous eligible current item (or clicked row)
+starts the range. Ranges skip ineligible items, retain eligible choices
+outside the source, and publish through one `ReplaceSelection` call without
+acquiring intermediate presentations. Modified gestures do not trigger
+double-click activation. Embedded interactive targets keep input authority.
+The default remains unchanged, as do custom selection policies.
+
+`ICrystal.PointerDown(position, button, shift, control)` has a default
+implementation delegating to the existing two-argument method. Composed
+hosts forward the modifier snapshot from the panel session; direct
+constructors can supply it through `CrystalInteraction.PointerDown`.
+Existing controls and unmodified manual routing remain compatible.

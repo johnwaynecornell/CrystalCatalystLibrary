@@ -42,8 +42,8 @@ while another operation is active, or when the registration is ineligible. The n
 scope, readiness and interactive checks still apply. Choosing remains a separate
 operation from running.
 
-Workspace selection remains direct path entry until CrystalFilePicker offers
-explicit directory acceptance.
+Workspace selection supports both direct path entry and **Browse workspace**.
+Both use the existing configured-workspace validation.
 
 ## Progress and results
 
@@ -76,3 +76,10 @@ Workspace, configuration, filter text, output-follow preference and splitter rat
 - This release runs existing test artifacts. Build-before-test stays in the CLI where its diagnostics can be inspected directly. The application uses the development workspace, including repository checkouts and registration files. A standalone `newage_collect.sh` package does not supply that workspace on its own.
 
 See the [developer guide](../docs/CrystalTestExplorer.md) for architecture, ownership and verification.
+
+**Browse workspace** supplies an embedded single-directory CrystalFilePicker.
+Select a child directory or `.` (the accepted location), or enter a directory
+path. Acceptance still passes through the existing NewAge workspace discovery
+and validation; it does not start an unrelated execution pathway. Direct
+workspace path entry remains available. Try a valid workspace, an unrelated
+directory, cancellation, and then test discovery/execution on both platforms.

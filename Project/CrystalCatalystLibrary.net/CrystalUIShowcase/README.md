@@ -70,8 +70,9 @@ needed beyond the matching existing clipboard/window binaries.
 
 [CrystalTree developer guide](../docs/CrystalTree.md).
 
-The filesystem page follows the hierarchy page. Use **Open / Save** to switch
+The filesystem page follows the hierarchy page. Use the current policy button to cycle
 selection policy, exercise the tree, browse history, filter and hidden entries,
+Ctrl-click toggles, Shift-click ranges and Ctrl+Shift-click additive ranges,
 and observe the current logical entry (name, directory/file, link/hidden flags)
 independently of the accepted path reported below it. In Save mode type a filename,
 select a directory, navigate through history, and refresh: the draft stays intact.
@@ -79,3 +80,9 @@ Selecting a file populates the filename. Switch to Open to exercise its existing
 directory selection and acceptance behavior. The demonstration observes semantic
 selection without realizing another row or opening the selected file. It does not
 execute any file writes. See [CrystalFilePicker](../../../docs/CrystalFilePicker.md).
+
+The filesystem page cycles six composer policies (single/multiple files,
+single/multiple directories, mixed multiple, Save). Choose via checkboxes,
+Space, Select all or Clear; inspect independently and try entering a filename
+twice to toggle it on and off. Directory modes expose the synthetic current
+directory `.`, even at a root. Accepted paths are displayed, never written.

@@ -219,6 +219,8 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget, 
 
     public void PointerDown(PointF position, CrystalMouseButton button) =>
         ((ICrystal)this).PointerDown(ToHostLocal(position), button);
+    public void PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control) =>
+        ((ICrystal)this).PointerDown(ToHostLocal(position), button, shift, control);
 
     /// <summary>Dispatches a window-coordinate move for hosts that route the modal manually.</summary>
     public void PointerMove(PointF position) => ((ICrystal)this).PointerMove(ToHostLocal(position));
@@ -227,7 +229,10 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget, 
     public void PointerUp(PointF position, CrystalMouseButton button) =>
         ((ICrystal)this).PointerUp(ToHostLocal(position), button);
 
-    void ICrystal.PointerDown(PointF position, CrystalMouseButton button)
+    void ICrystal.PointerDown(PointF position, CrystalMouseButton button) =>
+        ((ICrystal)this).PointerDown(position, button, false, false);
+
+    void ICrystal.PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control)
     {
         if (!visible) return;
         if (!ContainsLocal(position))
@@ -236,7 +241,7 @@ public sealed class CrystalPopupHost : ICrystalSkia, ICrystalInteractionTarget, 
             return;
         }
         var point = ToContainingSurface(position);
-        input.PointerDown(point.X, point.Y, button);
+        input.PointerDown(point.X, point.Y, button, shift, control);
     }
 
     void ICrystal.PointerMove(PointF position)

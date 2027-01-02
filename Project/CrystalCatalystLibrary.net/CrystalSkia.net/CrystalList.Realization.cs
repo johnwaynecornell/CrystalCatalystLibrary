@@ -211,6 +211,8 @@ public sealed partial class CrystalList
         visible = [];
         arrangement = null;
         current = null;
+        rangeAnchor = null;
+        lastClick = null;
         items = [];
         children = [];
         indices.Clear();

@@ -24,7 +24,9 @@ public sealed partial class CrystalTree<T>
     }
     public void UpdatePointerOver(PointF? position) => list.UpdatePointerOver(position);
     public void UpdatePointerPosition(PointF position) => list.UpdatePointerOver(position);
-    public void PointerDown(PointF position, CrystalMouseButton button)
+    public void PointerDown(PointF position, CrystalMouseButton button) => PointerDown(position, button, false, false);
+
+    public void PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control)
     {
         if (button == CrystalMouseButton.Left && list.ItemAt(position) is Row { Branch: true } row &&
             DisclosureBounds(row, Rect(list.ItemBounds(row))).Contains(position.X, position.Y))
@@ -34,7 +36,7 @@ public sealed partial class CrystalTree<T>
             ToggleExpanded(row.Node);
             return;
         }
-        list.PointerDown(position, button);
+        list.PointerDown(position, button, shift, control);
     }
     public void PointerMove(PointF position)
     {

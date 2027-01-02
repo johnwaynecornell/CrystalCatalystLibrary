@@ -30,11 +30,14 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     private readonly CrystalTextEditor location, filename;
     private readonly CrystalText status, treeLabel, hiddenLabel, acceptLabel, locationLabel, nameLabel;
     private readonly CrystalButton[] toolbar;
-    private readonly CrystalButton accept, cancel;
+    private readonly CrystalButton accept, cancel, chooseAll, clearChoices;
     private readonly ILayoutParticipant locationLayout, nameLayout;
     private readonly SKFont font;
     private Task<NavigationResult>? pending;
-    private Task<FileSelectionResult>? selection;
+    private sealed record CheckedSelection(FileSelectionStatus Status, IReadOnlyList<string> Paths, string? Error = null, bool Toggle = false);
+    private Task<CheckedSelection>? selection;
+    private CrystalListSelection choices;
+    private IReadOnlyList<FileSystemEntry> notifiedChoices = [];
     private bool rootPublished, synchronizing, disposed, showTree = true, showHidden, syncPath;
     private FileSelectionOptions options;
     private long selectionGeneration, pendingSelectionGeneration;
@@ -45,12 +48,19 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     {
         fs = fileSystem ?? new FileSystem();
         acceptedAncestors = new(fs.PathComparer);
+        CheckPolicy(options);
         this.options = options;
+        choices = new(options.AllowMultiple);
         navigation = new(fs, initialDirectory);
         CopyText = copyText;
         font = renderer.GetFont(renderer.GetTypeface(renderer.FontFamily), 15, false, false);
         Tree = new(forest, node => MakeRow(node.Value));
-        Contents = new(contentsSource) { ActivateOnDoubleClick = true };
+        Contents = new(contentsSource) { ActivateOnDoubleClick = true, EnableModifierSelection = true, Selection = choices };
+        choices.SelectionChanged += NotifySelectedEntries;
+        Contents.ChoiceHitTest = (item, point) => this.options.AllowMultiple &&
+            item is ICrystalListSelectable { CanChoose: true } &&
+            point.X >= Contents.ItemBounds(item).Left && point.X < Contents.ItemBounds(item).Left + 20;
+        Contents.DrawItemDecoration = DrawChoiceIndicator;
         Splitter = new(new CrystalSplitter.Pane(Tree.Layout, Tree), new CrystalSplitter.Pane(Contents.Layout, Contents), ratio: .32f);
         Tree.ProjectionChanged += UpdateTreeWidth;
         Tree.ExpansionRequested += Discover;
@@ -75,15 +85,16 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         locationLayout = BindEditor(location);
         nameLayout = BindEditor(filename);
         location.CommitRequested += () => Navigate(location.Text);
-        filename.CommitRequested += Accept;
+        filename.CommitRequested += CommitFilename;
+        location.Changed += () => { if (!synchronizing) ++selectionGeneration; };
         filename.Changed += () => { if (!synchronizing) ++selectionGeneration; };
-        locationLabel = Label("Location"); nameLabel = Label("Filename");
+        locationLabel = Label("Location"); nameLabel = Label(options.AllowMultiple ? "Toggle" : "Filename");
         host.Bind(locationLabel); host.Bind(nameLabel);
         status = Label("Discovering directory…");
         host.Bind(status);
         treeLabel = Label("Hide tree");
         hiddenLabel = Label("Hidden: off");
-        acceptLabel = Label(options.Mode.ToString());
+        acceptLabel = Label(options.AllowMultiple ? "Open (0)" : options.Mode.ToString());
         toolbar = [
             Button(Label("Back"), () => Begin(navigation.BackAsync())),
             Button(Label("Forward"), () => Begin(navigation.ForwardAsync())),
@@ -95,6 +106,8 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
             Button(hiddenLabel, () => ShowHidden = !ShowHidden)
         ];
         accept = Button(acceptLabel, Accept);
+        chooseAll = Button(Label("Select all"), SelectAll);
+        clearChoices = Button(Label("Clear choices"), ClearChoices);
         cancel = Button(Label("Cancel"), () => { ++selectionGeneration; Cancelled?.Invoke(); });
         roots = Task.Run(fs.GetRoots);
         _ = roots.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
@@ -133,6 +146,32 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     /// <summary>Raised on the owning UI thread after semantic selection and contents publication are coherent.</summary>
     public event Action? CurrentEntryChanged;
     public event Action<string>? SelectionAccepted;
+    /// <summary>Multiple acceptance only; paths form an independent, display-ordered snapshot.</summary>
+    public event Action<IReadOnlyList<string>>? SelectionsAccepted;
+    public IReadOnlyList<FileSystemEntry> SelectedEntries => disposed ? [] : contentsSource.Items
+        .OfType<ICrystalListSelectable>().Where(choices.IsChosen).Select(item => entries[item]).ToArray();
+    public event Action? SelectedEntriesChanged;
+    public void SelectAll()
+    {
+        if (!options.AllowMultiple || disposed) return;
+        choices.ReplaceSelection(contentsSource.Items.OfType<ICrystalListSelectable>());
+    }
+    public void ClearChoices() { if (!disposed) choices.ClearSelection(); }
+    private void NotifySelectedEntries()
+    {
+        if (publishingContents || disposed) return;
+        var next = SelectedEntries;
+        if (notifiedChoices.SequenceEqual(next)) return;
+        notifiedChoices = next;
+        ++selectionGeneration;
+        if (options.AllowMultiple) acceptLabel.Text = $"Open ({next.Count})";
+        SelectedEntriesChanged?.Invoke();
+    }
+    private static void CheckPolicy(FileSelectionOptions value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.PolicyError is { } error) throw new ArgumentException(error, nameof(value));
+    }
     public event Action? Cancelled;
     public string Filename { get => filename.Text; set => filename.Text = value; }
     public string Status => status.Text;
@@ -145,7 +184,31 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     public FileSelectionOptions Options
     {
         get => options;
-        set { options = value; ++selectionGeneration; acceptLabel.Text = value.Mode.ToString(); PublishContents(); if (publishedDirectory is { } c) status.Text = $"{c.Entries.Count} entries · {FilterDescription()}"; }
+        set
+        {
+            CheckPolicy(value);
+            if (value == options) return;
+            bool cardinalityChanged = options.AllowMultiple != value.AllowMultiple;
+            var retained = SelectedEntries;
+            var inspected = CurrentEntry;
+            options = value; ++selectionGeneration;
+            if (cardinalityChanged)
+            {
+                choices.SelectionChanged -= NotifySelectedEntries;
+                choices = new(value.AllowMultiple);
+                choices.SelectionChanged += NotifySelectedEntries;
+                Contents.Selection = choices;
+                filename.Text = "";
+            }
+            nameLabel.Text = value.AllowMultiple ? "Toggle" : "Filename";
+            acceptLabel.Text = value.AllowMultiple ? $"Open ({retained.Count})" : value.Mode.ToString();
+            PublishContents(retainedChoices: retained, prefer: inspected);
+            if (value.AllowMultiple) acceptLabel.Text = $"Open ({SelectedEntries.Count})";
+            if (!value.AllowMultiple && value.Mode == FilePickerMode.Open && SelectedEntries.FirstOrDefault() is { } chosen)
+                filename.Text = chosen.Name;
+            if (publishedDirectory is { } c) status.Text = $"{c.Entries.Count} entries · {FilterDescription()}";
+            host.InvalidateLayout();
+        }
     }
     public bool ShowTree
     {
@@ -183,17 +246,60 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     public void Accept()
     {
         if (disposed || pending is not null || publishedDirectory is not { } current) return;
+        var policy = options with { Extensions = options.Extensions?.ToArray() };
+        string[] inputs;
+        if (policy.AllowMultiple) inputs = SelectedEntries.Select(e => e.Path).ToArray();
+        else
+        {
+            string input = filename.Text;
+            if (input.Length == 0 && policy.Mode == FilePickerMode.Open && policy.EligibleEntries == FileEntryKind.Directory)
+                input = SelectedEntries.FirstOrDefault()?.Path ?? ".";
+            else if (input.Length == 0 && CurrentEntry is { } entry) input = entry.Path;
+            // The synthetic parent is always navigation, even in directory-selection mode.
+            if (policy.EligibleEntries != FileEntryKind.Directory && CurrentEntry is { Name: ".." } parent && filename.Text.Length == 0) { Navigate(parent.Path); return; }
+            inputs = [input];
+        }
+        StartCheck(() =>
+        {
+            if (!policy.AllowMultiple)
+            {
+                var result = FileSelection.Validate(fs, current.Path, inputs[0], policy);
+                return new(result.Status, result.Path is { } path ? [path] : [], result.Error);
+            }
+            var many = FileSelection.ValidateMany(fs, current.Path, inputs, policy);
+            return new(many.Status, many.Paths, many.Error);
+        });
+    }
+
+    /// <summary>Commit the filename editor. In multiple mode this updates local choice, not acceptance.</summary>
+    public void CommitFilename()
+    {
+        if (!options.AllowMultiple) { Accept(); return; }
+        if (disposed || pending is not null || publishedDirectory is not { } current) return;
         string input = filename.Text;
-        if (input.Length == 0 && CurrentEntry is { } entry) input = entry.Path;
-        var policy = options;
+        var policy = options with { Extensions = options.Extensions?.ToArray() };
+        StartCheck(() =>
+        {
+            var result = FileSelection.Validate(fs, current.Path, input, policy);
+            return new(result.Status == FileSelectionStatus.Accepted ? result.Status : FileSelectionStatus.Rejected,
+                result.Path is { } path ? [path] : [], result.Error ?? "Choose an eligible entry in the current directory.", true);
+        });
+    }
+    private void StartCheck(Func<CheckedSelection> check)
+    {
+        if (selection is not null && pendingSelectionGeneration == selectionGeneration) return;
         pendingSelectionGeneration = ++selectionGeneration;
-        selection = Task.Run(() => FileSelection.Validate(fs, current.Path, input, policy));
+        selection = Task.Run(check);
         status.Text = "Checking selection…";
     }
     private void Activate(ICrystalListItem item)
     {
         if (!entries.TryGetValue(item, out var entry)) return;
-        if (entry.IsDirectory) Navigate(entry.Path);
+        if (entry.IsDirectory)
+        {
+            if (entry.Name != ".") Navigate(entry.Path);
+        }
+        else if (options.AllowMultiple) Contents.ToggleChoose(item);
         else { filename.Text = entry.Name; if (options.Mode == FilePickerMode.Open) Accept(); }
     }
     private static PointF VisibleAnchor(RectangleF row, RectangleF viewport) =>
@@ -205,14 +311,25 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         if (EntryContextProvider is { } provider) return provider(entry, at);
         return StandardEntryContext(entry, at);
     }
-    public CrystalContextResolution StandardEntryContext(FileSystemEntry entry, PointF at) => new(CrystalContextMenu.Create(at, entry.Name,
-        [
-            new(entry.IsDirectory ? "Open directory" : "Select file", () =>
-            { if (entry.IsDirectory) Navigate(entry.Path); else { filename.Text = entry.Path; Accept(); } }),
-            new("Copy path", () => CopyText?.Invoke(entry.Path), () => CopyText is not null),
-            new("Copy name", () => CopyText?.Invoke(entry.Name), () => CopyText is not null),
-            new("Refresh", () => Begin(navigation.RefreshAsync()))
-        ], font));
+    public CrystalContextResolution StandardEntryContext(FileSystemEntry entry, PointF at)
+    {
+        var row = contentsSource.Items.OfType<ICrystalListSelectable>().FirstOrDefault(item =>
+            entries.TryGetValue(item, out var value) && value == entry && item.CanChoose);
+        var actions = new List<CrystalContextAction>();
+        if (entry.IsDirectory && entry.Name != ".")
+            actions.Add(new("Open directory", () => Navigate(entry.Path)));
+        if (row is not null && options.AllowMultiple)
+            actions.Add(new(choices.IsChosen(row) ? "Unchoose entry" : "Choose entry", () =>
+            { if (!disposed && options.AllowMultiple) Contents.ToggleChoose(row); },
+            () => !disposed && options.AllowMultiple && entries.ContainsKey(row) && row.CanChoose));
+        else if (row is not null || !entry.IsDirectory)
+            actions.Add(new(entry.IsDirectory ? "Select directory" : "Select file", () =>
+            { if (!disposed && !options.AllowMultiple && (row is null || entries.ContainsKey(row))) { filename.Text = entry.Path; Accept(); } }));
+        actions.Add(new("Copy path", () => CopyText?.Invoke(entry.Path), () => CopyText is not null));
+        actions.Add(new("Copy name", () => CopyText?.Invoke(entry.Name), () => CopyText is not null));
+        actions.Add(new("Refresh", () => Begin(navigation.RefreshAsync())));
+        return new(CrystalContextMenu.Create(at, entry.Name, actions, font));
+    }
 
     private void Discover(CrystalTreeNode<FileSystemEntry> node)
     {
@@ -306,25 +423,34 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         var entry = CurrentEntry;
         if (entry == notifiedEntry) return;
         notifiedEntry = entry;
-        ++selectionGeneration;
-        if (populateFilename && entry is not null)
+        if (!options.AllowMultiple) ++selectionGeneration;
+        if (populateFilename && !options.AllowMultiple && entry is not null)
         {
-            if (!entry.IsDirectory) filename.Text = entry.Name;
-            else if (options.Mode == FilePickerMode.Open) filename.Text = "";
+            if (Contents.CurrentItem is ICrystalListSelectable { CanChoose: true } row)
+            {
+                filename.Text = entry.Name;
+                choices.Choose(row);
+            }
+            else if (!entry.IsDirectory) filename.Text = entry.Name;
+            else if (options.Mode == FilePickerMode.Open) { choices.ClearSelection(); filename.Text = ""; }
         }
         CurrentEntryChanged?.Invoke();
     }
 
-    private void PublishContents(bool changedDirectory = false)
+    private void PublishContents(bool changedDirectory = false, IReadOnlyList<FileSystemEntry>? retainedChoices = null, FileSystemEntry? prefer = null)
     {
         if (publishedDirectory is not { } current) return;
+        var selected = changedDirectory ? [] : (retainedChoices ?? SelectedEntries);
+        var selectedPaths = new HashSet<string>(selected.Select(e => e.Path), fs.PathComparer);
         var rows = new List<ICrystalListItem>();
         var previous = changedDirectory
             ? new Dictionary<string, ICrystalListItem>(fs.PathComparer)
             : entries.ToDictionary(p => p.Value.Path, p => p.Key, fs.PathComparer);
         var next = new Dictionary<ICrystalListItem, FileSystemEntry>();
+        if (options.Mode == FilePickerMode.Open && options.EligibleEntries.HasFlag(FileEntryKind.Directory))
+            Add(new(current.Path, ".", true, false, false));
         if (fs.GetParent(current.Path) is { } parent) Add(new(parent, "..", true, false, false));
-        foreach (var entry in current.Entries.Where(e => (showHidden || !e.IsHidden) && (e.IsDirectory || options.Matches(e.Path)))
+        foreach (var entry in current.Entries.Where(e => (showHidden || !e.IsHidden) && (e.IsDirectory || options.IsEligible(e)))
                      .OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, fs.PathComparer)) Add(entry);
 
         // Replace the entire mapping before CrystalList publishes its new logical current item.
@@ -334,17 +460,22 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         {
             entries = next;
             contentsSource.ReplaceAll(rows);
+            var survivors = rows.OfType<ICrystalListSelectable>().Where(row => row.CanChoose && selectedPaths.Contains(next[row].Path)).ToArray();
+            if (!options.AllowMultiple && survivors.Length > 1)
+                survivors = [survivors.FirstOrDefault(row => prefer is not null && fs.PathComparer.Equals(next[row].Path, prefer.Path)) ?? survivors[0]];
+            choices.ReplaceSelection(survivors);
             if (CreateEntryPresentation is null)
-                Contents.MinimumCrossExtent = next.Values.Select(RowWidth).DefaultIfEmpty(0).Max();
+                Contents.MinimumCrossExtent = next.Values.Select(RowWidth).DefaultIfEmpty(0).Max() + (options.AllowMultiple ? 20 : 0);
             if (changedDirectory) Contents.ScrollCrossTo(0);
         }
         finally { publishingContents = false; }
         NotifyCurrentEntry(populateFilename: false);
+        NotifySelectedEntries();
 
         void Add(FileSystemEntry entry)
         {
             var row = previous.TryGetValue(entry.Path, out var existing) && entries[existing] == entry
-                ? existing : MakeRow(entry);
+                ? existing : new SelectableRow(MakeRow(entry, contents: true), () => CanChoose(entry));
             next.Add(row, entry); rows.Add(row);
         }
     }
@@ -365,24 +496,48 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
             .DefaultIfEmpty(0).Max();
     }
 
-    private sealed class FileRow(FileSystemEntry entry, SKFont font) : CrystalListItem(LayoutFulfillment.FixedHeight(26),
+    private bool CanChoose(FileSystemEntry entry) => entry.Name != ".." && options.IsEligible(entry);
+    private sealed class SelectableRow(ICrystalListItem inner, Func<bool> canChoose) : ICrystalListSelectable
+    {
+        public bool CanChoose => canChoose();
+        public ILayoutParticipant Layout => inner.Layout;
+        public LayoutChild CollectionLayout => inner.CollectionLayout;
+        public event Action? LayoutChanged { add => inner.LayoutChanged += value; remove => inner.LayoutChanged -= value; }
+        public CrystalPresentation Acquire() => inner.Acquire();
+        public void Release(CrystalPresentation presentation) => inner.Release(presentation);
+    }
+    private void DrawChoiceIndicator(SKCanvas canvas, CrystalListItemVisual visual)
+    {
+        if (!options.AllowMultiple || !visual.CanChoose) return;
+        var r = visual.Allocation;
+        using var paint = new SKPaint { Color = new SKColor(119, 213, 222), Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, IsAntialias = true };
+        var x = r.Left + 4; var y = r.MidY - 6;
+        canvas.DrawRect(x, y, 12, 12, paint);
+        if (visual.IsChosen)
+        {
+            canvas.DrawLine(x + 2, y + 6, x + 5, y + 10, paint);
+            canvas.DrawLine(x + 5, y + 10, x + 11, y + 2, paint);
+        }
+    }
+    private sealed class FileRow(FileSystemEntry entry, SKFont font, Func<float> gutter) : CrystalListItem(LayoutFulfillment.FixedHeight(26),
         () =>
         {
             RectangleF bounds = default;
             return new(LayoutFulfillment.FixedHeight(26, (p, at) => bounds = new(at.X, at.Y, p.Size.Width, p.Size.Height)), canvas =>
             {
                 using var paint = new SKPaint { IsAntialias = true, Color = entry.IsDirectory ? new SKColor(119, 213, 222) : new SKColor(208, 215, 225) };
+                float left = bounds.Left + gutter();
                 if (entry.IsDirectory)
                 {
-                    canvas.DrawRect(bounds.Left + 3, bounds.Top + 8, 13, 10, paint);
-                    canvas.DrawRect(bounds.Left + 3, bounds.Top + 5, 6, 4, paint);
+                    canvas.DrawRect(left + 3, bounds.Top + 8, 13, 10, paint);
+                    canvas.DrawRect(left + 3, bounds.Top + 5, 6, 4, paint);
                 }
-                else canvas.DrawRect(bounds.Left + 5, bounds.Top + 5, 9, 14, paint);
-                canvas.DrawText(entry.Name, bounds.Left + 21, bounds.Top + 18, font, paint);
+                else canvas.DrawRect(left + 5, bounds.Top + 5, 9, 14, paint);
+                canvas.DrawText(entry.Name, left + 21, bounds.Top + 18, font, paint);
             });
         }, _ => { })
     { }
-    private ICrystalListItem MakeRow(FileSystemEntry entry) => CreateEntryPresentation?.Invoke(entry) ?? new FileRow(entry, font);
+    private ICrystalListItem MakeRow(FileSystemEntry entry, bool contents = false) => CreateEntryPresentation?.Invoke(entry) ?? new FileRow(entry, font, () => contents && options.AllowMultiple ? 20 : 0);
 
     /// <summary>Publish completed requests on the owning UI thread. OnIdle calls this automatically.</summary>
     public void Poll()
@@ -419,6 +574,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
                     if (changedDirectory && options.Mode == FilePickerMode.Open) filename.Text = "";
                     status.Text = $"{current.Entries.Count} entries · {FilterDescription()}";
                     PublishContents(changedDirectory);
+                    if (disposed) return;
                     sync = true;
                 }
                 else if (result.Status == NavigationStatus.Failed) status.Text = result.Error ?? "Navigation failed.";
@@ -438,12 +594,31 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
             {
                 selection = null;
                 var result = checkedSelection.GetAwaiter().GetResult();
-                if (pendingSelectionGeneration == selectionGeneration)
+                if (!disposed && pendingSelectionGeneration == selectionGeneration)
                 {
-                    if (result.Status == FileSelectionStatus.Directory) Navigate(result.Path!);
-                    else if (result.Status == FileSelectionStatus.Accepted) { status.Text = "Selection accepted."; SelectionAccepted?.Invoke(result.Path!); }
+                    if (result.Status == FileSelectionStatus.Accepted && result.Toggle)
+                    {
+                        var path = result.Paths[0];
+                        var row = contentsSource.Items.OfType<ICrystalListSelectable>().FirstOrDefault(item =>
+                            item.CanChoose && fs.PathComparer.Equals(entries[item].Path, path));
+                        if (row is null) status.Text = "Choose an eligible visible entry in the current directory.";
+                        else
+                        {
+                            filename.Text = "";
+                            choices.ToggleChoose(row);
+                            if (!disposed) status.Text = $"{SelectedEntries.Count} chosen.";
+                        }
+                    }
+                    else if (result.Status == FileSelectionStatus.Directory) Navigate(result.Paths[0]);
+                    else if (result.Status == FileSelectionStatus.Accepted)
+                    {
+                        status.Text = "Selection accepted.";
+                        if (options.AllowMultiple) SelectionsAccepted?.Invoke(result.Paths);
+                        else SelectionAccepted?.Invoke(result.Paths[0]);
+                    }
                     else status.Text = result.Error ?? "Selection rejected.";
                 }
+                else if (!disposed && status.Text == "Checking selection…") status.Text = "Selection changed; check again.";
             }
         }
         finally { synchronizing = false; }
@@ -458,7 +633,12 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         float labelWidth = w >= 400 ? 80 : Math.Min(70, w * .23f);
         Place(locationLabel.Layout, 0, top, labelWidth, row);
         Place(locationLayout, labelWidth, top, w - labelWidth, row);
-        Place(showTree ? Splitter.Layout : Contents.Layout, 0, top + row, w, Math.Max(0, h - top - 3 * row));
+        Place(showTree ? Splitter.Layout : Contents.Layout, 0, top + row, w, Math.Max(0, h - top - (options.AllowMultiple ? 4 : 3) * row));
+        if (options.AllowMultiple)
+        {
+            Place(chooseAll.Layout, 0, h - 3 * row, w / 2, row);
+            Place(clearChoices.Layout, w / 2, h - 3 * row, w / 2, row);
+        }
         Place(nameLabel.Layout, 0, h - 2 * row, labelWidth, row);
         Place(nameLayout, labelWidth, h - 2 * row, w * .60f - labelWidth, row);
         Place(cancel.Layout, w * .60f, h - 2 * row, w * .20f, row);
@@ -481,10 +661,20 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         get => host.Bounds;
         set
         {
-            if (value.Width <= 0 || value.Height <= 0) { Tree.WithdrawPresentation(); Splitter.Bounds = RectangleF.Empty; host.Bounds = RectangleF.Empty; Contents.Bounds = RectangleF.Empty; return; }
+            if (value.Width <= 0 || value.Height <= 0) { WithdrawPresentation(); return; }
             if (host.Layout.Suggest((value.Width, value.Height)).FirstOrDefault() is { } p)
                 host.Layout.Arrange(p, (value.X, value.Y));
         }
+    }
+    /// <summary>Withdraw graphical participation and invalidate pending acceptance while retaining browsing and choices.
+    /// Call when removing an embedded picker from a composition without disposing it.</summary>
+    public void WithdrawPresentation()
+    {
+        ++selectionGeneration;
+        Tree.WithdrawPresentation();
+        Splitter.Bounds = RectangleF.Empty;
+        host.Bounds = RectangleF.Empty;
+        Contents.Bounds = RectangleF.Empty;
     }
     public bool AcceptsInput => host.AcceptsInput;
     public event Action? CursorChanged { add => host.CursorChanged += value; remove => host.CursorChanged -= value; }
@@ -499,6 +689,8 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     public void UpdatePointerOver(PointF? position) => host.UpdatePointerOver(position);
     public void CancelPointerCapture() => host.CancelPointerCapture();
     public void PointerDown(PointF position, CrystalMouseButton button) => host.PointerDown(position, button);
+    public void PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control) =>
+        host.PointerDown(position, button, shift, control);
     public void PointerMove(PointF position) => host.PointerMove(position);
     public void PointerUp(PointF position, CrystalMouseButton button) => host.PointerUp(position, button);
     public bool HandleTab(bool shift) => host.HandleTab(shift);
@@ -508,7 +700,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         if (!control && (key is KeyCode.Enter or KeyCode.KP_Enter))
         {
             if (ReferenceEquals(host.FocusedLeaf, location)) { Navigate(location.Text); return; }
-            if (ReferenceEquals(host.FocusedLeaf, filename)) { Accept(); return; }
+            if (ReferenceEquals(host.FocusedLeaf, filename)) { CommitFilename(); return; }
         }
         host.KeyDown(key, shift, control);
     }
@@ -520,7 +712,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     public void Dispose()
     {
         if (disposed) return;
-        disposed = true; navigation.Dispose(); lifetime.Cancel(); lifetime.Dispose();
+        disposed = true; ++selectionGeneration; choices.SelectionChanged -= NotifySelectedEntries; navigation.Dispose(); lifetime.Cancel(); lifetime.Dispose();
         host.Dispose(); Splitter.Dispose(); Tree.Dispose(); Contents.Dispose();
         foreach (var resource in owned.AsEnumerable().Reverse()) resource.Dispose();
     }

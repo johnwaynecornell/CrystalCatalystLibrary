@@ -9,6 +9,10 @@ public interface ICrystal
     void OnIdle(double timeSeconds);
     void SetFocus(bool focused);
     void PointerDown(PointF position, CrystalMouseButton button);
+    /// <summary>Pointer press with the host's current Shift and Ctrl state.
+    /// Existing targets may retain their unmodified behavior.</summary>
+    void PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control) =>
+        PointerDown(position, button);
     void PointerMove(PointF position);
     void PointerUp(PointF position, CrystalMouseButton button);
     void KeyDown(KeyCode key, bool shift, bool control);
@@ -112,7 +116,9 @@ public sealed class CrystalInteraction
         Refresh();
     }
 
-    public void PointerDown(float x, float y, CrystalMouseButton button)
+    public void PointerDown(float x, float y, CrystalMouseButton button) => PointerDown(x, y, button, false, false);
+
+    public void PointerDown(float x, float y, CrystalMouseButton button, bool shift, bool control)
     {
         pointer = new PointF(x, y);
         if (button == CrystalMouseButton.Left) EndCapture();
@@ -125,7 +131,7 @@ public sealed class CrystalInteraction
         }
         UpdateHover();
         if (target is not null && targets.Contains(target) && IsEligible(target))
-            target.PointerDown(Local(target, x, y), button);
+            target.PointerDown(Local(target, x, y), button, shift, control);
     }
 
     public void PointerMove(float x, float y) => PointerMove(x, y, insideSurface: true);
