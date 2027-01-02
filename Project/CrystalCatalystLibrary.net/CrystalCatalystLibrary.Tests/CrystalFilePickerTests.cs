@@ -263,6 +263,101 @@ public sealed class CrystalFilePickerTests
     }
 
     [Fact]
+    public void ShowcaseModifierClicksUseLiveSessionStateAndPreserveInspection()
+    {
+        string root = Directory.CreateTempSubdirectory("crystal-picker-modifier-").FullName;
+        try
+        {
+            string child = Directory.CreateDirectory(Path.Combine(root, "child")).FullName;
+            string[] files = Enumerable.Range(0, 4).Select(i => Path.Combine(root, $"sample{i}.png")).ToArray();
+            foreach (string file in files) File.WriteAllText(file, "");
+            using var panel = new ShowcasePanel(new CrystalPanelServices(), root);
+            using var session = new CrystalPanelSession(panel, false, new() { HandleCommand = panel.Handle }, () => {}, _ => {});
+            var picker = panel.FilePicker;
+            session.Resize(1120, 760);
+            for (int i = 0; i < 4; i++) Click(1000, 20);
+            Wait(picker, () => !picker.IsBusy);
+            Click(70, 20); // Open files
+            Assert.True(picker.Options.AllowMultiple);
+
+            // The row body (not the checkbox) inspects and anchors without choosing.
+            Row(0);
+            Assert.Empty(picker.SelectedEntries);
+            Assert.Equal(files[0], picker.CurrentEntry!.Path);
+            int notifications = 0;
+            picker.SelectedEntriesChanged += () => notifications++;
+            Modified(KeyCode.Shift_Right, () => Row(2));
+            Assert.Equal(files[..3], Chosen());
+            Assert.Equal(1, notifications);
+            Modified(KeyCode.Shift_Left, () => Row(1)); // shrink the same range
+            Assert.Equal(files[..2], Chosen());
+            Assert.Equal(2, notifications);
+
+            Modified(KeyCode.Control_Right, () => Row(3));
+            Assert.Equal(new[] { files[0], files[1], files[3] }, Chosen());
+            Modified(KeyCode.Control_Left, () => Row(3));
+            Assert.Equal(files[..2], Chosen()); // Ctrl toggles off, and anchors
+            session.KeyDown(KeyCode.Control_Left);
+            session.KeyDown(KeyCode.Shift_Left);
+            Row(2); // additive range from sample3 to sample2
+            session.KeyUp(KeyCode.Shift_Left);
+            session.KeyUp(KeyCode.Control_Left);
+            Assert.Equal(files, Chosen());
+
+            // After release, body click inspects but does not alter choice.
+            Row(0);
+            Assert.Equal(files, Chosen());
+            Assert.Equal(files[0], picker.CurrentEntry!.Path);
+            session.KeyDown(KeyCode.Control_Left);
+            session.FocusLost();
+            Row(2);
+            Assert.Equal(files, Chosen());
+
+            // Mixed eligibility; a range skips navigation-only ".." and includes ".".
+            Click(70, 20); // single directories
+            Click(70, 20); // multiple directories
+            Click(70, 20); // mixed multiple
+            picker.ClearChoices();
+            Assert.True(picker.Options.AllowMultiple);
+            var rows = picker.Contents.Source.Items;
+            ClickRow(rows[0]);
+            Modified(KeyCode.Shift_Left, () => ClickRow(rows[2]));
+            Assert.Equal(new[] { root, child }, Chosen());
+            Modified(KeyCode.Control_Left, () => { ClickRow(rows[2]); ClickRow(rows[2]); });
+            Assert.Equal(new[] { root, child }, Chosen());
+            Assert.Equal(root, picker.Navigation.Current!.Path);
+            Assert.False(picker.IsBusy);
+
+            string[] Chosen() => picker.SelectedEntries.Select(e => e.Path).ToArray();
+            void Modified(KeyCode key, Action click)
+            {
+                session.KeyDown(key);
+                try { click(); }
+                finally { session.KeyUp(key); }
+            }
+            void Row(int i) => ClickRow(picker.Contents.Source.Items[^(4-i)]);
+            void ClickRow(ICrystalListItem row)
+            {
+                session.Draw();
+                var allocation = picker.Contents.ItemBounds(row);
+                var p = picker.Bounds.Location;
+                var split = picker.Splitter.Bounds.Location;
+                var list = picker.Contents.Bounds.Location;
+                Click((int)(p.X + split.X + list.X + allocation.Left + 40),
+                    (int)(p.Y + split.Y + list.Y + allocation.Top + 10));
+            }
+            void Click(int x, int y)
+            {
+                session.Draw();
+                session.PointerDown(x, y, CrystalMouseButton.Left);
+                session.PointerUp(x, y, CrystalMouseButton.Left);
+                session.Draw();
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void SaveDraftSurvivesDirectorySelectionHistoryAndRefresh()
     {
         string root = Directory.CreateTempSubdirectory("crystal-picker-save-").FullName;

@@ -29,6 +29,10 @@ public sealed partial class CrystalList
     /// Embedded interactive targets retain their own input authority.</summary>
     public Func<ICrystalListItem, PointF, bool>? ChoiceHitTest { get; set; }
     public Func<ICrystalListItem, PointF?, CrystalContextResolution>? ContextProvider { get; set; }
+    /// <summary>Opt in to Ctrl toggle, Shift range replacement and Ctrl+Shift range addition
+    /// on plain rows when using a multiple CrystalListSelection. Embedded targets retain authority.</summary>
+    public bool EnableModifierSelection { get; set; }
+    private ICrystalListItem? rangeAnchor;
     private ICrystalListItem? lastClick;
     private long lastClickTime;
     private PointF lastClickPosition;
@@ -50,6 +54,8 @@ public sealed partial class CrystalList
             if (ReferenceEquals(selection, value)) return;
             if (selection is not null) selection.SelectionChanged -= RequestRedraw;
             selection = value;
+            rangeAnchor = null;
+            lastClick = null;
             if (selection is not null) selection.SelectionChanged += RequestRedraw;
             RequestRedraw();
         }
@@ -165,7 +171,9 @@ public sealed partial class CrystalList
         return result;
     }
 
-    public void PointerDown(PointF position, CrystalMouseButton button)
+    public void PointerDown(PointF position, CrystalMouseButton button) => PointerDown(position, button, false, false);
+
+    public void PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control)
     {
         if (!AcceptsInput || !new RectangleF(PointF.Empty, bounds.Size).Contains(position)) return;
         Run(() =>
@@ -202,30 +210,65 @@ public sealed partial class CrystalList
             if (button == CrystalMouseButton.Left && (bar.IsDragging || crossBar.IsDragging)) CancelLocalCapture();
             if (button == CrystalMouseButton.Left && item is not null)
             {
+                var previousCurrent = current;
                 SetCurrent(item);
                 if (target is null)
                 {
-                    bool choose = ChoiceHitTest?.Invoke(item, position) ?? true;
-                    if (choose) ToggleChoose(item);
-                    // A dedicated choice affordance is not a double-click activation.
-                    if (ChoiceHitTest is not null && choose) lastClick = null;
-                    else if (ActivateOnDoubleClick && Activated is not null)
+                    bool modified = EnableModifierSelection && selection is CrystalListSelection { Multiple: true } && (shift || control);
+                    if (modified)
                     {
-                        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-                        bool twice = ReferenceEquals(lastClick, item) &&
-                            System.Diagnostics.Stopwatch.GetElapsedTime(lastClickTime, now).TotalMilliseconds <= 500 &&
-                            Math.Abs(position.X - lastClickPosition.X) <= 5 && Math.Abs(position.Y - lastClickPosition.Y) <= 5;
-                        lastClick = twice ? null : item;
-                        lastClickTime = now;
-                        lastClickPosition = position;
-                        if (twice) Activated?.Invoke(item);
+                        ApplyModifierChoice(item, previousCurrent, shift, control);
+                        lastClick = null;
+                    }
+                    else
+                    {
+                        rangeAnchor = EnableModifierSelection && item is ICrystalListSelectable { CanChoose: true } ? item : null;
+                        bool choose = ChoiceHitTest?.Invoke(item, position) ?? true;
+                        if (choose) ToggleChoose(item);
+                        // A dedicated choice affordance is not a double-click activation.
+                        if (ChoiceHitTest is not null && choose) lastClick = null;
+                        else if (ActivateOnDoubleClick && Activated is not null)
+                        {
+                            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                            bool twice = ReferenceEquals(lastClick, item) &&
+                                System.Diagnostics.Stopwatch.GetElapsedTime(lastClickTime, now).TotalMilliseconds <= 500 &&
+                                Math.Abs(position.X - lastClickPosition.X) <= 5 && Math.Abs(position.Y - lastClickPosition.Y) <= 5;
+                            lastClick = twice ? null : item;
+                            lastClickTime = now;
+                            lastClickPosition = position;
+                            if (twice) Activated?.Invoke(item);
+                        }
                     }
                 }
             }
-            input.PointerDown(position.X, position.Y, button);
+            input.PointerDown(position.X, position.Y, button, shift, control);
             if (button == CrystalMouseButton.Left && bar.IsDragging) DiscardInteractiveScroll();
             RequestRedraw();
         });
+    }
+
+    private void ApplyModifierChoice(ICrystalListItem item, ICrystalListItem? previousCurrent, bool shift, bool control)
+    {
+        if (selection is not CrystalListSelection { Multiple: true } policy ||
+            item is not ICrystalListSelectable { CanChoose: true } selectable) return;
+
+        if (!shift)
+        {
+            rangeAnchor = item;
+            policy.ToggleChoose(selectable);
+            return;
+        }
+
+        if (rangeAnchor is not ICrystalListSelectable { CanChoose: true } || !indices.ContainsKey(rangeAnchor))
+            rangeAnchor = previousCurrent is ICrystalListSelectable { CanChoose: true } && indices.ContainsKey(previousCurrent)
+                ? previousCurrent : item;
+        int a = indices[rangeAnchor], b = indices[item];
+        var range = items.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1)
+            .OfType<ICrystalListSelectable>().Where(row => row.CanChoose);
+        // Replace only the choices belonging to this source. A delegated selection
+        // policy may also contain logical occurrences owned by another list.
+        var retained = control ? policy.Selections : policy.Selections.Where(row => !indices.ContainsKey(row));
+        policy.ReplaceSelection(retained.Concat(range));
     }
 
     public void PointerMove(PointF position)

@@ -55,7 +55,7 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
         CopyText = copyText;
         font = renderer.GetFont(renderer.GetTypeface(renderer.FontFamily), 15, false, false);
         Tree = new(forest, node => MakeRow(node.Value));
-        Contents = new(contentsSource) { ActivateOnDoubleClick = true, Selection = choices };
+        Contents = new(contentsSource) { ActivateOnDoubleClick = true, EnableModifierSelection = true, Selection = choices };
         choices.SelectionChanged += NotifySelectedEntries;
         Contents.ChoiceHitTest = (item, point) => this.options.AllowMultiple &&
             item is ICrystalListSelectable { CanChoose: true } &&
@@ -689,6 +689,8 @@ public sealed class CrystalFilePicker : ICrystalSkia, ICrystalInteractionTarget,
     public void UpdatePointerOver(PointF? position) => host.UpdatePointerOver(position);
     public void CancelPointerCapture() => host.CancelPointerCapture();
     public void PointerDown(PointF position, CrystalMouseButton button) => host.PointerDown(position, button);
+    public void PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control) =>
+        host.PointerDown(position, button, shift, control);
     public void PointerMove(PointF position) => host.PointerMove(position);
     public void PointerUp(PointF position, CrystalMouseButton button) => host.PointerUp(position, button);
     public bool HandleTab(bool shift) => host.HandleTab(shift);

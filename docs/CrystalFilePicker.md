@@ -152,7 +152,13 @@ modes have no implicit current-directory acceptance.
 
 Multiple Open uses the list's logical selection policy. Inspect by clicking
 a row, or move with Up/Down; click the checkbox, press Space, use Select all
-or Clear choices, or use contextual Choose/Unchoose. A filename commit
+or Clear choices, or use contextual Choose/Unchoose. Ctrl-click either the
+row body or checkbox to toggle an eligible item. Shift-click replaces choices
+with the eligible inclusive range from the last unmodified or Ctrl-clicked
+eligible row (or previous eligible current entry if no anchor exists).
+Ctrl+Shift-click adds that range without withdrawing earlier choices. The
+anchor uses logical identity and survives scrolling; ineligible rows are
+skipped. Modified clicks never activate a directory. A filename commit
 (Enter, or `CommitFilename()`) toggles an eligible *visible local row* and
 clears the editor; invalid/ineligible input remains available to correct.
 Other directories are not a selection basket. The main Open button accepts
@@ -184,6 +190,7 @@ successful navigation, refresh after removing a chosen entry, hidden toggle,
 tree hide/show and both horizontal scrollbars. Narrow a multiple policy to
 single and confirm the remaining choice. Accept and cancel; verify event
 cardinality and deterministic display order. Scroll away from chosen rows
-and return. Ctrl+A in either text editor remains a text shortcut; range
-selection by Shift-click and Ctrl-click variants are not supplied in this
-milestone.
+and return. Ctrl-click choices on the row body, Shift-click a range,
+shrink the range, and Ctrl+Shift-click to add a range. Try a range across
+the navigation-only parent row, and verify modifier release and focus loss.
+Ctrl+A in either text editor remains a text shortcut.

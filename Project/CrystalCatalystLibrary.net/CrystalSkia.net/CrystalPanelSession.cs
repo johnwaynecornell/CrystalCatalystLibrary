@@ -207,14 +207,18 @@ internal sealed class CrystalPanelSession : IDisposable
         if (disposed || !Inside(x, y)) return false;
         contextualPresses.Remove(button);
         var point = new PointF(x, y);
-        if (context.PointerDown(point, button) ||
+        // Use the session's modifier state, not the previous focused target's.
+        // Alt/AltGr and other modifier combinations are not list choice gestures.
+        bool shift = !OtherModifier && Shift;
+        bool control = !OtherModifier && Control;
+        if (context.PointerDown(point, button, shift, control) ||
             (button == CrystalMouseButton.Right && TryContext(point)))
         {
             contextualPresses.Add(button);
             RequestRedraw();
             return context.IsVisible && button == CrystalMouseButton.Left;
         }
-        input.PointerDown(x, y, button);
+        input.PointerDown(x, y, button, shift, control);
         ReconcileCursor();
         RequestRedraw();
         return button == CrystalMouseButton.Left && input.Focused == root && root.Bounds.Contains(x, y);
@@ -285,9 +289,9 @@ internal sealed class CrystalPanelSession : IDisposable
             return;
         }
 
-        bool shift = modifiers.Contains(KeyCode.Shift_Left) || modifiers.Contains(KeyCode.Shift_Right);
-        bool control = modifiers.Contains(KeyCode.Control_Left) || modifiers.Contains(KeyCode.Control_Right);
-        bool other = modifiers.Any(k => k is not (KeyCode.Shift_Left or KeyCode.Shift_Right or KeyCode.Control_Left or KeyCode.Control_Right));
+        bool shift = Shift;
+        bool control = Control;
+        bool other = OtherModifier;
         if (control && (int)key is >= 'A' and <= 'Z') key = (KeyCode)((int)key + 'a' - 'A');
         if (context.IsVisible)
         {
@@ -418,6 +422,10 @@ internal sealed class CrystalPanelSession : IDisposable
 
     private bool Inside(int x, int y) => pendingResize is null && frame is { } bitmap &&
         x >= 0 && y >= 0 && x < bitmap.Width && y < bitmap.Height;
+
+    private bool Shift => modifiers.Contains(KeyCode.Shift_Left) || modifiers.Contains(KeyCode.Shift_Right);
+    private bool Control => modifiers.Contains(KeyCode.Control_Left) || modifiers.Contains(KeyCode.Control_Right);
+    private bool OtherModifier => modifiers.Any(k => k is not (KeyCode.Shift_Left or KeyCode.Shift_Right or KeyCode.Control_Left or KeyCode.Control_Right));
 
     private static bool IsModifier(KeyCode key) => key is KeyCode.Shift_Left or KeyCode.Shift_Right
         or KeyCode.Control_Left or KeyCode.Control_Right or KeyCode.Alt_Left or KeyCode.Alt_Right

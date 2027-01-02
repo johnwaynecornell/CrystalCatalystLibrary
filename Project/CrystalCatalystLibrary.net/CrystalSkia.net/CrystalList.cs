@@ -330,6 +330,8 @@ public sealed partial class CrystalList : ICrystalSkia, ICrystalInteractionTarge
         foreach (var item in next)
             if (!oldIdentities.Contains(item)) item.LayoutChanged += InvalidateArrangement;
         if (current is not null && !indices.ContainsKey(current)) SetCurrent(null);
+        if (rangeAnchor is not null && !indices.ContainsKey(rangeAnchor)) rangeAnchor = null;
+        if (lastClick is not null && !indices.ContainsKey(lastClick)) lastClick = null;
     }
 
     private void ArrangeViewport()

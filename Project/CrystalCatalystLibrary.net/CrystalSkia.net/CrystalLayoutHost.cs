@@ -480,9 +480,11 @@ public sealed class CrystalLayoutHost : ICrystalSkia, ICrystalInteractionTarget,
         return new(own with { IsCurrent = () => AcceptsInput && ReferenceEquals(ContextMenuProvider, provider) && own.Current });
     }
 
-    public void PointerDown(PointF position, CrystalMouseButton button)
+    public void PointerDown(PointF position, CrystalMouseButton button) => PointerDown(position, button, false, false);
+
+    public void PointerDown(PointF position, CrystalMouseButton button, bool shift, bool control)
     {
-        if (AcceptsInput && Contains(position)) interaction.PointerDown(position.X, position.Y, button);
+        if (AcceptsInput && Contains(position)) interaction.PointerDown(position.X, position.Y, button, shift, control);
     }
     public void PointerMove(PointF position)
     {
